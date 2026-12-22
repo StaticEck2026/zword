@@ -82,6 +82,9 @@ fn candidates(architecture: &str, format: &str) -> &'static [&'static str] {
             "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13",
             "x14", "x15",
         ],
+        // 65816: A too. Routines that leave it alone are common, and what
+        // the caller reads there afterwards is then its own value.
+        ("raw_firmware", isa) if crate::w65816::is_w65816(isa) => &["w65_a", "w65_x", "w65_y"],
         _ => &[],
     }
 }
@@ -500,7 +503,13 @@ fn summarize_uncached_at(
     let register_jumps =
         setting.is_some_and(|setting| setting.auth_slots) && register_jumps_only(&graph);
     let summarize_ir = |ir: &FunctionIr, candidates, check_preserved| {
-        summarize_ir_with(ir, candidates, check_preserved, &ends, register_jumps)
+        let mut summary = summarize_ir_with(ir, candidates, check_preserved, &ends, register_jumps);
+        // 65816 routines save registers on the stack, which the SSA form
+        // does not follow.
+        if let Some(mapping) = crate::w65816::Mapping::for_architecture(&image.info.architecture) {
+            summary.kept = crate::decompile::w65816_results::kept(ir, mapping);
+        }
+        summary
     };
     if graph.instruction_count <= MAX_NESTING_INSTRUCTIONS {
         let mut nested: Vec<(u64, Vec<String>)> = Vec::new();

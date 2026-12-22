@@ -1533,7 +1533,7 @@ fn thunk_slot(isa: InstructionSet, address: u64, bytes: &[u8]) -> Option<u64> {
         // A 16-bit memory operand is a segment offset, not the linearized
         // address of a slot, and NE imports are relocation records.
         InstructionSet::X86_16 => None,
-        InstructionSet::Mips(_) | InstructionSet::M68k(_) => None,
+        InstructionSet::Mips(_) | InstructionSet::M68k(_) | InstructionSet::W65816(_) => None,
     }
 }
 

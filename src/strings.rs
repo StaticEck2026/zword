@@ -2055,6 +2055,7 @@ fn lacks_data_references(architecture: &str) -> bool {
         || architecture == crate::avr::ARCHITECTURE
         || crate::xtensa::is_xtensa(architecture)
         || crate::m68k::is_m68k(architecture)
+        || crate::w65816::is_w65816(architecture)
 }
 
 /// Choose the data-reference index that covers the most graphs.

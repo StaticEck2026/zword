@@ -168,6 +168,9 @@ pub enum IssueKind {
     /// return at the address with nothing in the function reading them
     /// (`m68k_results`).
     M68kConditionCodesLeft,
+    /// The 65816 return at the address leaves a value the function wrote in
+    /// a register other than A, or a carry it set (`w65816_results`).
+    W65816ValueLeft,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -1449,6 +1449,31 @@ fn discover_core(
                 .push(format!("ELF PLT import stub discovery skipped: {error:#}")),
         }
     }
+    // The functions of a 65816 ROM: its trace followed calls and the tables
+    // of `jsr (table,x)` and `jmp (table,x)`.
+    if matches!(isa, InstructionSet::W65816(_))
+        && let Some(trace) = image.w65816_trace()
+    {
+        use crate::w65816::trace::Origin;
+        for (&address, start) in &trace.starts {
+            let evidence = match start.origin {
+                Origin::Entry => continue,
+                Origin::Called(source) => CandidateEvidence::DirectCall {
+                    source: u64::from(source),
+                },
+                Origin::Table(slot) => CandidateEvidence::DataPointer {
+                    slot: u64::from(slot),
+                },
+                Origin::Jumped(source) => CandidateEvidence::TailJump {
+                    source: u64::from(source),
+                },
+            };
+            state.candidate(u64::from(address), CandidateConfidence::Inferred, evidence);
+        }
+        if trace.truncated {
+            state.warnings.insert("65816 trace step limit reached");
+        }
+    }
     // v134 discovery of an ARM32 ELF: interworking code pointers in
     // relocated words seed the functions reached only through tables, and
     // an A32 exception vector table at the entry point the handlers its
@@ -3323,6 +3348,7 @@ impl Traversal<'_> {
         let instruction =
             InstructionDecoder::with_arm32_profile(isa, &bytes[offset..end], address, profile)
                 .with_arm64e_x1(self.image.is_arm64e_x1())
+                .with_widths(self.image.w65816_trace().map(|trace| &**trace))
                 .decode();
         let mut flow = instruction.flow();
         if isa == InstructionSet::Arm32(crate::arm32::ArmMode::Thumb) && instruction.len() != 0 {
@@ -3856,6 +3882,7 @@ impl Traversal<'_> {
             // 68000-family code is found from entries, vectors and direct
             // calls only: bytes after a function are as often data.
             InstructionSet::M68k(_) => return 0,
+            InstructionSet::W65816(_) => return 0,
         };
         let mut scanned = 0;
         // Where exception-directory ranges end: a gap that opens there

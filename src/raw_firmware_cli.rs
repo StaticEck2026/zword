@@ -27,11 +27,14 @@ pub struct FirmwareArgs {
     #[serde(default)]
     pub base: Option<String>,
     /// aarch64 or arm to override the instruction guess; cortex-m with --base for raw
-    /// flash; m68k or m68020 with --base for a raw 68000-family image.
+    /// flash; m68k or m68020 with --base for a raw 68000-family image;
+    /// snes-lorom, snes-hirom or snes-exhirom for a Super Nintendo ROM whose
+    /// header does not say.
     #[arg(long)]
     #[serde(default)]
     pub arch: Option<String>,
-    /// m68k/m68020: an address of code (0x...); repeat for several.
+    /// m68k/m68020 and Super Nintendo ROMs: an address of code (0x...);
+    /// repeat for several.
     #[arg(long)]
     #[serde(default)]
     pub entry: Vec<String>,
@@ -195,8 +198,8 @@ fn parse_arch(text: &Option<String>) -> Result<Option<RawArch>> {
         Some("arm" | "arm32" | "armv7") => Some(RawArch::Arm32),
         Some(other) => {
             bail!(
-                "unknown architecture {other:?}; use aarch64, arm, cortex-m (raw flash), m68k \
-                 or m68020"
+                "unknown architecture {other:?}; use aarch64, arm, cortex-m (raw flash), m68k, \
+                 m68020, snes-lorom, snes-hirom or snes-exhirom"
             )
         }
     })
@@ -235,6 +238,40 @@ pub fn run_operation(
         let base = parse_u64(&args.base, "base")?.context("--arch cortex-m needs --base")?;
         return raw_firmware::cortex_m(&raw_firmware::read_input(input)?, base, selection);
     }
+    // A Super Nintendo ROM: its header says how it is mapped, or the user.
+    let snes = args.arch.as_deref().and_then(|name| match name {
+        "snes-lorom" => Some(crate::w65816::Mapping::LoRom),
+        "snes-hirom" => Some(crate::w65816::Mapping::HiRom),
+        "snes-exhirom" => Some(crate::w65816::Mapping::ExHiRom),
+        _ => None,
+    });
+    let whole = matches!(operation, Operation::Inspect | Operation::Select) && args.child.is_none();
+    if snes.is_some()
+        || (args.arch.is_none() && whole && raw_firmware::file_is_super_nintendo(input))
+    {
+        let selection = match operation {
+            Operation::Inspect => None,
+            Operation::Select if args.child.is_none() => Some((
+                store,
+                input_id.context("select needs the input's binary ID")?,
+            )),
+            _ => bail!("--arch snes-... is for inspect or select on a whole ROM"),
+        };
+        if args.base.is_some() || args.vectors || args.abi.is_some() {
+            bail!("a Super Nintendo ROM takes no --base, --vectors or --abi");
+        }
+        let entries = args
+            .entry
+            .iter()
+            .map(|text| parse_u64(&Some(text.clone()), "entry").map(Option::unwrap_or_default))
+            .collect::<Result<Vec<_>>>()?;
+        return raw_firmware::super_nintendo(
+            &raw_firmware::read_input(input)?,
+            snes,
+            &entries,
+            selection,
+        );
+    }
     // A raw 68000-family image the user describes, or a Sega Mega Drive ROM
     // (its header says what it is; --arch and --base are then optional).
     let m68k = args.arch.as_deref().and_then(|name| match name {
@@ -247,7 +284,6 @@ pub fn run_operation(
         Some(name) => crate::m68k::Abi::for_name(name)
             .with_context(|| format!("unknown --abi {name}: none or gcc"))?,
     };
-    let whole = matches!(operation, Operation::Inspect | Operation::Select) && args.child.is_none();
     if m68k.is_some() || (args.arch.is_none() && whole && raw_firmware::file_is_mega_drive(input)) {
         let selection = match operation {
             Operation::Inspect => None,

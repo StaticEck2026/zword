@@ -2105,6 +2105,76 @@ fn scan_m68k(scan: &mut Scan<'_>, window: &mut CodeWindow<'_>, cpu: crate::m68k:
     true
 }
 
+/// A linear decode of one 65816 function under the register widths the
+/// ROM's trace found: direct transfers, the handlers of the pointer tables
+/// `jmp (table,x)` and `jsr (table,x)` read, and the data addresses operands
+/// name. A long operand names its bank. An absolute one takes the bank from
+/// a register: below $8000 it is reported in bank 0 (work RAM below $2000
+/// and the hardware registers, which most banks show there), and from $8000
+/// on it is not reported. Bytes the trace did not reach are skipped.
+fn scan_w65816(
+    scan: &mut Scan<'_>,
+    window: &mut CodeWindow<'_>,
+    mapping: crate::w65816::Mapping,
+    widths: &crate::w65816::Trace,
+) -> bool {
+    use crate::w65816::{Flow, Mode};
+    let mut cursor = scan.start;
+    while cursor < scan.end {
+        let Some(site) = widths.site(cursor) else {
+            cursor += 1;
+            continue;
+        };
+        let bytes = window.get(cursor, usize::from(site.len)).to_vec();
+        let Some(instruction) = crate::w65816::decode(cursor, &bytes, Some(site.state), mapping)
+        else {
+            return cursor != scan.start;
+        };
+        scan.coverage.instructions_decoded += 1;
+        scan.coverage.bytes_decoded += u64::from(site.len);
+        let (pc, size) = (cursor, usize::from(site.len));
+        cursor += u64::from(site.len);
+        let kind = match instruction.flow {
+            Flow::Call | Flow::IndirectCall => Some(RefKind::Call),
+            Flow::Branch | Flow::IndirectBranch => Some(RefKind::Jump),
+            Flow::Conditional => Some(RefKind::ConditionalBranch),
+            _ => None,
+        };
+        if let Some(kind) = kind {
+            if let Some(target) = instruction.target {
+                scan.transfer(kind, pc, u64::from(target), size);
+            } else if let Some(table) = widths.table(pc) {
+                let targets: std::collections::BTreeSet<u32> =
+                    table.targets.iter().copied().collect();
+                for target in targets {
+                    scan.transfer(kind, pc, u64::from(target), size);
+                }
+                scan.data(RefKind::DataRead, pc, u64::from(table.address), size);
+            }
+            continue;
+        }
+        let address = match instruction.mode {
+            Mode::Long | Mode::LongX => mapping
+                .canonical(instruction.operand)
+                .unwrap_or(instruction.operand),
+            Mode::Abs | Mode::AbsX | Mode::AbsY
+                if instruction.mnemonic != "pea" && instruction.operand < 0x8000 =>
+            {
+                instruction.operand
+            }
+            _ => continue,
+        };
+        let kind = match instruction.mnemonic {
+            "sta" | "stx" | "sty" | "stz" => RefKind::DataWrite,
+            "inc" | "dec" | "asl" | "lsr" | "rol" | "ror" | "tsb" | "trb" => RefKind::DataReadWrite,
+            _ => RefKind::DataRead,
+        };
+        // RAM and hardware registers are not in the file.
+        scan.push(kind, pc, u64::from(address), size);
+    }
+    true
+}
+
 /// The pointer a MIPS GOT slot at `address` initially holds in the image (a
 /// local page entry of a low image may be zero).
 fn mips_pointer(image: &Image, variant: crate::mips64::Variant, address: u64) -> Option<u64> {
@@ -2473,6 +2543,8 @@ pub(crate) fn pointer_format(image: &Image) -> (usize, bool, bool) {
         Some(InstructionSet::Avr) => (2, false),
         Some(InstructionSet::Xtensa) => (4, false),
         Some(InstructionSet::M68k(_)) => (4, false),
+        // Code pointers in tables are 16 bits, within a bank.
+        Some(InstructionSet::W65816(_)) => (2, false),
         Some(InstructionSet::Mips(variant)) => (if variant.wide() { 8 } else { 4 }, false),
         Some(InstructionSet::Arm32(_)) => (4, true),
         None => (
@@ -2783,6 +2855,9 @@ pub fn build(
                 Some(InstructionSet::Avr) => scan_avr(&mut scan, &mut window),
                 Some(InstructionSet::Xtensa) => scan_xtensa(&mut scan, &mut window),
                 Some(InstructionSet::M68k(cpu)) => scan_m68k(&mut scan, &mut window, cpu),
+                Some(InstructionSet::W65816(mapping)) => image
+                    .w65816_widths(function.address)
+                    .is_some_and(|widths| scan_w65816(&mut scan, &mut window, mapping, &widths)),
                 Some(InstructionSet::Mips(variant)) => scan_mips(
                     &mut scan,
                     &mut window,
@@ -2935,6 +3010,11 @@ pub fn build(
             Some(InstructionSet::M68k(_)) => {
                 "68000 family: absolute and PC-relative operands, lea and pea addresses, and \
                  the immediate of movea.l #address"
+            }
+            Some(InstructionSet::W65816(_)) => {
+                "65816: long operands, absolute operands below $8000 (reported in bank 0; the \
+                 data bank register decides), and the handlers of jmp and jsr (table,x), whose \
+                 table lengths are inferred"
             }
             Some(InstructionSet::Avr) => {
                 "AVR: lds and sts data addresses (reported at the ELF data VMA 0x800000 + the \

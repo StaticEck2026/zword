@@ -2600,10 +2600,12 @@ struct AppleFirmwareRequest {
     base: Option<String>,
     /// aarch64 or arm, or cortex-m with a flash base for raw inspect/select;
     /// m68k or m68020 with base for a raw 68000-family image (a Sega Mega
-    /// Drive ROM is recognized without arch or base).
+    /// Drive ROM is recognized without arch or base); snes-lorom, snes-hirom
+    /// or snes-exhirom for a Super Nintendo ROM whose header does not say.
     #[serde(default)]
     arch: Option<String>,
-    /// m68k/m68020: addresses of code (0x...), each a function entry.
+    /// m68k/m68020 and Super Nintendo ROMs: addresses of code (0x...), each
+    /// a function entry.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     entry: Vec<String>,
     /// m68k/m68020: the image starts with the exception vector table.

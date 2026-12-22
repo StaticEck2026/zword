@@ -168,6 +168,7 @@ pub mod tokens;
 pub mod unwind_parts;
 #[cfg(test)]
 mod use_types_tests;
+pub(crate) mod w65816_results;
 #[cfg(test)]
 mod wide_operand_text_tests;
 mod x87;
@@ -876,6 +877,19 @@ fn render_instructions(
                             _ => format!("observe_effect(spu_load_quadword({memory}, {address}));"),
                         }
                     }
+                }
+                Effect::StoreAt {
+                    address,
+                    bits,
+                    value,
+                } => {
+                    let memory = expression.read(&Variable::Memory);
+                    let address = expression.value(address);
+                    let value = expression.value(value);
+                    assignment(
+                        binding,
+                        format!("store{bits}({memory}, {address}, {value})"),
+                    )
                 }
                 Effect::R5900Quadword {
                     address,
@@ -2094,6 +2108,10 @@ impl Expression<'_> {
             } => {
                 let intrinsic = if *signed { "mulhi_i64" } else { "mulhi_u64" };
                 format!("{intrinsic}({}, {})", self.value(left), self.value(right))
+            }
+            Value::LoadAt { address, bits } => {
+                let memory = self.read(&Variable::Memory);
+                format!("load{bits}({memory}, {})", self.value(address))
             }
             Value::MipsDivide {
                 left,

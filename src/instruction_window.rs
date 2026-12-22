@@ -322,8 +322,10 @@ pub fn decode_window(
         Err(error) => return Ok(window.stop(Failed, ReadFailed, format!("{error:#}"))),
     };
     window.instructions.reserve(count);
-    let mut decoder =
-        InstructionDecoder::new(isa, &mapped.bytes, address).with_arm64e_x1(image.is_arm64e_x1());
+    let widths = image.w65816_widths(address);
+    let mut decoder = InstructionDecoder::new(isa, &mapped.bytes, address)
+        .with_arm64e_x1(image.is_arm64e_x1())
+        .with_widths(widths.as_deref());
     let mut formatter = None;
     // The register and page of an `adrp` in the row just pushed.
     let mut pair: Option<(u32, u64)> = None;

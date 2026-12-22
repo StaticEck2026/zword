@@ -4064,7 +4064,9 @@ impl Printer<'_> {
                 // Valid C: the target is an integer the text holds, called
                 // through a function pointer of the convention's width that
                 // C does not check the arguments of.
-                let bits = if function.value(value).bits == 32 {
+                let bits = if self.summary.convention == Some(crate::ir::CallConvention::W65816) {
+                    16
+                } else if function.value(value).bits == 32 {
                     32
                 } else {
                     64
@@ -8411,7 +8413,9 @@ impl Printer<'_> {
             self.push(line);
         }
         let mut line = self.line(0);
-        let scalar_type = if self.summary.convention == Some(crate::ir::CallConvention::AvrGcc) {
+        let scalar_type = if self.summary.convention == Some(crate::ir::CallConvention::AvrGcc)
+            || self.summary.convention == Some(crate::ir::CallConvention::W65816)
+        {
             "uint16_t"
         } else if matches!(
             self.summary.convention,

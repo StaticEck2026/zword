@@ -126,6 +126,8 @@ const AVR_ANALYZER: &str = concat!(identity_version!(), "+reachable-disassembly-
 const XTENSA_ANALYZER: &str = concat!(identity_version!(), "+reachable-disassembly-v42");
 /// Raw 68000-family graphs (sweep profile v189).
 const M68K_ANALYZER: &str = concat!(identity_version!(), "+reachable-disassembly-v50");
+/// Super Nintendo ROM graphs (sweep profile v193).
+const W65816_ANALYZER: &str = concat!(identity_version!(), "+reachable-disassembly-v51");
 const MACHO_EARLY_STACK_FAILURE_ANALYZER: &str =
     concat!(identity_version!(), "+reachable-disassembly-v30");
 /// PE x64 with language handlers identified by kind (sweep profile v92).
@@ -742,6 +744,12 @@ fn analyzer_version(
         && crate::m68k::is_m68k(architecture)
     {
         return M68K_ANALYZER;
+    }
+    if matches!(profile, AnalysisProfile::Current)
+        && format == "raw_firmware"
+        && crate::w65816::is_w65816(architecture)
+    {
+        return W65816_ANALYZER;
     }
     if matches!(profile, AnalysisProfile::Current) && format == "xbe" && architecture == "i386" {
         return XBE_KERNEL_IMPORT_ANALYZER;
@@ -3931,6 +3939,7 @@ fn current_manifest(
                     | AVR_ANALYZER
                     | XTENSA_ANALYZER
                     | M68K_ANALYZER
+                    | W65816_ANALYZER
                     | MACHO_EARLY_STACK_FAILURE_ANALYZER
                     | MIPS_DELAY_ANALYZER
                     | MIPS_O32_ANALYZER

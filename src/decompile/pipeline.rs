@@ -1847,6 +1847,15 @@ fn native_forked(
         Some(super::m68k_results::plan(ir, cpu, abi))
     };
     let mut m68k_plan = m68k_plan_of(&ir, side.as_ref());
+    // 65816: likewise (`w65816_results`).
+    let w65816_plan_of = |ir: &FunctionIr, side: Option<&GraphSideInfo>| {
+        let mapping = crate::w65816::Mapping::for_architecture(&side?.architecture)?;
+        Some(super::w65816_results::plan(ir, mapping))
+    };
+    let mut w65816_plan = w65816_plan_of(&ir, side.as_ref());
+    if let Some(plan) = &w65816_plan {
+        sites.left_returns = plan.clone();
+    }
     if let Some(plan) = &m68k_plan {
         sites.left_returns = plan.observed();
     }
@@ -1964,6 +1973,10 @@ fn native_forked(
                 if let Some(plan) = &retry_m68k {
                     retry_sites.left_returns = plan.observed();
                 }
+                let retry_w65816 = w65816_plan_of(&again, Some(&trimmed_side));
+                if let Some(plan) = &retry_w65816 {
+                    retry_sites.left_returns = plan.clone();
+                }
                 trimmed_side.float_sites = retry_sites.clone();
                 let Ok(mut retried) = ssa_build::build_with_float_sites(
                     &again,
@@ -1997,6 +2010,7 @@ fn native_forked(
                 float_hidden = retry_hidden;
                 pair_plan = retry_plan;
                 m68k_plan = retry_m68k;
+                w65816_plan = retry_w65816;
                 built = Ok(retried);
             }
         }
@@ -2026,6 +2040,9 @@ fn native_forked(
             // the function partial, at each return that leaves it.
             if let Some(plan) = &m68k_plan {
                 super::m68k_results::settle(&mut function, plan);
+            }
+            if let Some(plan) = &w65816_plan {
+                super::w65816_results::settle(&mut function, plan);
             }
             // Simplification spends what construction left of the
             // function's budget. At a cap it stops with a valid, partially

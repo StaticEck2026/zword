@@ -1011,10 +1011,11 @@ pub(crate) fn register_root_bits(root: &str) -> u8 {
         || crate::sparc_ir::is_bit_root(root)
         || crate::avr_ir::is_bit_root(root)
         || crate::m68k_ir::is_bit_root(root)
+        || crate::w65816_ir::is_bit_root(root)
     {
         return 1;
     }
-    if crate::avr_ir::is_word_root(root) {
+    if crate::avr_ir::is_word_root(root) || crate::w65816_ir::is_word_root(root) {
         return 16;
     }
     if root.starts_with("xmm")
@@ -1039,6 +1040,7 @@ pub(crate) fn register_root_bits(root: &str) -> u8 {
         || root == crate::sparc_ir::Y
         || root.starts_with("xt_")
         || root.starts_with("m68k_")
+        || crate::w65816_ir::is_address_root(root)
         || root.starts_with("mips32_")
     {
         32
@@ -1205,6 +1207,12 @@ pub enum Value {
         left: Box<Value>,
         right: Box<Value>,
         signed: bool,
+    },
+    /// A load at an address computed from memory, `address` being 32 bits
+    /// wide: what a 65816 operand through a pointer reads.
+    LoadAt {
+        address: Box<Value>,
+        bits: u16,
     },
     /// The MIPS-I 32-bit quotient or remainder. The modeled domain excludes
     /// a zero divisor and signed division of INT_MIN by -1.
@@ -1737,6 +1745,13 @@ pub enum CallConvention {
     /// A2-A6 and the stack pointer preserved, D0, D1, A0, A1 and the
     /// condition codes not.
     M68kGcc,
+    /// What is assumed of a 65816 call. These programs follow no published
+    /// convention: a routine takes and returns values in whatever registers
+    /// its author chose. Assumed: the stack pointer, direct page, data bank
+    /// and decimal and interrupt bits are as before the call once it
+    /// returns, inputs are in A, X and Y (and memory), the result is in A,
+    /// and what the caller then reads of X, Y, C, Z, N or V is the callee's.
+    W65816,
 }
 
 impl CallConvention {
@@ -1770,6 +1785,9 @@ impl CallConvention {
             {
                 Some(Self::M68kGcc)
             }
+            ("raw_firmware", architecture) if crate::w65816::is_w65816(architecture) => {
+                Some(Self::W65816)
+            }
             _ => None,
         }
     }
@@ -1777,6 +1795,7 @@ impl CallConvention {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::M68kGcc => "m68k_gcc",
+            Self::W65816 => "w65816",
             Self::SysvAmd64 => "sysv_amd64",
             Self::MicrosoftX64 => "microsoft_x64",
             Self::Aapcs64 => "aapcs64",
@@ -1819,6 +1838,7 @@ impl CallConvention {
         match self {
             // Every argument is on the stack.
             Self::M68kGcc => &["m68k_sp"],
+            Self::W65816 => &["w65_s", "w65_a", "w65_x", "w65_y"],
             Self::SysvAmd64 => &["rsp", "rdi", "rsi", "rdx", "rcx", "r8", "r9", "rax", "r10"],
             Self::MicrosoftX64 => &["rsp", "rcx", "rdx", "r8", "r9"],
             // SPARC: %sp and %o0-%o5 (the callee's ins after its `save`).
@@ -1922,6 +1942,10 @@ impl CallConvention {
 
     pub(crate) fn preserves_register(self, root: &str) -> bool {
         match self {
+            Self::W65816 => matches!(
+                root,
+                "w65_s" | "w65_d" | "w65_db" | "w65_dec" | "w65_i" | "w65_e"
+            ),
             Self::M68kGcc => matches!(
                 root,
                 "m68k_sp"
@@ -2960,6 +2984,12 @@ pub enum Effect {
         address: Arc<Value>,
         lanes: Arc<[RegisterSlice; 4]>,
         store: bool,
+    },
+    /// A store at an address computed from memory (see [`Value::LoadAt`]).
+    StoreAt {
+        address: Value,
+        bits: u16,
+        value: Value,
     },
     /// A successful little-endian transfer of all 128 register bits. The
     /// address expression masks the low four bits after 32-bit addition.
@@ -4612,6 +4642,9 @@ fn lift_function_with_layers(
                     | crate::m68k::M68020_ARCHITECTURE
                     | crate::m68k::M68000_GCC_ARCHITECTURE
                     | crate::m68k::M68020_GCC_ARCHITECTURE
+                    | crate::w65816::LOROM_ARCHITECTURE
+                    | crate::w65816::HIROM_ARCHITECTURE
+                    | crate::w65816::EXHIROM_ARCHITECTURE
                     | crate::mips64::MIPS32_ARCHITECTURE
                     | crate::mips64::MIPS32LE_ARCHITECTURE
                     | crate::mips64::MIPSN32_ARCHITECTURE
@@ -4669,6 +4702,11 @@ fn lift_function_with_layers(
             let mut m68k = crate::m68k::Cpu::for_architecture(&graph.architecture)
                 .filter(|_| graph.format == "raw_firmware")
                 .map(|cpu| crate::m68k_ir::lift_block(block, cpu, convention).into_iter());
+            let mut w65816 = crate::w65816::Mapping::for_architecture(&graph.architecture)
+                .filter(|_| graph.format == "raw_firmware")
+                .map(|mapping| {
+                    crate::w65816_ir::lift_block(block, mapping, convention).into_iter()
+                });
             let mut mips64 = crate::mips64::Variant::for_architecture(&graph.architecture)
                 .filter(|_| graph.format == "elf")
                 .map(|variant| {
@@ -4708,6 +4746,10 @@ fn lift_function_with_layers(
                         instructions
                             .next()
                             .expect("one lift per 68000-family graph instruction")
+                    } else if let Some(instructions) = &mut w65816 {
+                        instructions
+                            .next()
+                            .expect("one lift per 65816 graph instruction")
                     } else if let Some(instructions) = &mut mips64 {
                         instructions
                             .next()

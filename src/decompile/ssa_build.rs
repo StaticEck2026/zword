@@ -1608,6 +1608,17 @@ impl<S: Sink> Lower<'_, S> {
                     64,
                 )
             }
+            Value::LoadAt { address, bits } => {
+                if !matches!(bits, 8 | 16 | 24 | 32) {
+                    return Err(Stop::Malformed);
+                }
+                let address = self.value(address, depth)?;
+                let address = self.int(address)?;
+                if address.bits != 32 {
+                    return Err(Stop::Malformed);
+                }
+                self.load_at(address, *bits)
+            }
             Value::MipsDivide {
                 left,
                 right,
@@ -2429,6 +2440,20 @@ impl<S: Sink> Lower<'_, S> {
                 let next = self.binary(BinaryOp::Add, base, step)?;
                 self.store(next, second)
             }
+            Effect::StoreAt {
+                address,
+                bits,
+                value,
+            } => {
+                let address = self.value(address, 0)?;
+                let address = self.int(address)?;
+                let value = self.value(value, 0)?;
+                let value = self.int(value)?;
+                if address.bits != 32 || value.bits != *bits {
+                    return Err(Stop::Malformed);
+                }
+                self.store(address, value)
+            }
             Effect::R5900Quadword {
                 address,
                 register,
@@ -2761,6 +2786,10 @@ fn value_reads<'a>(
                     return Err(Stop::Malformed);
                 }
                 pending.extend([left.as_ref(), right.as_ref()]);
+            }
+            Value::LoadAt { address, .. } => {
+                reads.insert(Variable::Memory);
+                pending.push(address);
             }
             Value::MipsDivide { left, right, .. } => {
                 if direct_value_bits(left) != Some(32) || direct_value_bits(right) != Some(32) {
@@ -4595,7 +4624,8 @@ impl<'a> Builder<'a> {
                         .or_else(|| lookup("xt_a2"))
                         .or_else(|| lookup("mips32_r2"))
                         .or_else(|| lookup("mips64_r2"))
-                        .or_else(|| lookup("m68k_d0")),
+                        .or_else(|| lookup("m68k_d0"))
+                        .or_else(|| lookup("w65_a")),
                 };
                 if let Some(var) = integer {
                     result.push((RetLoc::Integer(var), var));
@@ -5890,6 +5920,7 @@ pub fn integer_return_register(convention: CallConvention) -> Option<&'static st
         CallConvention::Sparc64 => Some("sparc_o0"),
         CallConvention::AvrGcc => Some("avr_w24"),
         CallConvention::M68kGcc => Some("m68k_d0"),
+        CallConvention::W65816 => Some("w65_a"),
         CallConvention::Aapcs32 | CallConvention::Aapcs32Vfp => Some("arm_r0"),
         CallConvention::XtensaCall0 | CallConvention::XtensaWindowed => Some("xt_a2"),
         CallConvention::XtensaCall4 => Some("xt_a6"),

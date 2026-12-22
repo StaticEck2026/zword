@@ -237,6 +237,7 @@ pub(crate) enum InstructionSet {
     Xtensa,
     Mips(crate::mips64::Variant),
     M68k(crate::m68k::Cpu),
+    W65816(crate::w65816::Mapping),
 }
 
 impl InstructionSet {
@@ -284,9 +285,14 @@ impl InstructionSet {
             architecture if format == "elf" && crate::xtensa::is_xtensa(architecture) => {
                 Some(Self::Xtensa)
             }
-            // Raw 68000-family images (raw_firmware views with a load address).
+            // Raw 68000-family images (raw_firmware views with a load address)
+            // and Super Nintendo ROMs.
             architecture if format == "raw_firmware" => {
-                crate::m68k::Cpu::for_architecture(architecture).map(Self::M68k)
+                crate::m68k::Cpu::for_architecture(architecture)
+                    .map(Self::M68k)
+                    .or_else(|| {
+                        crate::w65816::Mapping::for_architecture(architecture).map(Self::W65816)
+                    })
             }
             architecture
                 if format == "elf"
@@ -316,6 +322,7 @@ impl InstructionSet {
             Self::Xtensa => 3,
             Self::Mips(_) => 4,
             Self::M68k(_) => crate::m68k::MAX_INSTRUCTION_BYTES,
+            Self::W65816(_) => crate::w65816::MAX_INSTRUCTION_BYTES,
             // Power10 prefixed instructions are 8 bytes.
             Self::Power(_) => 8,
         }
@@ -350,6 +357,7 @@ impl InstructionSet {
             Self::Xtensa => 1 << 32,
             Self::Mips(variant) => variant.address_space_end(),
             Self::M68k(_) => crate::m68k::ADDRESS_SPACE_END,
+            Self::W65816(_) => crate::w65816::ADDRESS_SPACE_END,
             _ => u64::MAX,
         }
     }
@@ -494,6 +502,7 @@ pub(crate) enum DecodedInstruction {
     Mips(Option<crate::mips64::Insn>, usize, crate::mips64::Variant),
     /// A 68000-family decode (`crate::m68k`), decoded again for its text.
     M68k(crate::m68k::Compact),
+    W65816(crate::w65816::Compact),
 }
 
 impl DecodedInstruction {
@@ -512,6 +521,7 @@ impl DecodedInstruction {
             Self::Avr(compact) => usize::from(compact.len),
             Self::Xtensa(compact) => usize::from(compact.len),
             Self::M68k(compact) => usize::from(compact.len),
+            Self::W65816(compact) => usize::from(compact.len),
             Self::Mips(_, len, _) => *len,
         }
     }
@@ -533,6 +543,7 @@ impl DecodedInstruction {
             Self::Avr(compact) => compact.next_ip(address),
             Self::Xtensa(compact) => compact.next_ip(address),
             Self::M68k(compact) => compact.next_ip(address),
+            Self::W65816(compact) => compact.next_ip(address),
             Self::Mips(_, len, variant) => variant.advance(address, *len as u64),
             Self::Arm32(..) | Self::MipsI(..) | Self::R5900(..) => {
                 u64::from((address as u32).wrapping_add(self.len() as u32))
@@ -557,6 +568,7 @@ impl DecodedInstruction {
             Self::Avr(compact) => compact.flow(),
             Self::Xtensa(compact) => compact.flow(),
             Self::M68k(compact) => compact.flow(),
+            Self::W65816(compact) => compact.flow(),
             Self::Mips(Some(instruction), _, _) => Some(crate::mips64::flow_control(instruction)),
             _ => None,
         }
@@ -601,6 +613,7 @@ impl DecodedInstruction {
             Self::Avr(compact) => compact.target(),
             Self::Xtensa(compact) => compact.target(),
             Self::M68k(compact) => compact.target(),
+            Self::W65816(compact) => compact.target(),
             Self::Mips(Some(instruction), _, _) => instruction.target,
             _ => None,
         }
@@ -716,6 +729,7 @@ impl DecodedInstruction {
             Self::Avr(compact) => compact.text(),
             Self::Xtensa(compact) => compact.text(),
             Self::M68k(compact) => compact.text(),
+            Self::W65816(compact) => compact.text(),
             Self::Mips(Some(instruction), _, variant) => instruction.text(variant.names()),
             Self::Mips(None, _, variant) => {
                 format!("unrecognized {} word", variant.architecture())
@@ -782,6 +796,14 @@ pub(crate) enum InstructionDecoder<'a> {
         position: usize,
         cpu: crate::m68k::Cpu,
     },
+    W65816 {
+        remaining: &'a [u8],
+        ip: u64,
+        position: usize,
+        mapping: crate::w65816::Mapping,
+        /// The register widths of the image's code ([`Self::with_widths`]).
+        widths: Option<&'a crate::w65816::Trace>,
+    },
     Mips64 {
         remaining: &'a [u8],
         ip: u64,
@@ -808,6 +830,17 @@ impl<'a> InstructionDecoder<'a> {
     pub(crate) fn with_arm64e_x1(mut self, arm64e_x1: bool) -> Self {
         if let Self::Aarch64 { extensions, .. } = &mut self {
             *extensions = arm64e_x1;
+        }
+        self
+    }
+
+    /// The same decoder, reading each 65816 instruction under the register
+    /// widths `widths` recorded for its address; any other decoder is
+    /// returned as it is. Without them only a saved instruction's own bytes
+    /// decode to its length.
+    pub(crate) fn with_widths(mut self, trace: Option<&'a crate::w65816::Trace>) -> Self {
+        if let Self::W65816 { widths, .. } = &mut self {
+            *widths = trace;
         }
         self
     }
@@ -896,6 +929,13 @@ impl<'a> InstructionDecoder<'a> {
                 position: 0,
                 cpu,
             },
+            InstructionSet::W65816(mapping) => Self::W65816 {
+                remaining: bytes,
+                ip,
+                position: 0,
+                mapping,
+                widths: None,
+            },
             InstructionSet::Arm32(mode) => Self::Arm32 {
                 remaining: bytes,
                 ip,
@@ -918,6 +958,7 @@ impl<'a> InstructionDecoder<'a> {
             | Self::Sparc { remaining, .. }
             | Self::Avr { remaining, .. }
             | Self::Xtensa { remaining, .. }
+            | Self::W65816 { remaining, .. }
             | Self::M68k { remaining, .. } => !remaining.is_empty(),
             Self::Mips64 { remaining, .. } => !remaining.is_empty(),
         }
@@ -935,6 +976,7 @@ impl<'a> InstructionDecoder<'a> {
             | Self::Sparc { position, .. }
             | Self::Avr { position, .. }
             | Self::Xtensa { position, .. }
+            | Self::W65816 { position, .. }
             | Self::M68k { position, .. } => *position,
             Self::Mips64 { position, .. } => *position,
         }
@@ -952,6 +994,7 @@ impl<'a> InstructionDecoder<'a> {
             | Self::Sparc { ip, .. }
             | Self::Avr { ip, .. }
             | Self::Xtensa { ip, .. }
+            | Self::W65816 { ip, .. }
             | Self::M68k { ip, .. } => *ip,
             Self::Mips64 { ip, .. } => *ip,
         }
@@ -1097,6 +1140,22 @@ impl<'a> InstructionDecoder<'a> {
                 *position += len;
                 *ip = compact.next_ip(*ip);
                 DecodedInstruction::M68k(compact)
+            }
+            Self::W65816 {
+                remaining,
+                ip,
+                position,
+                mapping,
+                widths,
+            } => {
+                let state =
+                    widths.map(|trace| trace.state(*ip).unwrap_or(crate::w65816::RESET_STATE));
+                let compact = crate::w65816::Compact::decode(*ip, remaining, state, *mapping);
+                let len = usize::from(compact.len).clamp(1, remaining.len().max(1));
+                *remaining = &remaining[len.min(remaining.len())..];
+                *position += len;
+                *ip = compact.next_ip(*ip);
+                DecodedInstruction::W65816(compact)
             }
             Self::Mips64 {
                 remaining,
@@ -1858,9 +1917,18 @@ trait CodeSource {
     fn arm64e_x1(&self) -> bool {
         false
     }
+
+    /// The register widths of 65816 code reached from `entry`.
+    fn w65816_widths(&self, _entry: u64) -> Option<std::sync::Arc<crate::w65816::Trace>> {
+        None
+    }
 }
 
 impl CodeSource for Image {
+    fn w65816_widths(&self, entry: u64) -> Option<std::sync::Arc<crate::w65816::Trace>> {
+        Image::w65816_widths(self, entry)
+    }
+
     fn windows_system_services(&self) -> bool {
         self.info.format == "pe"
     }
@@ -3874,7 +3942,10 @@ fn annotate_callee_preserves(
     isa: InstructionSet,
     record_preserved_writes: bool,
 ) {
-    if !matches!(isa, InstructionSet::X86 | InstructionSet::Aarch64) {
+    if !matches!(
+        isa,
+        InstructionSet::X86 | InstructionSet::Aarch64 | InstructionSet::W65816(_)
+    ) {
         return;
     }
     use crate::ir::CallConvention;
@@ -3882,6 +3953,7 @@ fn annotate_callee_preserves(
         ("pe", "x86_64") => CallConvention::MicrosoftX64,
         ("elf" | "macho", "x86_64") => CallConvention::SysvAmd64,
         ("elf" | "macho" | "pe", "aarch64") => CallConvention::Aapcs64,
+        ("raw_firmware", isa) if crate::w65816::is_w65816(isa) => CallConvention::W65816,
         _ => return,
     };
     // Mach-O arm64 under `Current` itself: a call through a slot whose
@@ -3953,6 +4025,7 @@ fn annotate_callee_preserves(
                 .collect();
             (0, named)
         }
+        isa if crate::w65816::is_w65816(isa) => (0, BTreeSet::from(["w65_a", "w65_x", "w65_y"])),
         _ => return,
     };
     let named = |root: &str| {
@@ -5684,7 +5757,8 @@ fn after_call(
             | InstructionSet::Avr
             | InstructionSet::Xtensa
             | InstructionSet::Mips(_)
-            | InstructionSet::M68k(_) => {
+            | InstructionSet::M68k(_)
+            | InstructionSet::W65816(_) => {
                 return None;
             }
         }
@@ -5999,6 +6073,9 @@ fn examine_no_return(
                     // `illegal` (0x4afc) takes the illegal-instruction
                     // exception by definition; a handler may resume.
                     InstructionSet::M68k(_) => false,
+                    // `brk` and `cop` enter the game's handler; `stp`
+                    // stops the processor until a reset.
+                    InstructionSet::W65816(_) => &*record.bytes.as_str() == "db",
                     // UNIMP (C.UNIMP, or CSRRW zero, cycle, zero) is
                     // illegal by definition; EBREAK can be continued.
                     InstructionSet::Riscv(_) => {
@@ -6682,6 +6759,9 @@ fn analyze_seeded_with_text<const RENDER_TEXT: bool, const DEFER_TEXT: bool>(
     };
     let arm_mode = isa.arm_mode();
     let arm64e_x1 = source.arm64e_x1();
+    let widths = matches!(isa, InstructionSet::W65816(_))
+        .then(|| source.w65816_widths(entry))
+        .flatten();
     // Only the rendered traversal: a no-return proof and the closure's
     // graphs keep the earlier decoding, so that the answers the image
     // remembers (`Image::noreturn_proof`, `Image::noreturn_closure_proof`)
@@ -6839,7 +6919,8 @@ fn analyze_seeded_with_text<const RENDER_TEXT: bool, const DEFER_TEXT: bool>(
             let mut decoder =
                 InstructionDecoder::with_arm32_profile(isa, bytes, cursor, arm32_profile)
                     .with_arm64e_x1(arm64e_x1)
-                    .with_tindex_changes(tindex_changes);
+                    .with_tindex_changes(tindex_changes)
+                    .with_widths(widths.as_deref());
             let mut advanced = false;
             let mut stop_path = false;
 
@@ -6898,6 +6979,18 @@ fn analyze_seeded_with_text<const RENDER_TEXT: bool, const DEFER_TEXT: bool>(
                     break 'work;
                 }
 
+                if let Some(site) = widths.as_deref().and_then(|widths| widths.site(current))
+                    && site.conflict
+                {
+                    partial = true;
+                    push_warning(
+                        &mut warnings,
+                        format!(
+                            "instruction at 0x{current:x} runs with different register widths on \
+                             different paths; one is shown"
+                        ),
+                    );
+                }
                 let instruction = decoder.decode();
                 let length = instruction.len();
                 if length == 0 || position + length > bytes.len() {
@@ -7022,7 +7115,13 @@ fn analyze_seeded_with_text<const RENDER_TEXT: bool, const DEFER_TEXT: bool>(
                             partial = true;
                             push_warning(
                                 &mut warnings,
-                                format!("unresolved indirect call at 0x{current:x}"),
+                                widths
+                                    .as_deref()
+                                    .and_then(|widths| widths.table(current))
+                                    .map_or_else(
+                                        || format!("unresolved indirect call at 0x{current:x}"),
+                                        |table| table.warning("call", current),
+                                    ),
                             );
                             if let Some(evidence) = noreturn.get(&current) {
                                 push_warning(&mut warnings, evidence.clone());
@@ -7089,6 +7188,11 @@ fn analyze_seeded_with_text<const RENDER_TEXT: bool, const DEFER_TEXT: bool>(
                                 successors.sort_unstable();
                                 successors.dedup();
                                 jump_table = Some(Box::new(dispatch.evidence.clone()));
+                            } else if let Some(table) =
+                                widths.as_deref().and_then(|widths| widths.table(current))
+                            {
+                                partial = true;
+                                push_warning(&mut warnings, table.warning("jump", current));
                             } else if let Some(target) =
                                 register_branches::target::<RENDER_TEXT>(current)
                             {

@@ -883,6 +883,11 @@ fn effect_access(
                 access.writes = Writes::Many(registers.collect());
             }
         }
+        Effect::StoreAt { address, value, .. } => {
+            value_reads([address, value], &mut access.reads, remaining_nodes)?;
+            access.reads.insert(Variable::Memory);
+            access.writes = Writes::One(Variable::Memory);
+        }
         Effect::R5900Quadword {
             address,
             register: gpr,
@@ -1703,6 +1708,10 @@ fn value_reads_each<'a>(
                     return Err(SsaIssue::SourceSchema);
                 }
                 pending.extend([left.as_ref(), right.as_ref()]);
+            }
+            Value::LoadAt { address, .. } => {
+                each(Read::Variable(Variable::Memory));
+                pending.push(address);
             }
             Value::MipsDivide { left, right, .. } => {
                 if direct_value_bits(left) != Some(32) || direct_value_bits(right) != Some(32) {

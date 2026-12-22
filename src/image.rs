@@ -31,7 +31,7 @@ use crate::{
     go_pclntab,
     macho_fileset::{self, MachFilesetStatus},
     pe_metadata::{self, PeImportIndex},
-    psx, xbe,
+    psx, w65816, xbe,
 };
 
 pub(crate) mod input;
@@ -353,6 +353,17 @@ pub(crate) struct NoreturnNames {
     pub entries: BTreeMap<u64, String>,
 }
 
+/// Traces of functions nothing in the image reaches, kept at once.
+const MAX_W65816_FUNCTION_TRACES: usize = 64;
+
+/// The register widths of a 65816 ROM (`crate::w65816::trace`).
+#[derive(Default)]
+struct W65816Cache {
+    image: OnceLock<Option<Arc<w65816::Trace>>>,
+    /// By entry address, for entries the image's own trace does not reach.
+    functions: Mutex<BTreeMap<u64, Arc<w65816::Trace>>>,
+}
+
 pub struct Image {
     pub info: ImageInfo,
     path: PathBuf,
@@ -368,6 +379,8 @@ pub struct Image {
     /// Entry points of a raw 68000-family image besides its entry: exception
     /// vectors that name code, and addresses the user gave.
     vector_entries: Vec<u64>,
+    /// Register widths of a 65816 ROM's code, once followed.
+    w65816: W65816Cache,
     macho_slice: Option<Range<u64>>,
     high_vm_segments: BTreeSet<usize>,
     fileset_header: Option<FilesetHeader>,
@@ -1197,6 +1210,7 @@ impl Image {
             ne_relocations: OnceLock::new(),
             xbe_kernel_imports,
             vector_entries: Vec::new(),
+            w65816: W65816Cache::default(),
             macho_slice: None,
             high_vm_segments,
             fileset_header: None,
@@ -1321,6 +1335,7 @@ impl Image {
                 ne_relocations: OnceLock::new(),
                 xbe_kernel_imports: Vec::new(),
                 vector_entries: Vec::new(),
+                w65816: W65816Cache::default(),
                 macho_slice: Some(range),
                 high_vm_segments,
                 fileset_header: None,
@@ -1416,6 +1431,7 @@ impl Image {
             ne_relocations: OnceLock::new(),
             xbe_kernel_imports: Vec::new(),
             vector_entries: Vec::new(),
+            w65816: W65816Cache::default(),
             macho_slice: None,
             high_vm_segments,
             fileset_header: Some(FilesetHeader {
@@ -1487,6 +1503,7 @@ impl Image {
             ne_relocations: OnceLock::new(),
             xbe_kernel_imports: Vec::new(),
             vector_entries: view.entries.iter().map(|entry| entry.address).collect(),
+            w65816: W65816Cache::default(),
             macho_slice: None,
             high_vm_segments: BTreeSet::new(),
             fileset_header: None,
@@ -1707,6 +1724,7 @@ impl Image {
             ne_relocations: OnceLock::new(),
             xbe_kernel_imports: Vec::new(),
             vector_entries: Vec::new(),
+            w65816: W65816Cache::default(),
             macho_slice: None,
             high_vm_segments: BTreeSet::new(),
             fileset_header: None,
@@ -3047,6 +3065,75 @@ impl Image {
     /// Entry points of a raw 68000-family image besides its entry.
     pub(crate) fn vector_entries(&self) -> &[u64] {
         &self.vector_entries
+    }
+
+    /// The code of a 65816 ROM followed from its entry points.
+    pub(crate) fn w65816_trace(&self) -> Option<&Arc<w65816::Trace>> {
+        self.w65816
+            .image
+            .get_or_init(|| {
+                let rom = self.w65816_rom()?;
+                let entries: Vec<u32> = self
+                    .info
+                    .entry
+                    .iter()
+                    .chain(&self.vector_entries)
+                    .map(|entry| *entry as u32)
+                    .collect();
+                Some(Arc::new(w65816::Trace::of(&rom, &entries)))
+            })
+            .as_ref()
+    }
+
+    /// The register widths to read the function at `entry` under: the
+    /// ROM's trace when it reaches it, and otherwise a trace from `entry`
+    /// alone, which depends on the ROM and `entry` only.
+    pub(crate) fn w65816_widths(&self, entry: u64) -> Option<Arc<w65816::Trace>> {
+        let image = self.w65816_trace()?;
+        if image.site(entry).is_some() {
+            return Some(Arc::clone(image));
+        }
+        if let Some(trace) = self.w65816.functions.lock().ok()?.get(&entry) {
+            return Some(Arc::clone(trace));
+        }
+        let rom = self.w65816_rom()?;
+        let trace = Arc::new(w65816::Trace::from_address(
+            &rom,
+            u32::try_from(entry).ok()?,
+        ));
+        let mut functions = self.w65816.functions.lock().ok()?;
+        if functions.len() >= MAX_W65816_FUNCTION_TRACES {
+            functions.clear();
+        }
+        functions.insert(entry, Arc::clone(&trace));
+        Some(trace)
+    }
+
+    fn w65816_rom(&self) -> Option<w65816::trace::Rom> {
+        let mapping = (self.info.format == "raw_firmware")
+            .then(|| w65816::Mapping::for_architecture(&self.info.architecture))
+            .flatten()?;
+        let parts = self
+            .info
+            .segments
+            .iter()
+            .filter(|segment| segment.file_size != 0)
+            .map(|segment| {
+                let size = usize::try_from(segment.file_size).ok()?;
+                let mut bytes = Vec::with_capacity(size);
+                while bytes.len() < size {
+                    let part = self
+                        .read_mapped_bytes(
+                            segment.address + bytes.len() as u64,
+                            (size - bytes.len()).min(MAX_MAPPED_BYTE_READ),
+                        )
+                        .ok()?;
+                    bytes.extend_from_slice(&part.bytes);
+                }
+                Some((segment.address as u32, bytes))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(w65816::trace::Rom::new(mapping, parts))
     }
 
     pub(crate) fn native_entry(&self) -> Option<u64> {

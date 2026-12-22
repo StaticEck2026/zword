@@ -773,6 +773,9 @@ pub fn convention_for_image(format: &str, architecture: &str) -> Option<CallConv
         {
             Some(CallConvention::M68kGcc)
         }
+        ("raw_firmware", architecture) if crate::w65816::is_w65816(architecture) => {
+            Some(CallConvention::W65816)
+        }
         _ => None,
     }
 }
@@ -1272,6 +1275,7 @@ pub fn argument_registers(convention: CallConvention) -> &'static [&'static str]
         CallConvention::I386(call) => call.kind.argument_registers(),
         // 68000 family, GCC: every argument is on the stack.
         CallConvention::M68kGcc => &[],
+        CallConvention::W65816 => &["w65_a", "w65_x", "w65_y"],
         CallConvention::Aapcs32 | CallConvention::Aapcs32Vfp => {
             &["arm_r0", "arm_r1", "arm_r2", "arm_r3"]
         }
@@ -1292,6 +1296,7 @@ pub fn stack_pointer(convention: CallConvention) -> Option<&'static str> {
         CallConvention::Sparc64 => Some(super::abi::SPARC64.stack_pointer),
         CallConvention::AvrGcc => Some("avr_sp"),
         CallConvention::M68kGcc => Some("m68k_sp"),
+        CallConvention::W65816 => Some("w65_s"),
         CallConvention::XtensaCall0
         | CallConvention::XtensaWindowed
         | CallConvention::XtensaCall4
@@ -3213,6 +3218,7 @@ fn reads_are_asked(convention: CallConvention) -> bool {
             | CallConvention::Sparc32
             | CallConvention::Sparc64
             | CallConvention::AvrGcc
+            | CallConvention::W65816
             | CallConvention::XtensaCall0
             | CallConvention::XtensaWindowed
             | CallConvention::XtensaCall4

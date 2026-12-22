@@ -33,6 +33,8 @@ use crate::{
 const MAGIC: &[u8; 8] = b"ZWRFV001";
 const MAX_VIEW_BYTES: u64 = 64 * 1024;
 const MAX_VIEW_SEGMENTS: usize = 64;
+/// A LoROM image is one segment per 32 KiB bank.
+const MAX_ROM_BANK_SEGMENTS: usize = 128;
 const MAX_VIEW_ENTRIES: usize = 256;
 /// Largest firmware input read into memory.
 pub const MAX_FIRMWARE_BYTES: u64 = 512 * 1024 * 1024;
@@ -118,13 +120,14 @@ fn validate_view(view: &RawFirmwareView) -> Result<()> {
         "noncanonical raw firmware view digest"
     );
     let m68k = crate::m68k::is_m68k(&view.architecture);
+    let w65816 = crate::w65816::is_w65816(&view.architecture);
     ensure!(
-        matches!(view.architecture.as_str(), "aarch64" | "arm") || m68k,
-        "raw firmware view architecture must be aarch64, arm, m68k or m68020"
+        matches!(view.architecture.as_str(), "aarch64" | "arm") || m68k || w65816,
+        "raw firmware view architecture must be aarch64, arm, m68k, m68020 or w65816"
     );
     ensure!(
-        view.entries.is_empty() || m68k,
-        "raw firmware view entries need a 68000-family architecture"
+        view.entries.is_empty() || m68k || w65816,
+        "raw firmware view entries need a 68000-family or 65816 architecture"
     );
     ensure!(
         view.abi.as_deref()
@@ -138,16 +141,21 @@ fn validate_view(view: &RawFirmwareView) -> Result<()> {
             && view
                 .entries
                 .iter()
-                .all(|entry| entry.address.is_multiple_of(2) && entry.name.len() <= 64),
+                .all(|entry| (w65816 || entry.address.is_multiple_of(2)) && entry.name.len() <= 64),
         "raw firmware view has too many entries or an invalid one"
     );
     ensure!(
         view.entry_mode.is_none() || view.architecture == "arm",
         "raw firmware view entry mode needs the arm architecture"
     );
+    let max_segments = if w65816 {
+        MAX_ROM_BANK_SEGMENTS
+    } else {
+        MAX_VIEW_SEGMENTS
+    };
     ensure!(
-        !view.segments.is_empty() && view.segments.len() <= MAX_VIEW_SEGMENTS,
-        "raw firmware view needs 1..={MAX_VIEW_SEGMENTS} segments"
+        !view.segments.is_empty() && view.segments.len() <= max_segments,
+        "raw firmware view needs 1..={max_segments} segments"
     );
     for segment in &view.segments {
         ensure!(
@@ -167,6 +175,13 @@ fn validate_view(view: &RawFirmwareView) -> Result<()> {
             ensure!(
                 segment.address.saturating_add(segment.memory_size) <= 1 << 32,
                 "68000-family raw image segment exceeds the 32-bit address space"
+            );
+        }
+        if w65816 {
+            ensure!(
+                segment.address.saturating_add(segment.memory_size)
+                    <= crate::w65816::ADDRESS_SPACE_END,
+                "65816 ROM segment exceeds the 24-bit address space"
             );
         }
     }
@@ -1156,6 +1171,207 @@ pub(crate) fn m68k(
     Ok(publish_view(root, view, report)?.2)
 }
 
+/// Whether `path` holds a Super Nintendo ROM (`w65816::header`).
+pub(crate) fn file_is_super_nintendo(path: &Path) -> bool {
+    let max =
+        (crate::w65816::header::MAX_ROM_BYTES + crate::w65816::header::COPIER_HEADER_BYTES) as u64;
+    File::open(path)
+        .and_then(|file| Ok((file.metadata()?.len(), file)))
+        .ok()
+        .filter(|(length, _)| *length <= max)
+        .and_then(|(_, file)| {
+            let mut bytes = Vec::new();
+            file.take(max).read_to_end(&mut bytes).ok()?;
+            crate::w65816::header::find(&bytes)
+        })
+        .is_some()
+}
+
+/// Inspect a Super Nintendo ROM, recognized by its header or read under the
+/// `mapping` the user named. When selecting, pin its mapping for native
+/// analysis.
+///
+/// Observed: the header fields and the interrupt vectors. The platform's
+/// rule: where the ROM is mapped. The report says how much code following
+/// the ROM from its entries reached.
+pub(crate) fn super_nintendo(
+    bytes: &[u8],
+    mapping: Option<crate::w65816::Mapping>,
+    user_entries: &[u64],
+    selection: Option<(&Path, &str)>,
+) -> Result<Value> {
+    use crate::w65816::{Trace, header, trace::Rom};
+    let found = match mapping {
+        Some(mapping) => header::find_as(bytes, mapping).with_context(|| {
+            format!(
+                "the file has no reset vector into ROM where a {} image keeps it",
+                mapping.name()
+            )
+        })?,
+        None => header::find(bytes).context("not a Super Nintendo ROM: no valid header")?,
+    };
+    let mapping = found.mapping;
+    let rom = &bytes[found.rom_start..];
+    let parts = header::segments(mapping, u32::try_from(rom.len())?);
+    let mapped = |address: u32| {
+        parts
+            .iter()
+            .any(|(start, _, size)| (*start..start + size).contains(&address))
+    };
+    // Vectors are 16-bit addresses in bank $00.
+    let mut entries = Vec::<ViewEntry>::new();
+    let mut vectors = Vec::new();
+    for (name, slot) in header::VECTORS {
+        let slot = mapping
+            .canonical(slot)
+            .map(|slot| mapping.rom_offset(slot) as usize)
+            .context("the vectors are not in ROM")?;
+        let value = rom
+            .get(slot..slot + 2)
+            .map(|word| u16::from_le_bytes([word[0], word[1]]))
+            .context("the ROM ends before its vectors")?;
+        let address = mapping
+            .canonical(u32::from(value))
+            .filter(|address| value != 0xffff && mapped(*address));
+        let file_offset = (found.rom_start + slot) as u64;
+        vectors.push(json!({"name": name, "value": value, "address": address,
+            "file_offset": file_offset}));
+        if let Some(address) = address.map(u64::from)
+            && !entries.iter().any(|known| known.address == address)
+        {
+            entries.push(ViewEntry {
+                address,
+                name: name.to_owned(),
+                slot: Some(file_offset),
+            });
+        }
+    }
+    ensure!(
+        entries.first().is_some_and(|entry| entry.name == "reset"),
+        "the reset vector does not point into the ROM"
+    );
+    for &address in user_entries {
+        let canonical = u32::try_from(address)
+            .ok()
+            .and_then(|address| mapping.canonical(address))
+            .filter(|address| mapped(*address))
+            .with_context(|| format!("entry 0x{address:x} is not an address of the ROM"))?;
+        if !entries
+            .iter()
+            .any(|known| known.address == u64::from(canonical))
+        {
+            entries.push(ViewEntry {
+                address: u64::from(canonical),
+                name: "user_entry".to_owned(),
+                slot: None,
+            });
+        }
+    }
+    let code = Trace::of(
+        &Rom::new(
+            mapping,
+            parts
+                .iter()
+                .map(|&(address, offset, size)| {
+                    (
+                        address,
+                        rom[offset as usize..(offset + size) as usize].to_vec(),
+                    )
+                })
+                .collect(),
+        ),
+        &entries
+            .iter()
+            .map(|entry| entry.address as u32)
+            .collect::<Vec<_>>(),
+    );
+    let assumed: Vec<u32> = code
+        .starts
+        .iter()
+        .filter(|(_, start)| start.assumed)
+        .map(|(address, _)| *address)
+        .collect();
+    let mut report = json!({
+        "status": "complete",
+        "payload_kind": "super_nintendo",
+        "input_size": bytes.len(),
+        "payload_size": rom.len(),
+        "origin": {"container": "raw", "transform": "none"},
+    });
+    report["super_nintendo"] = json!({
+        "architecture": mapping.architecture(),
+        "mapping": mapping.name(),
+        "mapping_state": if header::find(bytes).is_some_and(|known| known.mapping == mapping) {
+            "header"
+        } else {
+            "user_supplied"
+        },
+        "copier_header_bytes": found.rom_start,
+        "header": {
+            "file_offset": found.rom_start + found.offset,
+            "title": String::from_utf8_lossy(&found.title).trim_end(),
+            "title_bytes": found.title.iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
+            "map_mode": found.map_mode,
+            "cartridge_type": found.cartridge_type,
+            "rom_size": found.rom_size,
+            "ram_size": found.ram_size,
+            "region": found.region,
+            "revision": found.revision,
+            "checksum": found.checksum,
+            "complement": found.complement,
+            "computed_checksum": found.computed_checksum,
+            "checksum_valid": found.checksum_pair_valid()
+                && found.checksum == found.computed_checksum,
+        },
+        "vectors": vectors,
+        "entry": entries[0].address,
+        "entry_points": entries.len(),
+        "code": {
+            "functions": code.starts.len(),
+            "instructions": code.instructions(),
+            "bytes": code.code_bytes(),
+            "pointer_tables": code.tables.len(),
+            "pointer_table_entries": code.tables.values().map(|t| t.targets.len()).sum::<usize>(),
+            "width_conflicts": code.conflicts(),
+            "paths_into_data": code.invalid.len(),
+            "assumed_widths_at": assumed,
+            "truncated": code.truncated,
+            "note": "What following the code from the entry points reached. Table lengths are \
+                     inferred.",
+        },
+    });
+    let Some((root, parent_id)) = selection else {
+        return Ok(report);
+    };
+    let view = RawFirmwareView {
+        version: 1,
+        parent_binary_id: parent_id.to_ascii_lowercase(),
+        label: format!("Super Nintendo ROM ({})", mapping.name()),
+        architecture: mapping.architecture().to_owned(),
+        entry: Some(entries[0].address),
+        entry_mode: None,
+        base: Some(u64::from(parts[0].0)),
+        base_state: "platform".to_owned(),
+        base_confidence: "platform".to_owned(),
+        layout_state: "super_nintendo_rom".to_owned(),
+        segments: parts
+            .iter()
+            .map(|&(address, offset, size)| ViewSegment {
+                name: format!("bank_{:02x}", address >> 16),
+                address: u64::from(address),
+                file_offset: found.rom_start as u64 + u64::from(offset),
+                file_size: u64::from(size),
+                memory_size: u64::from(size),
+                executable: true,
+                writable: false,
+            })
+            .collect(),
+        entries: entries.split_off(1),
+        abi: None,
+    };
+    Ok(publish_view(root, view, report)?.2)
+}
+
 /// Warnings an analysis of a view must carry: what was inferred.
 pub(crate) fn view_warnings(view: &RawFirmwareView) -> Vec<String> {
     let mut warnings = Vec::new();
@@ -1177,6 +1393,13 @@ pub(crate) fn view_warnings(view: &RawFirmwareView) -> Vec<String> {
             "raw 68000-family image: executable ranges hold data as well as code; functions \
              start only at the entry, exception vectors, user-given addresses and direct call \
              targets, and no calling convention is assumed"
+                .to_owned(),
+        );
+    } else if crate::w65816::is_w65816(&view.architecture) {
+        warnings.push(
+            "Super Nintendo ROM: executable ranges hold data as well as code; functions start \
+             only at the interrupt vectors, user-given addresses, direct call targets and the \
+             targets of code pointer tables; register widths come from following the code"
                 .to_owned(),
         );
     } else if view.layout_state != "declared" {

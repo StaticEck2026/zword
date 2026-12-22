@@ -2601,6 +2601,7 @@ fn value_name(value: &Value) -> &'static str {
         Value::CountLeadingZeros { .. } => "count_leading_zeros",
         Value::MultiplyHigh { .. } => "multiply_high",
         Value::MipsDivide { .. } => "mips_divide",
+        Value::LoadAt { .. } => "load_at",
         Value::RepeatLane { .. } => "repeat_lane",
         Value::PackedShiftLeft { .. } => "packed_shift_left",
         Value::Arm32Add8Ge { .. } => "arm32_add8_ge",

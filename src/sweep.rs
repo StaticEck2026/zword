@@ -818,6 +818,9 @@ const XTENSA_SWEEP_PROFILE: &str = concat!(identity_version!(), "+image-sweep-v1
 /// Raw 68000-family images (`m68k`, `m68020`): views that did not exist
 /// before this profile.
 const M68K_SWEEP_PROFILE: &str = concat!(identity_version!(), "+image-sweep-v189");
+/// Super Nintendo ROMs (`w65816_*`): views that did not exist before this
+/// profile.
+const W65816_SWEEP_PROFILE: &str = concat!(identity_version!(), "+image-sweep-v193");
 
 /// Profiles whose plan is a sealed manifest with a chunked inventory. Every
 /// profile after v45 belongs here.
@@ -930,6 +933,7 @@ fn is_sealed_profile(name: &str) -> bool {
             | AVR_SWEEP_PROFILE
             | XTENSA_SWEEP_PROFILE
             | M68K_SWEEP_PROFILE
+            | W65816_SWEEP_PROFILE
             | PPU_SWEEP_PROFILE
             | SPU_SWEEP_PROFILE
             | LEGACY_V71_SWEEP_PROFILE
@@ -1262,6 +1266,7 @@ impl Manifest {
                     | AVR_SWEEP_PROFILE
                     | XTENSA_SWEEP_PROFILE
                     | M68K_SWEEP_PROFILE
+                    | W65816_SWEEP_PROFILE
                     | PPU_SWEEP_PROFILE
                     | SPU_SWEEP_PROFILE
                     | LEGACY_V71_SWEEP_PROFILE
@@ -3734,6 +3739,7 @@ fn profile(name: &str) -> ProfileKey {
         | AVR_SWEEP_PROFILE
         | XTENSA_SWEEP_PROFILE
         | M68K_SWEEP_PROFILE
+        | W65816_SWEEP_PROFILE
         | LEGACY_V71_SWEEP_PROFILE => crate::ir::NATIVE_IR_SCHEMA_VERSION,
         LEGACY_V69_SWEEP_PROFILE
         | LEGACY_V68_SWEEP_PROFILE
@@ -3896,6 +3902,7 @@ fn profile(name: &str) -> ProfileKey {
         | AVR_SWEEP_PROFILE
         | XTENSA_SWEEP_PROFILE
         | M68K_SWEEP_PROFILE
+        | W65816_SWEEP_PROFILE
         | LEGACY_V71_SWEEP_PROFILE => semantic_profiles::pre_ppu_condition(),
         LEGACY_V69_SWEEP_PROFILE | LEGACY_V68_SWEEP_PROFILE => {
             semantic_profiles::macho_cleanup_branch_dit()
@@ -4506,6 +4513,7 @@ fn prepare_earlier_sweep_without_snapshot(
         profile(AVR_SWEEP_PROFILE),
         profile(XTENSA_SWEEP_PROFILE),
         profile(M68K_SWEEP_PROFILE),
+        profile(W65816_SWEEP_PROFILE),
         profile(ORBIS_SWEEP_PROFILE),
         profile(XBE_SWEEP_PROFILE),
         profile(R5900_QUADWORD_MEMORY_SWEEP_PROFILE),
@@ -4540,6 +4548,11 @@ fn prepare_earlier_sweep_without_snapshot(
         }
         Ok(ImageSource::RawFirmware { view, .. }) if crate::m68k::is_m68k(&view.architecture) => {
             newest_key(profile(M68K_SWEEP_PROFILE))
+        }
+        Ok(ImageSource::RawFirmware { view, .. })
+            if crate::w65816::is_w65816(&view.architecture) =>
+        {
+            newest_key(profile(W65816_SWEEP_PROFILE))
         }
         Ok(ImageSource::MachoSlice { parent, index }) => newest_key(profile(newest_macho_profile(
             slice_is_arm64e_x1(parent, *index),
@@ -4803,6 +4816,7 @@ fn snapshot_sweep_profile(path: &Path) -> (&'static str, bool, SnapshotCpu) {
         let profile = match crate::raw_firmware::read_view_body(&mut file) {
             Ok(view) if view.architecture == "arm" => RAW_ARM32_TABLES_SWEEP_PROFILE,
             Ok(view) if crate::m68k::is_m68k(&view.architecture) => M68K_SWEEP_PROFILE,
+            Ok(view) if crate::w65816::is_w65816(&view.architecture) => W65816_SWEEP_PROFILE,
             _ => SWEEP_PROFILE,
         };
         return ordinary(profile);
@@ -6190,6 +6204,7 @@ impl SweepRunner {
             || manifest.profile.as_ref() == Some(&profile(AVR_SWEEP_PROFILE))
             || manifest.profile.as_ref() == Some(&profile(XTENSA_SWEEP_PROFILE))
             || manifest.profile.as_ref() == Some(&profile(M68K_SWEEP_PROFILE))
+            || manifest.profile.as_ref() == Some(&profile(W65816_SWEEP_PROFILE))
             || manifest.profile.as_ref() == Some(&profile(PPU_SWEEP_PROFILE))
             || manifest.profile.as_ref() == Some(&profile(SPU_SWEEP_PROFILE))
             || manifest.profile.as_ref() == Some(&profile(LEGACY_V71_SWEEP_PROFILE))
@@ -6432,6 +6447,7 @@ impl SweepRunner {
                 | AVR_SWEEP_PROFILE
                 | XTENSA_SWEEP_PROFILE
                 | M68K_SWEEP_PROFILE
+                | W65816_SWEEP_PROFILE
                 | PPU_SWEEP_PROFILE
                 | SPU_SWEEP_PROFILE
                 | LEGACY_V71_SWEEP_PROFILE
@@ -9504,6 +9520,7 @@ user-definitions
             super::AVR_SWEEP_PROFILE,
             super::XTENSA_SWEEP_PROFILE,
             super::M68K_SWEEP_PROFILE,
+            super::W65816_SWEEP_PROFILE,
         ];
         let mut keys = Vec::new();
         for name in names {

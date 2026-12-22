@@ -708,7 +708,7 @@ pub(crate) fn plan(ir: &FunctionIr, cpu: Cpu, abi: Abi) -> Plan {
     plan
 }
 
-fn add_issue(function: &mut Function, kind: IssueKind, address: u64) {
+pub(super) fn add_issue(function: &mut Function, kind: IssueKind, address: u64) {
     let issue = Issue {
         kind,
         address: Some(address),
@@ -855,7 +855,11 @@ pub(crate) fn left_at(
         .filter_map(|&(loc, value)| match loc {
             RetLoc::Left(var) => {
                 let name = function.var_name(var);
-                let short = name.strip_prefix("m68k_").unwrap_or(&name).to_owned();
+                let short = name
+                    .strip_prefix("m68k_")
+                    .or_else(|| name.strip_prefix("w65_"))
+                    .unwrap_or(&name)
+                    .to_owned();
                 Some((short, value))
             }
             _ => None,

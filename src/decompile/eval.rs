@@ -1046,6 +1046,7 @@ impl Machine {
             },
             Value::Constant { bits, .. }
             | Value::Address { bits, .. }
+            | Value::LoadAt { bits, .. }
             | Value::Extend { bits, .. }
             | Value::Binary { bits, .. }
             | Value::ByteSwap { bits, .. }
@@ -1092,6 +1093,15 @@ impl Machine {
                 }
             },
             Value::Constant { value, bits } => Some(u128::from(*value) & mask(*bits)),
+            Value::LoadAt { address, bits } => {
+                if *bits % 8 != 0 {
+                    return unmodeled("load width");
+                }
+                match self.value_at(address, depth + 1)? {
+                    Some(address) => self.load(address as u64, *bits),
+                    None => None,
+                }
+            }
             Value::Address { address, bits } => {
                 self.address(address)?.map(|value| value & mask(*bits))
             }
@@ -1447,6 +1457,15 @@ impl Machine {
                         )?;
                     }
                 }
+            }
+            Effect::StoreAt {
+                address,
+                bits,
+                value,
+            } => {
+                let at = self.value(address)?;
+                let value = self.value(value)?;
+                self.stage_store(staged, index, at, *bits, value)?;
             }
             Effect::R5900Quadword {
                 address,

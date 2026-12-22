@@ -69,6 +69,8 @@ pub fn extra_result_registers(convention: CallConvention) -> &'static [&'static 
         CallConvention::Sparc64 => &["sparc_o1"],
         // 68000 family, GCC: a 64-bit result in D0:D1, a pointer in A0.
         CallConvention::M68kGcc => &["m68k_d1", "m68k_a0"],
+        // 65816: whatever the callee left there.
+        CallConvention::W65816 => &["w65_x", "w65_y", "w65_c", "w65_z", "w65_n", "w65_v"],
         // avr-gcc: a 32-bit result in r22-r25.
         CallConvention::AvrGcc => &["avr_w22"],
         // AAPCS32: a 64-bit integer result in r0 and r1.

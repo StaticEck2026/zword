@@ -48,6 +48,7 @@ The Windows desktop preview `Zword-Windows-Preview-0.2.3.zip` pairs with `zword-
 | Input | What to look for |
 | --- | --- |
 | Motorola 68000 and Mega Drive | `zword firmware select <file> --arch m68k --base <address>` maps a raw 68000 image. A Mega Drive or Genesis ROM needs no options. Sweeps of these views are v189. See [Motorola 68000 family](m68k.md). |
+| Super Nintendo ROMs | `zword firmware select <file>` maps a ROM by its header and reads its 65816 code. Sweeps of these views are v193. See [Super Nintendo and the 65816](snes.md). |
 | 16-bit NE | Windows 3.x and OS/2 1.x NE executables and libraries open with each segment in its own 64 KiB window, architecture `x86_16`. See the [16-bit NE notes](ne-16bit.md). |
 | Raw ARM32 | New raw ARM32 sweeps (v192) of views whose entry is Thumb code seed functions from every vector table, from runs of Thumb code pointers and from gap prologues. Each such start is marked inferred and cites its evidence. |
 | PE i386 | v188 uses a callee's `ret N` when the callee has an unresolved inner call and a balanced stack, marked unproven and `partial`. Stack arguments have their own width, type and name. |

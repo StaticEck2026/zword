@@ -497,6 +497,9 @@ pub(crate) fn issue_reason(kind: IssueKind) -> &'static str {
         IssueKind::M68kValueLeftInRegister => {
             "a value the function wrote is left in a register other than d0 at the return; it may be a result"
         }
+        IssueKind::W65816ValueLeft => {
+            "a value the function set is left in x, y, d, the data bank or the carry at the return; it may be a result"
+        }
         IssueKind::M68kConditionCodesLeft => {
             "the condition codes of a compare or test reach the return unread; they may be a result"
         }

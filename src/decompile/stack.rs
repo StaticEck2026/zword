@@ -134,6 +134,10 @@ impl<'a> Resolver<'a> {
                 let count = u16::try_from(values.len()).unwrap_or(0);
                 self.observe(address, binding, 32, Write, count, &mut accesses);
             }
+            Effect::StoreAt { address, value, .. } => {
+                self.observe_value(address, binding, &mut accesses);
+                self.observe_value(value, binding, &mut accesses);
+            }
             Effect::DiscardLoad { address, bits } => {
                 self.observe(address, binding, *bits, Read, 1, &mut accesses);
             }
@@ -220,7 +224,8 @@ impl<'a> Resolver<'a> {
             Value::ReadMemoryLanes { address, bits, .. } => {
                 self.observe(address, binding, *bits, StackAccessKind::Read, 1, accesses);
             }
-            Value::Extend { value, .. }
+            Value::LoadAt { address: value, .. }
+            | Value::Extend { value, .. }
             | Value::ByteSwap { value, .. }
             | Value::CountLeadingZeros { value, .. }
             | Value::RepeatLane { value, .. }

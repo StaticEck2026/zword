@@ -287,6 +287,9 @@ mod xtensa_ir;
 // More processors: Motorola 68000 family (raw images, Mega Drive ROMs).
 mod m68k;
 mod m68k_ir;
+// More processors: WDC 65C816 (Super Nintendo ROMs).
+mod w65816;
+mod w65816_ir;
 // More processors: big-endian MIPS, 32 and 64 bit (batch 10b, mipsbe track).
 mod mips64;
 mod mips64_ir;
