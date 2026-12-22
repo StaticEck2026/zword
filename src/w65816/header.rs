@@ -96,7 +96,8 @@ fn mapping_of(map_mode: u8) -> Option<Mapping> {
     }
 }
 
-/// Read the header `rom` would have under `mapping`.
+/// Read the header `rom` would have under `mapping`; `None` without a reset
+/// vector into the ROM. How much of a header it is, the score says.
 fn read(rom: &[u8], rom_start: usize, mapping: Mapping) -> Option<Header> {
     let at = |address: u32| {
         mapping
@@ -122,12 +123,14 @@ fn read(rom: &[u8], rom_start: usize, mapping: Mapping) -> Option<Header> {
         score: 0,
     };
     let reset = u32::from(word(rom, at(0xfffc)?)?);
-    let reset_in_rom = reset >= 0x8000 && at(reset).is_some_and(|offset| offset < rom.len());
+    // $FFFF is what erased or filled ROM reads as.
+    let reset_in_rom =
+        (0x8000..0xffff).contains(&reset) && at(reset).is_some_and(|offset| offset < rom.len());
     header.score = 2 * u32::from(header.checksum_pair_valid())
         + 2 * u32::from(mapping_of(header.map_mode) == Some(mapping))
         + u32::from(reset_in_rom)
         + u32::from((5..=13).contains(&header.rom_size));
-    (reset_in_rom && header.score >= 4).then_some(header)
+    reset_in_rom.then_some(header)
 }
 
 /// The header of a Super Nintendo ROM, or `None` when no candidate has

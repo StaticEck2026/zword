@@ -38,7 +38,7 @@ Most ROM bytes are visible at several addresses. Zword uses one for each byte, t
 | HiROM | `$C0:0000` | `$C1:0000` |
 | ExHiROM | `$C0:0000`, then `$40:0000` for the bytes after the first 4 MiB | `$C1:0000` |
 
-A call to `$00:8123` in a LoROM game is shown as a call to `$80:8123`. The code of the vectors, which the processor enters in bank `$00`, is shown the same way.
+A call to `$00:8123` in a LoROM game is a call to `$80:8123` in graphs, callers and C-like output. The instruction text keeps the operand as it is encoded: `jsl $008123`. The code of the vectors, which the processor enters in bank `$00`, is shown the same way.
 
 ## Register widths
 

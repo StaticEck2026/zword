@@ -209,8 +209,9 @@ fn instructions_are_read_under_the_widths_they_run_with() {
     for text in [
         "ldx #$1fff ; x16",
         "lda #$0000 ; a16",
-        "jsr $80802b",
-        "jsl $818000",
+        // Operands as encoded; graph targets are canonical.
+        "jsr $802b",
+        "jsl $018000",
         "jsr ($8050,x)",
         "bcs $808016",
     ] {
