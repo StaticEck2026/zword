@@ -436,13 +436,11 @@ impl Tracer<'_> {
                     }
                     path.address = i.next();
                 }
-                Flow::Branch => match i.target.filter(|t| !self.rom.bytes(*t).is_empty()) {
-                    Some(target) => {
-                        self.jumps.entry(target).or_insert(i.address);
-                        path.address = target;
-                    }
-                    None => return None,
-                },
+                Flow::Branch => {
+                    let target = i.target.filter(|t| !self.rom.bytes(*t).is_empty())?;
+                    self.jumps.entry(target).or_insert(i.address);
+                    path.address = target;
+                }
                 Flow::Conditional => {
                     if let Some(target) = i.target {
                         frame.paths.push(Path {

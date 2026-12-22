@@ -159,6 +159,7 @@ fn step(state: &mut State, instruction: &InstructionIr, decoded: &Insn, schema_v
     let (a, x, y, d, db) = (0, 1, 2, 3, 4);
     let (a_bytes, x_bytes) = operation_bytes(instruction);
     let name = decoded.mnemonic;
+    let registers = state.registers;
     let copy = |state: &mut State, from: usize, to: usize, count: usize, index: bool| {
         let bytes = state.registers[from];
         state.registers[to][0] = bytes[0];
@@ -169,11 +170,11 @@ fn step(state: &mut State, instruction: &InstructionIr, decoded: &Insn, schema_v
         }
     };
     match name {
-        "pha" => state.push(&state.registers[a][..a_bytes].to_vec()),
-        "phx" => state.push(&state.registers[x][..x_bytes].to_vec()),
-        "phy" => state.push(&state.registers[y][..x_bytes].to_vec()),
-        "phd" => state.push(&state.registers[d].to_vec()),
-        "phb" => state.push(&state.registers[db][..1].to_vec()),
+        "pha" => state.push(&registers[a][..a_bytes]),
+        "phx" => state.push(&registers[x][..x_bytes]),
+        "phy" => state.push(&registers[y][..x_bytes]),
+        "phd" => state.push(&registers[d]),
+        "phb" => state.push(&registers[db][..1]),
         "php" | "phk" => state.push(&[Byte::Written]),
         "pea" | "per" | "pei" => state.push(&[Byte::Written; 2]),
         "plp" => {
@@ -302,7 +303,7 @@ fn returns(ir: &FunctionIr, mapping: Mapping) -> (BTreeMap<u64, State>, bool) {
         for instruction in &block.instructions {
             let Some(decoded) = crate::w65816::hex_instruction(
                 instruction.address,
-                &instruction.bytes.as_str(),
+                instruction.bytes.as_str(),
                 mapping,
             ) else {
                 closed = false;
