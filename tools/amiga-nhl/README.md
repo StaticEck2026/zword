@@ -26,11 +26,15 @@ Share of screen refreshes that show a new picture (emulator, random play):
 
 | Machine | Open play | Stoppages |
 |---|---|---|
-| Standard A1200 | about 65% | about 61% |
-| 68EC020 + fast memory | about 92% | about 85% |
+| Standard A1200 | about 77% | about 78% |
+| 68EC020 + fast memory | about 97% | about 89% |
 | 68030 at 28 MHz + fast memory | nearly 100% | about 94% |
 
-The per-player loop, movement and replay recording of the game's logic are
+The moving spectators are painted into the scrolling rink when they change, not
+drawn every picture. While the last picture is still on the screen, the lists
+for the next one are written.
+
+The per-player loop, skating, movement and replay recording of the game's logic are
 rewritten in `low.S`. `test/det.sh 1600 "1 2" a "" b "-DOLDLOGIC"` plays the same
 matches with the rewritten and the original routines and prints checksums of the
 game state, which must be equal.

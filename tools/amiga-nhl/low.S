@@ -1,3 +1,6 @@
+#ifndef FANN
+#define FANN 8				/* cells of moving spectators painted per picture at most (also in match.c) */
+#endif
 | NHL '94 for the Amiga 1200: start-up, interrupts and the calls the game logic makes into the native engine
 	.equ	CACHE0,0x184600
 	.macro	PUBLISH				| tell the interrupt about the new entry; wake it if it has run dry
@@ -531,6 +534,8 @@ asm_skaters: movem.l %d2-%d7/%a2-%a6,-(%sp)	| the sixteen on the ice, back to fr
 	lea	sktab,%a1
 	btst	#0,%d1
 	jeq	2f
+	tst.w	spron
+	jeq	2f
 	lea	sprok,%a2
 	tst.b	(%a2,%d2.w)
 	jeq	2f
@@ -779,6 +784,52 @@ asm_crowd: movem.l %d2-%d4,-(%sp)		| (pieces, how many, camera y:x): the last on
 	moveq	#-1,%d0
 3:	movem.l	(%sp)+,%d2-%d4
 	rts
+	.globl	fan_scan
+fan_scan: movem.l %d2-%d5/%a2-%a4,-(%sp)	| (wanted, there, columns, pairs, first column, how many more, list): cells in view that differ, at most FANN
+	movem.l	32(%sp),%a0-%a2
+	movem.l	44(%sp),%d1-%d3/%a3
+	move.l	%a3,%a4
+	move.l	%a0,%d5
+	cmp.w	%d0,%d0				| "equal", or dbne stops before the first pair
+	jra	2f
+	.balign	4
+1:	cmpm.l	(%a0)+,(%a1)+
+2:	dbne	%d1,1b
+	jeq	9f
+	move.l	%a0,%d4				| one of two cells
+	sub.l	%d5,%d4
+	lsr.l	#1,%d4
+	subq.w	#2,%d4
+	move.w	-4(%a0),%d0
+	cmp.w	-4(%a1),%d0
+	jeq	3f
+	moveq	#0,%d0
+	move.b	(%a2,%d4.w),%d0
+	sub.w	%d2,%d0
+	cmp.w	%d3,%d0
+	jhi	3f
+	move.w	%d4,(%a3)+
+3:	move.w	-2(%a0),%d0
+	cmp.w	-2(%a1),%d0
+	jeq	4f
+	moveq	#0,%d0
+	move.b	1(%a2,%d4.w),%d0
+	sub.w	%d2,%d0
+	cmp.w	%d3,%d0
+	jhi	4f
+	addq.w	#1,%d4
+	move.w	%d4,(%a3)+
+4:	move.l	%a3,%d0
+	sub.l	%a4,%d0
+	cmp.w	#FANN*2-4,%d0			| room for two more?
+	jhi	9f
+	cmp.w	%d0,%d0
+	jra	2b
+9:	move.l	%a3,%d0
+	sub.l	%a4,%d0
+	lsr.l	#1,%d0
+	movem.l	(%sp)+,%d2-%d5/%a2-%a4
+	rts
 	.globl	asm_occ
 asm_occ: movem.l %d2-%d7/%a2-%a3,-(%sp)		| (count): what lies on top of what
 	lea	occ,%a3
@@ -846,6 +897,24 @@ asm_occ: movem.l %d2-%d7/%a2-%a3,-(%sp)		| (count): what lies on top of what
 	rts
 
 
+| the list may only start once the old players have been erased; until then every new entry is a chance to start the next erasure
+	.macro	NEXT
+	tst.w	hold
+	jne	8f
+	move.l	clget,%a2
+	cmp.l	clend,%a2
+	jeq	7f
+	btst	#6,0xdff002
+	jne	8f
+	move.l	(%a2)+,0xdff054
+	move.w	2(%a2),0xdff066
+	addq.l	#4,%a2
+	move.l	(%a2)+,0xdff05c
+	move.l	%a2,clget
+	jra	8f
+7:	PUBLISH
+8:
+	.endm
 asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count): one blit each
 	move.l	40(%sp),%d7
 	lea	recs,%a0
@@ -889,7 +958,7 @@ asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count): one blit each
 	addq.l	#4,%a1
 	move.l	%d3,(%a1)+
 	move.l	%d4,(%a1)+
-	PUBLISH
+	NEXT
 	lea	40(%a0),%a0
 	dbra	%d7,.Lb1
 	jra	.Lbe
@@ -910,7 +979,7 @@ asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count): one blit each
 	move.w	%d6,(%a1)+
 	move.l	%d3,(%a1)+
 	move.l	%d4,(%a1)+
-	PUBLISH
+	NEXT
 .Lbs:	lea	40(%a0),%a0
 .Lbn:	dbra	%d7,.Lb1
 .Lbe:	move.l	%a1,bq
@@ -924,7 +993,7 @@ asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count): one blit each
 	addq.l	#4,%sp
 	move.l	(%sp)+,%a0
 	move.l	bq,%a1
-	PUBLISH
+	NEXT
 	jra	.Lbs
 
 asm_shared: movem.l %d2-%d7/%a2-%a6,-(%sp)		| (count, erase list, buffer, camera y:x): the plane shared by rink and players
@@ -1243,6 +1312,133 @@ h_record: move.l 0x3036.w,%a0			| a918: where everybody is, for the replay
 	dbra	%d2,1b
 	movem.l	(%sp)+,%d3-%d4/%a4
 	jmp	rom0+0xa958
+	.globl	h_skate
+h_skate: add.w	%d2,%d2				| 10bc2: a3: player, d2: direction he pushes in, d7: sixtieths; new speed, up to what he is good for
+	add.w	%d2,%d2
+	lea	rom0+0x10e64,%a0
+	movem.w	(%a0,%d2.w),%d0-%d1
+	move.w	0x50(%a3),%d2			| not into the boards or another player
+	jeq	1f
+	eor.w	%d0,%d2
+	jpl	1f
+	moveq	#0,%d0
+1:	move.w	0x4e(%a3),%d2
+	jeq	2f
+	eor.w	%d1,%d2
+	jmi	2f
+	moveq	#0,%d1
+2:	moveq	#0,%d2
+	btst	#1,0x42fe.w
+	jne	3f
+	btst	#6,0x42fc.w
+	jeq	4f
+3:	moveq	#2,%d2
+4:	move.l	%d2,%a0
+	moveq	#0,%d3
+	move.b	0x67(%a3),%d3
+	lsr.w	#2,%d3
+	moveq	#0x40,%d2
+	sub.w	%d3,%d2
+	move.b	0x68(%a3),%d3
+	add.b	%d3,%d2
+	add.w	%a0,%d2
+	tst.w	0x34(%a3)
+	jne	6f
+	add.b	%d3,%d2
+	add.w	#0x10,%d2
+	asr.w	#1,%d2
+	muls.w	%d2,%d0
+	muls.w	%d2,%d1
+	asr.l	#5,%d0
+	asr.l	#5,%d1
+	muls.w	%d7,%d0
+	muls.w	%d7,%d1
+	btst	#3,0x62(%a3)
+	jeq	7f
+	move.w	0x37aa.w,%d2
+	cmp.w	0x52(%a3),%d2
+	jne	7f
+	asr.w	#1,%d0				| goalkeeper with the puck
+	asr.w	#1,%d1
+	jra	7f
+6:	asr.w	#1,%d2
+	muls.w	%d2,%d0
+	muls.w	%d2,%d1
+	asr.l	#5,%d0
+	asr.l	#5,%d1
+	muls.w	%d7,%d0
+	muls.w	%d7,%d1
+7:	add.w	0x28(%a3),%d0
+	add.w	0x2a(%a3),%d1
+	swap	%d0				| keep both
+	move.w	%d1,%d0
+	move.l	%d0,%a1
+	swap	%d0
+	move.w	%d0,%d3
+	muls.w	%d3,%d3
+	muls.w	%d1,%d1
+	add.l	%d1,%d3
+	moveq	#0,%d2
+	move.b	0x69(%a3),%d2
+	move.w	%a0,%d0
+	jeq	8f
+	addq.b	#2,%d2
+	cmp.b	#0x1e,%d2
+	jle	8f
+	moveq	#0x1e,%d2
+8:	move.w	%d2,%d0				| bit 0: half way to the next entry
+	lsr.w	#1,%d2
+	btst	#4,0x42fc.w
+	jeq	1f
+	moveq	#12,%d1				| not tired: 0x1000
+	lsl.l	%d1,%d2
+	jra	3f
+1:	lea	0x46ce+0x32,%a2
+	btst	#6,0x62(%a3)
+	jeq	2f
+	lea	0x364(%a2),%a2
+2:	move.b	0x66(%a3),%d1
+	ext.w	%d1
+	mulu.w	(%a2,%d1.w*2),%d2
+3:	lsl.l	#4,%d2
+	swap	%d2
+	and.w	#15,%d2
+	lea	rom0+0x10d76,%a2
+	lea	(%a2,%d2.w*4),%a2
+	cmp.w	#15,%d2
+	jeq	4f
+	btst	#0,%d0
+	jeq	4f
+	move.l	(%a2)+,%d1
+	move.l	(%a2),%d2
+	sub.l	%d1,%d2
+	asr.l	#1,%d2
+	add.l	%d1,%d2
+	jra	5f
+4:	move.l	(%a2),%d2
+5:	btst	#6,0x63(%a3)
+	jeq	6f
+	lsr.l	#3,%d2
+6:	tst.w	0x34(%a3)
+	jne	7f
+	move.w	0x37aa.w,%d0
+	cmp.w	0x52(%a3),%d0
+	jne	7f
+	asr.l	#1,%d2
+7:	cmp.l	%d2,%d3
+	jhi	8f
+	move.l	%a1,0x28(%a3)
+8:	tst.w	0x5058.w
+	jne	9f
+#ifdef DET
+	move.w	0x5066.w,%d0
+#else
+	move.w	0xdff006,%d0
+#endif
+	and.w	#0x7f,%d0
+	jne	9f
+	jmp	rom0+0x10d3c			| now and then he gets more tired
+9:	rts
 	.globl	h_players,h_play86,h_play7c
 h_players: lea	0x304a.w,%a3			| aa72: one after the other; d7: sixtieths of a second gone by
 .Lp1:	move.l	(%a3),0x1c(%a3)

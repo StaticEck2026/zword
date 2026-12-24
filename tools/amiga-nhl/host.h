@@ -36,7 +36,7 @@ extern u8 rom0[],tiles0[],lmap0[];           /* these move to fast memory when t
 #define FIGBASE (CHAINB+2*CHSZ)         /* background of the face-off window */
 #define CACHE0 (FIGBASE+0x1400)
 #ifndef CACHE1
-#define CACHE1 0x1acc00
+#define CACHE1 0x1a3400                  /* then the tables of the moving spectators (match.c), up to the sound */
 #endif
 typedef struct{u32 d[8],a[7];}Regs;
 /* plain divisions: the compiler's short cut for these uses a multiplication that the 68060 does not have */

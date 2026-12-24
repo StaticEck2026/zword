@@ -34,13 +34,14 @@ static void setsprites(const u16*s,u32 n){u32 i,k=0;Spr*p=spl;for(i=0;i<80&&i*4+
   if(e[0]==0&&e[3]==0)break;p->y=(e[0]&0x3ff)-128;p->x=(e[3]&0x1ff)-128;p->w=(e[1]>>10&3)+1;p->h=(e[1]>>8&3)+1;p->t=e[2];p++;k++;if(!(e[1]&0x7f))break;}
  nsp=k;spnew=1;}
 static void tile_changed(u32 t){u32 v=0,i;u32*p=TILES+t*8;for(i=0;i<8;i++)v|=p[i];tblank[t]=!v;}
-static u32 tchg0=4096,tchg1;
+static u32 tchg0=4096,tchg1,fanlo,fanhi;static volatile u8 fan_hit;
 static void upload(const u8*s,u32 words,u32 d){scrchg=vblanks;u32 n;if(words>16)gflush=1;      /* pictures arrive as rows of 4-bit pixels */
  if(d<GW(0xb000)+4&&d>=GW(0xb000)&&words<=4)return;
  if(d>=GW(0xb002)&&d<GW(0xb002)+640u){setsprites((const u16*)s,words);return;}
  {u32 l;for(l=0;l<3;l++)if(d-GW(0xb004+l*4)<(64u<<GW(0xb006+l*4))){const u16*w=(const u16*)s;while(words--){cell_write(d,*w++);d+=2;}return;}}
  if(d-GW(0xb000)<0x380&&GW(0xb000)>=0x4000)return;      /* line shifts of the title screen */
  n=words>>1;
+ if(d<fanhi&&d+words*2>fanlo)fan_hit=1;                   /* pictures of the spectators */
 #ifdef CHKCOP
  if(d+words*2>0x10000){str("UPLOAD OUT ");hex(d);hex(words);hex((u32)s);hex(steps);str("\n");}
 #endif

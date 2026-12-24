@@ -39,7 +39,7 @@ def pls(a,v):pl(a,v);HREF.append(a)
 def J(a,s):pw(a,0x4ef9);pls(a+2,sym[s])
 def chk(a,h):assert orig[a:a+len(h)//2].hex()==h,(hex(a),orig[a:a+12].hex())
 for a,s in{0x113e4:"h_dma",0x1140e:"h_dma",0x10ee0:"h_remap",0x114b8:"h_vcopy",0x11544:"h_fill",0x115aa:"h_clear",0x1197e:"h_rect",0x119b8:"h_box",0x11952:"h_setpos",0x11680:"h_setadr",
- 0x10fb6:"h_fade",0x11044:"h_palnow",0x15ea4:"h_scroll",0x1a264:"h_sndstop",0x1a294:"h_sndplay",0x1a304:"h_tunestop",0x1a50a:"h_sndtick",0x169ac:"h_crowd",0x169d0:"h_quiet",0x1a1e4:"h_sramw",0x1a244:"h_sramr",**({} if any(x=="-DOLDLOGIC" for x in DEF) else {0x138ac:"h_move",0xaa72:"h_players",0xab86:"h_play86",0xae7c:"h_play7c",0xa918:"h_record"})}.items():J(a,s)
+ 0x10fb6:"h_fade",0x11044:"h_palnow",0x15ea4:"h_scroll",0x1a264:"h_sndstop",0x1a294:"h_sndplay",0x1a304:"h_tunestop",0x1a50a:"h_sndtick",0x169ac:"h_crowd",0x169d0:"h_quiet",0x1a1e4:"h_sramw",0x1a244:"h_sramr",**({} if any(x=="-DOLDLOGIC" for x in DEF) else {0x138ac:"h_move",0xaa72:"h_players",0xab86:"h_play86",0xae7c:"h_play7c",0xa918:"h_record",0x10bc2:"h_skate"})}.items():J(a,s)
 for a in(0x11582,0x1acc2,0x1a4ee,0xf6d5e,0xffac0):pw(a,0x4e75)
 chk(0x15ec0,"48e7fffe");pw(0x15ec0,0x4ef8);pw(0x15ec2,0x100);J(0x100,"h_frame");pw(0x15e6e,0x4ef8);pw(0x15e70,0x108);J(0x108,"h_flip");J(0x110,"h_stack")
 for a in(0x76bc,0x17302,0x787a):chk(a,"3e7cfffe");pw(a,0x4eb8);pw(a+2,0x110)
