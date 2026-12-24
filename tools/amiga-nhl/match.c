@@ -18,13 +18,18 @@ typedef struct{u16*slot;u32 bytes;u8 w,T,mixed,h;s16 xo,yo;u32 key;u16 pw,W2;u32
 u16 sktab[846*4],sptab[846*4];static u16 mktab[8],htab[512];    /* handles: (address-CACHE0)/8 */
 #define ENT(h) ((h)?(Ent*)(CACHE0+((u32)(h)<<3)):(Ent*)0)
 static u32 cbase,cend;
+/* the rink picture is 256 dots wide; its first dot at 0xa1 would be the exact middle of the screen; one
+   dot further on, the camera's resting places (0, 64, 128) are among the fast ones below. The fetch begins at 0x81 (any
+   earlier and it takes the sprites' turn), so only 33 dots can be hidden for smooth scrolling. With 64-bit fetches that is enough
+   for half of the camera positions; the others need 32-bit fetches, which take more of the memory's time (see copper_frame) */
+#define LEFT 0xa2
 static u32 chead,ctail,cmark;u32 st_w[8];u32 st_comp,st_obj,st_slow,st_late,st_kick;
 static s32 camx,camy;static u16 acol[64];static s16 lastcam[2];
 static u32 cd(u16 a,u16 b){s32 r=((a>>1)&7)-((b>>1)&7),g=((a>>5)&7)-((b>>5)&7),l=((a>>9)&7)-((b>>9)&7);return r*r*6+g*g*11+l*l*3;}
 u32 match_view(void){return GL(0xb03a)==0x15d9a&&!(GB(0xc2ec)&0x80);}
 extern u32 tn[];
 static u16 slpos[NB+1];static u16*sused[2][16];static u8 nsused[2];static u16*mspr[2];
-static void sput(u16*w,u32 p,u32 a0,u32 a1,s32 y0,s32 y1,s32 x){u32 r=0x120+p*8,c=0x140+p*16,vs=top+y0,ve=top+y1,hs=0xc0+x,pos=(vs&255)<<8|((hs>>1)&255),ctl=(ve&255)<<8|(vs>>8)<<2|(ve>>8)<<1|(hs&1);
+static void sput(u16*w,u32 p,u32 a0,u32 a1,s32 y0,s32 y1,s32 x){u32 r=0x120+p*8,c=0x140+p*16,vs=top+y0,ve=top+y1,hs=LEFT-1+x,pos=(vs&255)<<8|((hs>>1)&255),ctl=(ve&255)<<8|(vs>>8)<<2|(ve>>8)<<1|(hs&1);
  u32*q=(u32*)w;pos|=c<<16;
  q[0]=r<<16|a0>>16;q[1]=(r+2)<<16|(u16)a0;q[2]=(r+4)<<16|a1>>16;q[3]=(r+6)<<16|(u16)a1;q[4]=pos;q[5]=(c+2)<<16|(u16)ctl;q[6]=pos+0x80000;q[7]=(c+10)<<16|(u16)ctl|0x80;}
 /* ---- score panels */
@@ -93,11 +98,12 @@ static void chains(void){u32 b,k,s;u16*c=CHAIN(0);ncm=0;
  choff[NB]=c-CHAIN(0);*c++=0xffff;*c++=0xfffe;*c++=0xffff;*c++=0xfffe;
  nsused[0]=nsused[1]=0;if((u32)c>(u32)CHAIN(1)||ncm>1700){str("chain too long ");hex((u32)c);}
  for(s=0;s<c-CHAIN(0);s++)CHAIN(1)[s]=CHAIN(0)[s];lastend[0]=lastend[1]=-1;lastx[0]=lastx[1]=0;}
-static void copper_frame(u32 b){u16*c=MAINL(b);u32 i,q,x=camx+64,d=(64-(x&63))&63,f=(d&15)|((d&0x30)<<6),k=camy>>2;s32 l;
- q=RINK+camy*RSTR+((s32)(x-64+d)>>3);
+static void copper_frame(u32 b){u16*c=MAINL(b);u32 i,q,x=camx+64,d=(33-x)&63,f,k=camy>>2,wide=d<33;s32 l;
+ if(!wide)d-=32;q=RINK+camy*RSTR+((s32)(x-33+d)>>3);f=(d&15)|((d&0x30)<<6);
  topband[b]=k;
  /* fixed part was written once; patch what moves */
- c[1+2*0]=f<<4;
+ c[1+2*0]=f<<4|(wide?0x801:1);                 /* the players' planes have 64 dots to spare on the left: skip them and wait 33, or skip 32 and wait 1 */
+ {u32 e=SKB+b*SKSIZE+(wide?8:4),n=wide?40:36;for(i=0;i<4;i++)c[1+2*(10+2*i)]=e+i*PW;c[1+2*24]=SROW-n;c[1+2*25]=RSTR-n;c[1+2*27]=wide?0xf:0xe;}
  {static const u8 bp[8]={1,0,3,1,5,2,7,3};(void)bp;}
  {u32 e=SKB+b*SKSIZE;(void)e;for(i=0;i<3;i++){u32 a=q+i*RPL;c[1+2*(1+2*i)]=a>>16;c[1+2*(2+2*i)]=a;}
   {u32 a=q+(3+b)*RPL;c[1+2*7]=a>>16;c[1+2*8]=a;}}
@@ -113,7 +119,7 @@ static void main_lists(void){u32 b,i;for(b=0;b<2;b++){u16*c=MAINL(b);u32 e=SKB+b
 #define M2(r,v) (*c++=(r),*c++=(v))
   M2(0x102,0);for(i=0;i<4;i++){M2(0xe4+i*8,0);M2(0xe6+i*8,0);}                    /* 0..8 */
   for(i=0;i<4;i++){u32 a=e+i*PW;M2(0xe0+i*8,a>>16);M2(0xe2+i*8,a);}              /* 9..16 */
-  M2(0x100,0x0211);M2(0x104,0x224);M2(0x8e,top<<8|0xc1);M2(0x90,((top+224)&255)<<8|0xc1);M2(0x1e4,0x2000|((top+224)>>8)<<8);M2(0x92,0x38);M2(0x94,0xb8);
+  M2(0x100,0x0211);M2(0x104,0x224);M2(0x8e,top<<8|LEFT);M2(0x90,((top+224)&255)<<8|(LEFT+256&255));M2(0x1e4,0x2000|((top+224)>>8)<<8);M2(0x92,0x38);M2(0x94,0xb8);
   M2(0x108,SROW-40);M2(0x10a,RSTR-40);M2(0x10c,0xbb);M2(0x1fc,0xf);M2(0x180,0);M2(0x180,0);M2(0x180,0);M2(0x180,0);  /* 17..31 */
   M2(0x180,0);
   for(i=0;i<4;i++){u32 s;M2(0x106,(slotidx[i*4]>>5)<<13|0xc20);for(s=0;s<4;s++)M2(0x180+(slotidx[i*4+s]&31)*2,0);}       /* 33..52 */
@@ -437,7 +443,7 @@ static void enter(void){u32 i;vu32*z;blits_end();CUSTOM(0x96)=0x01a0;rinkok=1;
 
  if(!same){luts();hudt_init();rlt_init();}}
  cflush();figon=figredo=0;hud_all();main_lists();chains();nop[0]=nop[1]=ntq[0]=ntq[1]=0;blits_init();fready=0;gflush=0;
- for(i=0;i<8;i++){vu16*s=(vu16*)(HUDS+i*HUDSZ);u32 h=0xc1-1+(i>>1)*64,e=top+224;s[0]=((top&255)<<8)|((h>>1)&255);s[4]=((e&255)<<8)|(i&1?0x80:0)|((e>>8)<<1)|(h&1);}
+ for(i=0;i<8;i++){vu16*s=(vu16*)(HUDS+i*HUDSZ);u32 h=LEFT-1+(i>>1)*64,e=top+224;s[0]=((top&255)<<8)|((h>>1)&255);s[4]=((e&255)<<8)|(i&1?0x80:0)|((e>>8)<<1)|(h&1);}
  tshown=0;tgo=0;bbuf=0;}
 
 void match_frame(void){u32 i;u32 t0;

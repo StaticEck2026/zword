@@ -26,9 +26,9 @@ Share of screen refreshes that show a new picture (emulator, random play):
 
 | Machine | Open play | Stoppages |
 |---|---|---|
-| Standard A1200 | about 70% | about 66% |
-| 68EC020 + fast memory | about 95% | about 88% |
-| 68030 at 28 MHz + fast memory | nearly 100% | about 96% |
+| Standard A1200 | about 66% | about 60% |
+| 68EC020 + fast memory | about 91% | about 81% |
+| 68030 at 28 MHz + fast memory | nearly 100% | about 87% |
 
 The per-player loop, movement and replay recording of the game's logic are
 rewritten in `low.S`. `test/det.sh 1600 "1 2" a "" b "-DOLDLOGIC"` plays the same
