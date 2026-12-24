@@ -1,5 +1,13 @@
 | NHL '94 for the Amiga 1200: start-up, interrupts and the calls the game logic makes into the native engine
-	.text
+	.equ	CACHE0,0x184600
+	.macro	PUBLISH				| tell the interrupt about the new entry; wake it if it has run dry
+	move.l	%a1,bqend
+	tst.w	bqidle
+	jeq	9f
+	clr.w	bqidle
+	move.l	#0x80408040,0xdff09a		| allow it and ask for it
+9:
+	.endm	.text
 	.globl	_start
 _start:	move.w	#0x2700,%sr			| d0: 2 MB of fast memory or 0, d1: how to set the caches
 	move.l	%d1,%d7
@@ -79,10 +87,40 @@ irq_l6:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
 	movem.l	(%sp)+,%d0-%d1/%a0-%a1
 	rte
 #endif
-irq_l3:
-	btst	#5,0xdff01f
-	jne	1f
+irq_l3:	tst.w	bqidle
+	jne	5f
+	btst	#6,0xdff01f			| a blit has finished: start the next one of the list
+	jeq	5f
+	movem.l	%a0-%a1,-(%sp)
+	lea	0xdff040,%a1
+	move.l	bqget,%a0
+1:	btst	#6,-62(%a1)
+	jne	1b
+	move.w	#0x40,0x5c(%a1)
+	cmp.l	bqend,%a0
+	jeq	4f
+	move.l	(%a0)+,(%a1)+			| control, masks, four addresses
+	move.l	(%a0)+,(%a1)+
+	move.l	(%a0)+,(%a1)+
+	move.l	(%a0)+,(%a1)+
+	move.l	(%a0)+,(%a1)+
+	move.l	(%a0)+,(%a1)+
+	move.l	(%a0)+,8(%a1)			| 0x60, 0x64
+	move.l	(%a0)+,12(%a1)
+	move.l	(%a0)+,4(%a1)			| 0x5c: size, and go
+	move.l	%a0,bqget
+	movem.l	(%sp)+,%a0-%a1
 	rte
+4:	move.w	#0x40,0x5a(%a1)			| nothing left
+	move.l	%a0,bqget
+	move.w	#1,bqidle
+	movem.l	(%sp)+,%a0-%a1
+	rte
+5:	btst	#5,0xdff01f
+	jeq	6f
+	btst	#5,0xdff01d			| asked for, but switched off: this is a late "blit finished" inside the frame interrupt itself
+	jne	1f
+6:	rte
 1:
 	move.l	2(%sp),lastpc
 	movem.l	%d0-%d7/%a0-%a6,-(%sp)
@@ -93,6 +131,18 @@ irq_l3:
 	jbsr	vbl_pre			| returns how many 1/60 s steps are due
 	tst.l	0x303a.w
 	jeq	8f
+#ifdef DET
+	tst.w	deton				| test: the game's clock goes two steps for every picture, whatever the time
+	jeq	1f
+	btst	#2,0x3f78.w
+	jne	8f
+	bclr	#0,0x3f78.w
+	jeq	2f
+	jsr	rom0+0x15e6e
+2:	jsr	h_fade
+	jra	8f
+1:
+#endif
 	move.l	%d0,%d2
 	jeq	8f
 7:	clr.w	-(%sp)			| call the game's own frame handler as if it were the interrupt
@@ -265,20 +315,24 @@ h_flip:	movem.l	%d0-%d1/%a0-%a1,-(%sp)		| 15e6e: a finished picture goes on scre
 2:	moveq	#0,%d1
 	move.b	%d0,%d1
 	lsl.w	%d7,%d1
+	jeq	11f
 	or.w	%d1,(%a1,%d6.l)
-	lsr.l	#8,%d0
+11:	lsr.l	#8,%d0
 	moveq	#0,%d1
 	move.b	%d0,%d1
 	lsl.w	%d7,%d1
+	jeq	12f
 	or.w	%d1,(%a1,%d5.l*2)
-	lsr.w	#8,%d0
+12:	lsr.w	#8,%d0
 	move.w	%d0,%d1
 	lsl.w	%d7,%d1
+	jeq	13f
 	or.w	%d1,(%a1,%d5.l)
-	swap	%d0
+13:	swap	%d0
 	lsl.w	%d7,%d0
+	jeq	14f
 	or.w	%d0,(%a1)
-3:	add.l	%a4,%a1
+14:3:	add.l	%a4,%a1
 	add.l	%a4,%a2
 	dbra	%d4,1b
 	movem.l	(%sp)+,%d2-%d7/%a2-%a4
@@ -339,20 +393,24 @@ h_flip:	movem.l	%d0-%d1/%a0-%a1,-(%sp)		| 15e6e: a finished picture goes on scre
 2:	moveq	#0,%d1
 	move.b	%d0,%d1
 	lsl.w	%d7,%d1
+	jeq	15f
 	or.w	%d1,8(%a1,%d6.l)
-	lsr.l	#8,%d0
+15:	lsr.l	#8,%d0
 	moveq	#0,%d1
 	move.b	%d0,%d1
 	lsl.w	%d7,%d1
+	jeq	16f
 	or.w	%d1,(%a1,%d6.l)
-	lsr.w	#8,%d0
+16:	lsr.w	#8,%d0
 	move.w	%d0,%d1
 	lsl.w	%d7,%d1
+	jeq	17f
 	or.w	%d1,8(%a1)
-	swap	%d0
+17:	swap	%d0
 	lsl.w	%d7,%d0
+	jeq	10f
 	or.w	%d0,(%a1)
-3:	lea	16(%a1),%a1
+10:3:	lea	16(%a1),%a1
 	addq.l	#8,%a2
 	dbra	%d4,1b
 	movem.l	(%sp)+,%d2-%d7/%a2-%a4
@@ -365,71 +423,6 @@ h_flip:	movem.l	%d0-%d1/%a0-%a1,-(%sp)		| 15e6e: a finished picture goes on scre
 | ---- drawing lists. Three short loops, each small enough to run from the processor's 256-byte cache.
 | Ent: w 8.b h 11.b xo 12 yo 14 pw 20 W2 22 mko 24, picture at 32
 | Rec: im 0 d 4 ent 8 sh 12 wd 14 h 16 T 18.b over 19.b x 20 y 22 pw 24 lw 26 tov 28 (40 long): id 32 xw 34
-	.globl	blit_run
-blit_run: movem.l %d2-%d3/%a2-%a3,-(%sp)		| run the lists, one blit straight after the other, from the cache
-	move.l	20(%sp),%a2
-	lea	0xdff040,%a1
-	lea	0xdff002,%a3
-	jra	3f
-	.balign	4
-1:	move.l	(%a2)+,%d1
-	move.b	(%a0),%d2
-	cmp.b	#1,%d2
-	jeq	5f
-	cmp.l	#tq,%a0
-	jcs	2f
-	cmp.l	#tq+4*64*36,%a0
-	jcs	7f
-2:	btst	#6,(%a3)
-	jne	2b
-	move.l	(%a0)+,(%a1)+
-	move.l	(%a0)+,(%a1)+
-	move.l	(%a0)+,(%a1)+
-	move.l	(%a0)+,(%a1)+
-	move.l	(%a0)+,(%a1)+
-	move.l	(%a0)+,(%a1)+
-	move.l	(%a0)+,8(%a1)
-	move.l	(%a0)+,12(%a1)
-	move.l	(%a0)+,4(%a1)
-	lea	-24(%a1),%a1
-	cmp.l	%d1,%a0
-	jne	2b
-3:	move.l	(%a2)+,%d0
-	move.l	%d0,%a0
-	jne	1b
-	movem.l	(%sp)+,%d2-%d3/%a2-%a3
-	rts
-5:	btst	#6,(%a3)			| clears: address, modulo, size
-	jne	5b
-	move.l	#0x1000000,(%a1)
-	add.w	#20,%a0
-6:	btst	#6,(%a3)
-	jne	6b
-	move.l	(%a0),0x14(%a1)
-	move.w	10(%a0),0x26(%a1)
-	move.l	12(%a0),0x1c(%a1)
-	add.w	#36,%a0
-	move.l	%a0,%d0
-	sub.l	%d1,%d0
-	jmi	6b
-	jra	3b
-7:	btst	#6,(%a3)			| copies from the clean plane
-	jne	7b
-	move.l	#0x9f00000,(%a1)
-	moveq	#-1,%d0
-	move.l	%d0,4(%a1)
-	add.w	#16,%a0
-8:	btst	#6,(%a3)
-	jne	8b
-	move.l	(%a0),0x10(%a1)
-	move.l	4(%a0),0x14(%a1)
-	move.l	12(%a0),0x24(%a1)
-	move.l	16(%a0),0x1c(%a1)
-	add.w	#36,%a0
-	move.l	%a0,%d0
-	sub.l	%d1,%d0
-	jmi	8b
-	jra	3b
 	.globl	pal_burst
 pal_burst: move.l %d2,-(%sp)			| 256 colours in one go
 	move.l	8(%sp),%a0
@@ -444,7 +437,172 @@ pal_burst: move.l %d2,-(%sp)			| 256 colours in one go
 	dbra	%d2,1b
 	move.l	(%sp)+,%d2
 	rts
-	.globl	asm_clip,asm_blits,asm_shared
+	.globl	asm_clip,asm_blits,asm_shared,asm_skaters,asm_rest,blit_kick
+blit_kick: move.l bq,%a1
+	PUBLISH
+	rts
+| ---- what the last picture in this buffer left in the shared plane is taken away while the processor sorts the players
+| rget, rend: list of copies (36 bytes each: only a, d, modulos and size matter)
+asm_rest: move.l rget,%a0				| finish the rest of them
+	move.l	rend,%d1
+	lea	0xdff040,%a1
+3:	btst	#6,0xdff002
+	jne	3b
+	move.l	#0x9f00000,(%a1)
+	moveq	#-1,%d0
+	move.l	%d0,4(%a1)
+	jra	2f
+1:	btst	#6,0xdff002
+	jne	1b
+	move.l	16(%a0),0x10(%a1)
+	move.l	20(%a0),0x14(%a1)
+	move.l	28(%a0),0x24(%a1)
+	move.l	32(%a0),0x1c(%a1)
+	lea	36(%a0),%a0
+2:	cmp.l	%d1,%a0
+	jcs	1b
+	move.l	%a0,rget
+	rts
+asm_skaters: movem.l %d2-%d7/%a2-%a6,-(%sp)	| the sixteen on the ice, back to front: where they are and which picture they need
+	move.l	rget,%d0
+	cmp.l	rend,%d0
+	jeq	2f				| nothing to copy, or the buffer is still on screen
+1:	btst	#6,0xdff002
+	jne	1b
+	move.l	#0x9f00000,0xdff040
+	moveq	#-1,%d0
+	move.l	%d0,0xdff044
+2:
+	lea	0x388a+16,%a6
+	move.w	nit,%d0
+	mulu.w	#12,%d0
+	lea	items,%a5
+	add.l	%d0,%a5
+	move.w	0x3d1c.w,%d6
+	move.w	0x3d18.w,%d5
+	move.l	rget,%a4
+	moveq	#15,%d7
+	jra	.Lk1
+	.balign	4
+.Lkp:	btst	#6,0xdff002			| between two players: one more copy if the blitter is free
+	jne	.Lkn
+	cmp.l	rend,%a4
+	jcc	.Lkn
+	lea	0xdff050,%a0
+	move.l	16(%a4),(%a0)
+	move.l	20(%a4),4(%a0)
+	move.l	28(%a4),0x14(%a0)
+	move.l	32(%a4),0xc(%a0)
+	lea	36(%a4),%a4
+.Lkn:	subq.w	#1,%d7
+	jmi	.Lke
+.Lk1:	moveq	#0,%d0
+	move.b	-(%a6),%d0
+	lsl.w	#6,%d0
+	lea	0x304a.w,%a0
+	add.w	%d0,%a0
+	move.w	24(%a0),%d2			| height above the ice
+	jmi	.Lkp
+	move.w	(%a0),%d3
+	sub.w	%d6,%d3
+	add.w	#0x90,%d3
+	cmp.w	#0x120,%d3
+	jhi	.Lkp
+	move.w	20(%a0),%d4
+	sub.w	%d5,%d4
+	add.w	%d2,%d4
+	asr.w	#1,%d2
+	add.w	%d2,%d4
+	add.w	#0x90,%d4
+	cmp.w	#0x120,%d4
+	jhi	.Lkp
+	sub.w	#0x90-128,%d3			| x on the screen
+	neg.w	%d4
+	add.w	#0x90+112,%d4			| y
+	move.w	6(%a0),%d1
+	move.w	#0x7ff,%d2
+	and.w	%d1,%d2
+	jeq	.Lkp
+	cmp.w	#845,%d2
+	jhi	.Lkp
+	and.w	#0xf800,%d1
+	move.w	4(%a0),%d0
+	eor.w	%d0,%d1				| attributes
+	lea	sktab,%a1
+	btst	#0,%d1
+	jeq	2f
+	lea	sprok,%a2
+	tst.b	(%a2,%d2.w)
+	jeq	2f
+	lea	sptab,%a1
+2:	add.w	%d2,%d2
+	add.w	%d2,%d2
+	move.w	%d1,%d0
+	rol.w	#5,%d0
+	and.w	#3,%d0
+	add.w	%d0,%d2
+	moveq	#0,%d0
+	move.w	(%a1,%d2.w*2),%d0
+	jeq	.Lkslow
+	lsl.l	#3,%d0
+	add.l	#CACHE0,%d0
+	move.l	%d0,%a2				| the picture
+	move.w	%d1,%d0
+	and.w	#0x6000,%d0
+	cmp.w	18(%a2),%d0
+	jne	.Lkslow
+	and.w	#1,%d1
+	move.b	10(%a2),%d0
+	cmp.b	#2,%d0
+	jeq	4f
+	cmp.b	#3,%d0
+	jne	3f
+	cmp.b	9(%a2),%d1
+	jne	.Lkslow
+3:	move.b	9(%a2),%d1
+4:	move.l	%a2,(%a5)+
+	move.l	pic,28(%a2)
+	move.w	%d3,(%a5)+
+	move.w	%d4,(%a5)+
+	move.w	%d1,(%a5)+
+	sub.w	#0x304a,%a0
+	move.w	%a0,%d0
+	lsr.w	#7,%d0
+	lea	lastp,%a1
+	addq.w	#1,%d0
+	move.w	%d0,(%a5)+			| whose picture
+	mulu.w	#6,%d0
+	lea	-6(%a1,%d0.w),%a1
+	move.w	%d2,(%a1)+
+	move.w	18(%a2),(%a1)+
+	move.b	%d1,(%a1)
+	addq.w	#1,nit
+	jra	.Lkp
+.Lkslow: move.l	%a4,rget
+	move.w	%a0,%d0
+	sub.w	#0x304a,%d0
+	lsr.w	#7,%d0
+	move.l	%d0,-(%sp)
+	clr.w	(%sp)
+	ext.l	%d4
+	move.l	%d4,-(%sp)
+	ext.l	%d3
+	move.l	%d3,-(%sp)
+	moveq	#0,%d0
+	move.w	4(%a0),%d0
+	move.l	%d0,-(%sp)
+	move.w	6(%a0),%d0
+	move.l	%d0,-(%sp)
+	jbsr	skater
+	lea	20(%sp),%sp
+	move.w	nit,%d0
+	mulu.w	#12,%d0
+	lea	items,%a5
+	add.l	%d0,%a5
+	jra	.Lkp
+.Lke:	move.l	%a4,rget
+	movem.l	(%sp)+,%d2-%d7/%a2-%a6
+	rts
 asm_clip: movem.l %d2-%d7/%a2-%a6,-(%sp)		| (count, address of the top left corner)
 	move.l	48(%sp),%d7
 	lea	items,%a0
@@ -558,6 +716,69 @@ asm_clip: movem.l %d2-%d7/%a2-%a6,-(%sp)		| (count, address of the top left corn
 .Lcright: sub.w	%d2,%d6
 	jra	.Lc5
 
+	.globl	zero_l,mask4
+zero_l:	move.l	4(%sp),%a0			| (address, longwords)
+	move.l	8(%sp),%d0
+	moveq	#0,%d1
+	lsr.l	#1,%d0
+	jcc	2f
+	move.l	%d1,(%a0)+
+	jra	2f
+	.balign	4
+1:	move.l	%d1,(%a0)+
+	move.l	%d1,(%a0)+
+2:	dbra	%d0,1b
+	rts
+mask4:	movem.l	%d2-%d3/%a2-%a3,-(%sp)		| (outline, rows, words): one row in four is there; make the other three
+	move.l	20(%sp),%a0
+	move.l	24(%sp),%d0
+	move.l	28(%sp),%d1
+	move.l	%d1,%d2
+	add.l	%d2,%d2
+	jra	4f
+	.balign	4
+1:	lea	(%a0,%d2.l),%a1
+	lea	(%a1,%d2.l),%a2
+	lea	(%a2,%d2.l),%a3
+	move.w	%d1,%d3
+	jra	3f
+3:	dbra	%d3,5f
+	move.l	%a3,%a0
+4:	dbra	%d0,1b
+	movem.l	(%sp)+,%d2-%d3/%a2-%a3
+	rts
+5:	swap	%d0
+	move.w	(%a0)+,%d0
+	move.w	%d0,(%a1)+
+	move.w	%d0,(%a2)+
+	move.w	%d0,(%a3)+
+	swap	%d0
+	jra	3b
+	.globl	asm_crowd
+asm_crowd: movem.l %d2-%d4,-(%sp)		| (pieces, how many, camera y:x): the last one before that number that is on screen, or -1
+	move.l	16(%sp),%a0
+	move.l	20(%sp),%d0
+	move.l	24(%sp),%d1
+	move.w	%d1,%d2
+	swap	%d1
+	sub.w	#31,%d1				| -32 < y-cam < 224
+	sub.w	#31,%d2
+	lea	(%a0,%d0.l*8),%a0
+	jra	2f
+	.balign	4
+1:	subq.l	#8,%a0
+	move.w	2(%a0),%d3
+	sub.w	%d1,%d3
+	cmp.w	#255,%d3
+	jcc	2f
+	move.w	(%a0),%d4
+	sub.w	%d2,%d4
+	cmp.w	#287,%d4
+	jcs	3f
+2:	dbra	%d0,1b
+	moveq	#-1,%d0
+3:	movem.l	(%sp)+,%d2-%d4
+	rts
 	.globl	asm_occ
 asm_occ: movem.l %d2-%d7/%a2-%a3,-(%sp)		| (count): what lies on top of what
 	lea	occ,%a3
@@ -624,9 +845,9 @@ asm_occ: movem.l %d2-%d7/%a2-%a3,-(%sp)		| (count): what lies on top of what
 	movem.l	(%sp)+,%d2-%d7/%a2-%a3
 	rts
 
-asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count, erase list): one blit each, and the note of what to erase
+
+asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count): one blit each
 	move.l	40(%sp),%d7
-	move.l	44(%sp),%a2
 	lea	recs,%a0
 	move.l	bq,%a1
 	jra	.Lbn
@@ -668,6 +889,7 @@ asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count, erase list): one blit each,
 	addq.l	#4,%a1
 	move.l	%d3,(%a1)+
 	move.l	%d4,(%a1)+
+	PUBLISH
 	lea	40(%a0),%a0
 	dbra	%d7,.Lb1
 	jra	.Lbe
@@ -688,6 +910,7 @@ asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count, erase list): one blit each,
 	move.w	%d6,(%a1)+
 	move.l	%d3,(%a1)+
 	move.l	%d4,(%a1)+
+	PUBLISH
 .Lbs:	lea	40(%a0),%a0
 .Lbn:	dbra	%d7,.Lb1
 .Lbe:	move.l	%a1,bq
@@ -701,13 +924,14 @@ asm_blits: movem.l %d2-%d7/%a2-%a4,-(%sp)		| (count, erase list): one blit each,
 	addq.l	#4,%sp
 	move.l	(%sp)+,%a0
 	move.l	bq,%a1
+	PUBLISH
 	jra	.Lbs
 
 asm_shared: movem.l %d2-%d7/%a2-%a6,-(%sp)		| (count, erase list, buffer, camera y:x): the plane shared by rink and players
 	move.l	48(%sp),%d7
 	move.l	52(%sp),%a2
 	lea	recs,%a0
-	move.l	bq,%a1
+	lea	0xdff040,%a1
 	move.l	#0x100000+3*0xaa00+8,%a5
 	tst.l	56(%sp)
 	jeq	1f
@@ -780,16 +1004,14 @@ asm_shared: movem.l %d2-%d7/%a2-%a6,-(%sp)		| (count, erase list, buffer, camera
 	jeq	5f
 	add.l	#0x00f00000,%d2
 5:	add.l	#0xb0a0000,%d2
-	move.l	%d2,(%a1)+
+	move.l	%d2,%d6
 	moveq	#-1,%d2
 	move.w	%d3,%d4
 	add.w	%d4,%d4
 	cmp.w	%d5,%d4
 	jls	6f
 	clr.w	%d2
-6:	move.l	%d2,(%a1)+
-	move.l	%d1,(%a1)+
-	addq.l	#4,%a1
+6:	move.l	%d2,%a4
 	move.l	(%a0),%d0
 	add.l	24(%a3),%d0
 	cmp.b	#8,10(%a3)			| sprite layout: outline of 8 bytes a row
@@ -799,18 +1021,23 @@ asm_shared: movem.l %d2-%d7/%a2-%a6,-(%sp)		| (count, erase list, buffer, camera
 	lsl.w	#3,%d2
 	sub.l	%d2,%d0
 	moveq	#2,%d5
-8:	move.l	%d0,(%a1)+
-	move.l	%d1,(%a1)+
-	moveq	#64,%d2
+8:	moveq	#64,%d2
 	sub.w	%d4,%d2
-	move.w	%d2,(%a1)+
-	addq.l	#2,%a1
 	lsl.w	#2,%d5
 	sub.w	%d4,%d5
-	move.w	%d5,(%a1)+
-	move.w	%d2,(%a1)+
-	move.w	16(%a0),(%a1)+
-	move.w	%d3,(%a1)+
+	swap	%d5
+	move.w	%d2,%d5
+4:	btst	#6,0xdff002
+	jne	4b
+	move.l	%d6,(%a1)
+	move.l	%a4,4(%a1)
+	move.l	%d1,8(%a1)
+	move.l	%d0,16(%a1)
+	move.l	%d1,20(%a1)
+	move.w	%d2,32(%a1)
+	move.l	%d5,36(%a1)
+	move.w	16(%a0),28(%a1)
+	move.w	%d3,30(%a1)
 	lea	16(%a2),%a2			| erase: copy back from the clean plane
 	move.l	%d1,%d0
 	add.l	#2*0xaa00,%d0
@@ -826,12 +1053,429 @@ asm_shared: movem.l %d2-%d7/%a2-%a6,-(%sp)		| (count, erase list, buffer, camera
 	move.w	%d3,(%a2)+
 	lea	40(%a0),%a0
 .Lsn:	dbra	%d7,.Ls1
-.Lse:	move.l	%a1,bq
+.Lse:
 	move.l	%a2,%d0
 	sub.l	52(%sp),%d0
 	divu.w	#36,%d0
 	ext.l	%d0
 	movem.l	(%sp)+,%d2-%d7/%a2-%a6
+	rts
+| ---- parts of the game's logic that run for every man on the ice, written again for the 68020: the usual case is settled here in
+| short code, everything else goes to the original
+	.globl	h_move
+h_move:	clr.w	0x3fa0.w			| 138ac: a player has moved to d2,d3: boards, other players, order from back to front
+	btst	#7,0x42ec.w
+	jeq	1f
+	exg	%d2,%d3
+1:	movem.l	%d5-%d6,-(%sp)
+	btst	#2,0x62(%a3)
+	jne	.Lm9
+	move.l	0x4a(%a3),0x3d22.w
+	move.w	(%a3),%d0			| well inside the rink?
+	move.w	0x14(%a3),%d1
+	move.w	#0x88,%d4
+	sub.w	0x4a(%a3),%d4
+	cmp.w	%d4,%d0
+	jge	.Lm1s
+	neg.w	%d4
+	cmp.w	%d4,%d0
+	jle	.Lm1s
+	move.w	#0x12a-0x40,%d5
+	sub.w	0x4c(%a3),%d5
+	cmp.w	%d5,%d1
+	jge	.Lm1s
+	neg.w	%d5
+	cmp.w	%d5,%d1
+	jle	.Lm1s
+	bclr	#4,0x64(%a3)
+.Lm2:	move.l	0x4e(%a3),%d4
+	jne	.Lm3
+	cmp.w	#0xb,0x52(%a3)
+	jgt	.Lm3
+	move.l	#0x10001,0x3d22.w		| the same for the blade of the stick
+	move.w	6(%a3),%d4
+	jle	3f
+	add.w	%d4,%d4
+	lea	rom0+0xa44c8,%a1
+	add.w	%d4,%a1
+	move.b	(%a1)+,%d4
+	ext.w	%d4
+	move.b	(%a1),%d5
+	ext.w	%d5
+	move.b	4(%a3),%d6
+	btst	#3,%d6
+	jeq	1f
+	neg.w	%d4
+1:	btst	#4,%d6
+	jne	2f
+	neg.w	%d5
+2:	btst	#7,0x42ec.w
+	jeq	1f
+	exg	%d4,%d5
+	neg.w	%d5
+1:	add.w	(%a3),%d4
+	add.w	0x14(%a3),%d5
+	jra	4f
+3:	move.w	(%a3),%d4
+	move.w	0x14(%a3),%d5
+4:	add.w	#0x86,%d4
+	cmp.w	#0x10c,%d4
+	jhi	.Lm2s
+	add.w	#0xe8,%d5
+	cmp.w	#0x1d0,%d5
+	jhi	.Lm2s
+	bclr	#4,0x64(%a3)
+.Lm3:	move.l	(%sp),%d5			| (some of the old routines read what others left in the registers)
+	btst	#5,0x63(%a3)			| anybody within reach?
+	jne	.Lm9
+	move.w	0x52(%a3),%d0
+	cmp.w	#0xb,%d0
+	jgt	.Lm9
+	add.w	%d0,%d0
+	lea	0x386a.w,%a0
+	lea	0x388a.w,%a1
+	lea	0x384a.w,%a2
+	move.w	(%a0,%d0.w),%d1
+1:	cmp.w	#15,%d1
+	jeq	2f
+	moveq	#0,%d4
+	move.b	1(%a1,%d1.w),%d4
+	move.w	(%a2,%d4.w),%d5
+	sub.w	%d3,%d5
+	cmp.w	#16,%d5
+	jgt	2f
+	jbsr	.Lnear
+	addq.w	#1,%d1
+	jra	1b
+2:	move.w	(%a0,%d0.w),%d1
+	jeq	.Lm9
+3:	moveq	#0,%d4
+	move.b	-1(%a1,%d1.w),%d4
+	move.w	%d3,%d5
+	sub.w	(%a2,%d4.w),%d5
+	cmp.w	#16,%d5
+	jgt	.Lm9
+	jbsr	.Lnear
+	subq.w	#1,%d1
+	jne	3b
+.Lm9:	addq.l	#4,%sp
+	move.l	(%sp)+,%d6
+	tst.w	0x3fa0.w
+	jne	.Lmback
+	move.w	0x52(%a3),%d0			| keep the list sorted by distance
+	add.w	%d0,%d0
+	lea	0x386a.w,%a0
+	lea	0x388a.w,%a1
+	lea	0x384a.w,%a2
+	move.w	(%a0,%d0.w),%d1
+1:	cmp.w	#15,%d1
+	jeq	2f
+	moveq	#0,%d4
+	move.b	1(%a1,%d1.w),%d4
+	cmp.w	(%a2,%d4.w),%d3
+	jle	2f
+	addq.w	#1,(%a0,%d0.w)
+	subq.w	#1,(%a0,%d4.w)
+	move.b	%d4,(%a1,%d1.w)
+	move.b	%d0,1(%a1,%d1.w)
+	addq.w	#1,%d1
+	jra	1b
+2:	tst.w	%d1
+	jeq	4f
+3:	moveq	#0,%d4
+	move.b	-1(%a1,%d1.w),%d4
+	cmp.w	(%a2,%d4.w),%d3
+	jge	4f
+	subq.w	#1,(%a0,%d0.w)
+	addq.w	#1,(%a0,%d4.w)
+	move.b	%d4,(%a1,%d1.w)
+	move.b	%d0,-1(%a1,%d1.w)
+	subq.w	#1,%d1
+	jne	3b
+4:	move.w	%d3,(%a2,%d0.w)
+	rts
+.Lmback: move.w	0x1c(%a3),(%a3)			| no room: stay where you were
+	move.w	0x20(%a3),0x14(%a3)
+	rts
+.Lm1s:	movem.l	%d0-%d7,-(%sp)
+	move.w	%d0,%d2
+	move.w	%d1,%d3
+	jsr	rom0+0x1454c
+	movem.l	(%sp)+,%d0-%d7
+	jra	.Lm2
+.Lm2s:	movem.l	%d0-%d7,-(%sp)
+	move.w	%d4,%d2
+	sub.w	#0x86,%d2
+	move.l	%a3,-(%sp)
+	jsr	rom0+0x106e0
+	move.w	(%a3),%d2
+	move.w	0x14(%a3),%d3
+	add.w	%d0,%d2
+	add.w	%d1,%d3
+	jsr	rom0+0x1454c
+	movem.l	(%sp)+,%d0-%d7
+	jra	.Lm3
+	.globl	h_record
+h_record: move.l 0x3036.w,%a0			| a918: where everybody is, for the replay
+	movem.l	%d3-%d4/%a4,-(%sp)
+	lea	0x304a.w,%a4
+	moveq	#15,%d2
+	move.w	#0x3ff,%d3
+	move.w	#0x1800,%d4
+1:	moveq	#0,%d1
+	move.w	0x14(%a4),%d1
+	lsl.w	#6,%d1
+	lsl.l	#4,%d1
+	move.w	(%a4),%d0
+	and.w	%d3,%d0
+	or.w	%d0,%d1
+	swap	%d1
+	movem.w	4(%a4),%d0/%a1
+	and.w	%d4,%d0
+	lsl.w	#3,%d0
+	or.w	%d0,%d1
+	move.w	%a1,%d0
+	lsl.w	#4,%d0
+	or.w	%d0,%d1
+	swap	%d1
+	move.l	%d1,(%a0)+
+	lea	0x80(%a4),%a4
+	dbra	%d2,1b
+	movem.l	(%sp)+,%d3-%d4/%a4
+	jmp	rom0+0xa958
+	.globl	h_players,h_play86,h_play7c
+h_players: lea	0x304a.w,%a3			| aa72: one after the other; d7: sixtieths of a second gone by
+.Lp1:	move.l	(%a3),0x1c(%a3)
+	move.l	0x14(%a3),0x20(%a3)
+	move.l	0x18(%a3),0x24(%a3)
+	btst	#5,0x64(%a3)
+	jeq	h_play86
+	jmp	rom0+0xaa90			| comes back below
+h_play86: tst.w	0x34(%a3)
+	jmi	.Lpend
+	move.w	0x52(%a3),%d0
+	cmp.w	0x37aa.w,%d0
+	jeq	1f
+	and.b	#0xfc,0x64(%a3)
+1:	move.w	0x58(%a3),%d0			| aee4: which picture of the movement
+	jne	2f
+	bclr	#5,0x62(%a3)
+	bclr	#1,0x63(%a3)
+	jra	.Lpa
+2:	lea	rom0+0x20b1c,%a0
+	add.w	%d0,%a0
+	move.w	0x10(%a0),%d1
+	move.w	0x54(%a3),%d0
+	btst	#7,0x42ec.w
+	jeq	3f
+	cmp.w	#12,0x52(%a3)
+	jge	3f
+	subq.w	#2,%d0
+	and.w	#7,%d0
+3:	btst	#3,4(%a3)
+	jeq	4f
+	neg.w	%d0
+	addq.w	#8,%d0
+	and.w	#7,%d0
+4:	add.w	(%a0,%d0.w*2),%a0
+	move.w	0x5a(%a3),%d0
+	add.w	%d0,%a0
+	move.w	(%a0)+,%d2
+	move.w	0x5c(%a3),%d0
+	jmi	5f
+	sub.w	%d7,%d0
+	jpl	6f
+	addq.w	#4,0x5a(%a3)
+	addq.l	#4,%a0
+	tst.w	-4(%a0)
+	jpl	5f
+	sub.w	0x5a(%a3),%a0			| from the start again
+	clr.w	0x5a(%a3)
+	bclr	#5,0x62(%a3)
+	bclr	#1,0x63(%a3)
+	bclr	#5,0x64(%a3)
+	btst	#0,%d1
+	jne	5f
+	clr.w	0x58(%a3)
+5:	move.w	(%a0),%d0
+	jpl	6f
+	neg.w	%d0
+6:	move.w	%d0,0x5c(%a3)
+	sub.b	%d7,0x65(%a3)
+	jpl	.Lpa
+	clr.b	0x65(%a3)
+	cmp.w	6(%a3),%d2
+	jeq	.Lpa
+	move.w	%d2,6(%a3)
+	move.b	#4,0x65(%a3)
+.Lpa:	sub.b	%d7,0x5e(%a3)
+	jpl	1f
+	clr.b	0x5e(%a3)
+1:	sub.b	%d7,0x5f(%a3)
+	jpl	1f
+	clr.b	0x5f(%a3)
+1:	btst	#6,0x42f0.w
+	jeq	1f
+	moveq	#0,%d0
+	move.b	0x66(%a3),%d0
+	jmi	1f
+	add.w	%d0,%d0
+	add.w	#0x136,%d0
+	jsr	rom0+0x13040
+	addq.w	#1,(%a2,%d0.w)
+1:	move.w	0x58(%a3),%d0
+	cmp.w	#0x145c,%d0
+	jeq	.Lpc
+	cmp.w	#0x1af4,%d0
+	jeq	.Lpc
+	moveq	#0x11,%d4			| gliding over the ice
+	tst.w	0x506e.w
+	jeq	1f
+	moveq	#0x16,%d4
+1:	mulu.w	%d7,%d4
+	tst.w	0x18(%a3)
+	jne	5f
+	moveq	#6,%d2
+	btst	#0,0x62(%a3)
+	jeq	1f
+	moveq	#9,%d2
+1:	move.w	0x28(%a3),%d0
+	jeq	3f
+	move.w	%d0,%d1
+	asr.w	%d2,%d1
+	jne	2f
+	moveq	#1,%d1
+2:	sub.w	%d1,%d0
+	move.w	%d0,0x28(%a3)
+	muls.w	%d4,%d0
+	add.l	%d0,(%a3)
+3:	move.w	0x2a(%a3),%d0
+	jeq	6f
+	move.w	%d0,%d1
+	asr.w	%d2,%d1
+	jne	2f
+	moveq	#1,%d1
+2:	sub.w	%d1,%d0
+	move.w	%d0,0x2a(%a3)
+	muls.w	%d4,%d0
+	add.l	%d0,0x14(%a3)
+	jra	6f
+5:	move.w	0x28(%a3),%d0
+	muls.w	%d4,%d0
+	add.l	%d0,(%a3)
+	move.w	0x2a(%a3),%d0
+	muls.w	%d4,%d0
+	add.l	%d0,0x14(%a3)
+6:	tst.w	0x18(%a3)
+	jmi	.Lpc
+	jne	5f
+	tst.w	0x2c(%a3)
+	jeq	.Lpc
+5:	add.w	%d4,%d4				| in the air
+	sub.w	%d4,0x2c(%a3)
+	add.w	%d4,%d4
+	sub.w	%d4,0x2c(%a3)
+	lsr.w	#2,%d4
+	move.w	0x2c(%a3),%d0
+	muls.w	%d4,%d0
+	add.l	%d0,0x18(%a3)
+	jpl	.Lpc
+	clr.l	0x18(%a3)
+	neg.w	0x2c(%a3)
+	asr.w	0x2c(%a3)
+	moveq	#5,%d0
+	sub.b	0x2c(%a3),%d0
+	jpl	6f
+	clr.w	%d0
+6:	cmp.w	#3,%d0
+	jhi	.Lpc
+	add.w	#0x2c,%d0
+	move.w	%d0,-(%sp)
+	jsr	rom0+0x11132
+.Lpc:	move.w	0x52(%a3),%d6
+	cmp.w	0x37aa.w,%d6
+	jne	1f
+	btst	#0,0x63(%a3)
+	jne	1f
+	btst	#7,0x42ec.w
+	jne	1f
+	moveq	#-2,%d4
+	jsr	rom0+0xc656
+1:	btst	#0,0x42ee.w
+	jne	3f
+	tst.w	0x5412.w
+	jeq	3f
+	subq.w	#1,0x5412.w
+	jeq	2f
+	jpl	3f
+2:	clr.w	0x5412.w
+	move.l	#0x11111111,0x3f06.w
+3:	cmp.w	0x4320.w,%d6			| somebody's own man?
+	jne	4f
+	jsr	rom0+0x11340
+	moveq	#0,%d4
+	jra	5f
+4:	cmp.w	0x4322.w,%d6
+	jne	6f
+	jsr	rom0+0x11358
+	moveq	#2,%d4
+5:	move.w	#0xffff,0x4318.w
+	jsr	rom0+0xb0e8
+6:	cmp.w	#0xb,%d6
+	jgt	h_play7c
+	move.l	0x432c.w,%d0
+	jeq	h_play7c
+	jmp	rom0+0xad4a			| more than one player at the joysticks; comes back below
+h_play7c: move.w 0x36(%a3),%d0
+	moveq	#0,%d1
+	move.b	0x38(%a3,%d0.w),%d1
+	lsl.w	#2,%d1
+	lea	rom0+0x18d7c,%a0
+	move.l	(%a0,%d1.w),%a0
+	lea	0x46ce.w,%a2
+	lea	0x364(%a2),%a1
+	btst	#6,0x62(%a3)
+	jeq	1f
+	exg	%a1,%a2
+1:	jsr	(%a0)				| what he is up to
+	clr.l	0x4e(%a3)
+	move.w	(%a3),%d2
+	move.w	0x14(%a3),%d3
+	cmp.w	0x1c(%a3),%d2
+	jne	1f
+	cmp.w	0x20(%a3),%d3
+	jeq	2f
+1:	jbsr	h_move
+2:	move.w	%d7,%d0
+	add.w	%d0,%d0
+	sub.w	%d0,0x32(%a3)
+	jpl	.Lpend
+	clr.w	0x32(%a3)
+.Lpend:	move.w	0x32(%a3),0x30(%a3)
+	lea	0x80(%a3),%a3
+	cmp.w	#15,-0x2e(%a3)
+	jlt	.Lp1
+	rts
+.Lnear:	move.w	%d4,%d6				| close in y; close in x as well?
+	lsl.w	#6,%d6
+	lea	0x304a.w,%a2
+	add.w	%d6,%a2
+	btst	#2,0x62(%a2)
+	jne	8f
+	btst	#5,0x63(%a2)
+	jne	8f
+	cmp.w	#0xb,0x52(%a2)
+	jgt	8f
+	move.w	(%a2),%d6
+	btst	#7,0x42ec.w
+	jeq	1f
+	move.w	0x14(%a2),%d6
+1:	sub.w	%d2,%d6
+	add.w	#16,%d6
+	cmp.w	#32,%d6
+	jhi	8f
+	jsr	rom0+0x13a1a
+8:	lea	0x384a.w,%a2
 	rts
 | ---- 15ec0: build the picture of one game frame
 	.globl	h_frame
@@ -842,8 +1486,7 @@ h_frame: movem.l %d0-%d7/%a0-%a6,-(%sp)
 	movem.l	(%sp)+,%d0-%d7/%a0-%a6
 	movem.l	%d0-%d7/%a0-%a6,-(%sp)
 	jmp	rom0+0x15ec4			| not the rink view
-1:	btst	#0,0x3f78.w		| the last picture must be on screen first
-	jne	1b
+1:					| the last picture need not be on screen yet: match_frame waits where it matters
 	move.w	#0x38b4,%a5
 	move.w	#0x4018,%a6
 	moveq	#1,%d6
@@ -855,6 +1498,20 @@ h_frame: movem.l %d0-%d7/%a0-%a6,-(%sp)
 	jbsr	match_frame
 	move.l	#0x38b4,0x3d14.w
 	bset	#0,0x3f78.w
+#ifdef DET
+	moveq	#1,%d2
+3:	move.w	%sr,-(%sp)
+	move.w	#0x2200,%sr
+	bset	#2,0x3f78.w
+	addq.l	#1,detn
+	clr.w	-(%sp)
+	pea	4f(%pc)
+	move.w	%sr,-(%sp)
+	jmp	rom0+0x15d9a
+4:	bclr	#2,0x3f78.w
+	move.w	(%sp)+,%sr
+	dbra	%d2,3b
+#endif
 	movem.l	(%sp)+,%d0-%d7/%a0-%a6
 	rts
 

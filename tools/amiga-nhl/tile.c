@@ -16,7 +16,7 @@ static void ch_layer(u32 l,u32 x,u32 y){             /* a cell changed: which pa
  if(l==LW){if(y<lwin&&x<40){dirty[y][x]=1;ndirty++;}return;}
  px=(s32)((x<<3)+lhs[l]);py=(s32)((y<<3)-lvs[l])&255;px&=(8<<GW(0xb006+l*4))-1;
  for(j=0;j<2;j++)for(i=0;i<2;i++){u32 a=((px+i*7)&((8<<GW(0xb006+l*4))-1))>>3,b=((py+j*7)&255)>>3;if(a<40&&b<28){dirty[b][a]=1;ndirty++;}}}
-static void hud_cell(u32 i);static void hud_all(void);static void tile_all(void);static volatile u8 tshown;static u16 rinkok;static volatile u8 gflush;
+static void blits_end(void);static void hud_cell(u32 i);static void hud_all(void);static void tile_all(void);static volatile u8 tshown;static u16 rinkok;static volatile u8 gflush;
 static void cell_write(u32 adr,u32 v){scrchg=vblanks;u32 l;
  for(l=0;l<3;l++){u32 sh=GW(0xb006+l*4),o=adr-GW(0xb004+l*4);if(o<(64u<<sh)){o>>=1;
 #ifdef CHKCOP
@@ -65,7 +65,7 @@ void c_vcopy(Regs*r){u32 n=r->d[0]&0xffff,d=r->d[1]&0xffff,s=r->d[2]&0xffff,l;  
 #endif
  {u32*p=TILES+(d>>2),*q=TILES+(s>>2),t=d>>5,e=(d+n+31)>>5;for(n>>=2;n--;)*p++=*q++;for(;t<e;t++)tile_changed(t);}}
 void c_fill(Regs*r){u32 n=r->d[0]&0xffff,d=r->d[1]&0xffff;while(n--){cell_write(d,r->d[2]&0xffff);d+=2;}}
-void c_clear(Regs*r){u32 i;(void)r;
+void c_clear(Regs*r){u32 i;(void)r;blits_end();
 #ifdef TRLOG
  str("CLEAR ");hex(steps);hex(mode);hex(*(u32*)(r+1));str("\n");
 #endif
@@ -149,7 +149,7 @@ static u8 palblack=1;
 static void tile_palette(void){u32 i,v=0;for(i=0;i<64;i++)v|=curpal[i];palblack=!v;for(i=0;i<64;i++){if(!(i&31))CUSTOM(0x106)=(i>>5)<<13|0xc20;CUSTOM(0x180+(i&31)*2)=amicol(curpal[i]);}}
 static u32 tile_pending(void){if(!tshown||ndirty||spnew||hscr[0]!=(u16)lhs[0]||hscr[1]!=(u16)lhs[1]||vscrA[0]!=(u16)lvs[0]||vscrB[0]!=(u16)lvs[1]||(winbox[2]&31)!=lwin||(!(GB(0xbf78)&2))!=lwide)return 1;return tchg1!=0;}
 static u8 tuse[2048];
-void tile_render(void){u32 x,y,w,i;
+void tile_render(void){u32 x,y,w,i;blits_end();
  if((!(GB(0xbf78)&2))!=lwide||!tshown){lwide=!(GB(0xbf78)&2);tile_all();for(i=0;i<TSTR*224/4;i++)((u32*)TBM)[i]=0;tile_copper();}
  if((winbox[2]&31)!=lwin){lwin=winbox[2]&31;tile_all();}
  for(i=0;i<2;i++){s16 h=hscr[i]&0x3ff,v=i?vscrB[0]:vscrA[0];if(h&0x200)h|=0xfc00;hscr[i]=h;if(h!=lhs[i]||v!=lvs[i]){layer_dirty(i);lhs[i]=h;lvs[i]=v;layer_dirty(i);}}

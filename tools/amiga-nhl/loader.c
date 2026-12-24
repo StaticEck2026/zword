@@ -18,6 +18,7 @@ s32 load_files(void){u32 h,n=0,nb=0,i,hd[4],big;u16 at;
  mv_mem=(u32*)al(4096,0x50002);if(!mv_mem||(u32)mv_mem<PAGES*4096){say("Not enough free memory at the top of chip RAM.\n");goto bad;}
  say("NHL '94 for the Amiga 1200 - loading...\n");
  mv_mem[510]=al(0x202000,4);      /* an accelerator board: 2 MB of its fast memory for the program */
+ say(mv_mem[510]?"Fast memory found: using the fast memory version.\n":"No fast memory (2 MB in one piece): using the standard A1200 version.\n");
  mv_mem[511]=at&0x88?0x80008000:at&4?0x909:9;mv_mem[509]=at&0x88;
  while(n<PAGES){u32 p,q,k;big=oscall(EXEC,-216,0,0x20000,0,0,0);if(big>(PAGES-n)*4096+4096)big=(PAGES-n)*4096+4096;big&=~7;
   if(big<8192||nb>=256||!(p=al(big,0))){say("Not enough free memory. The game needs about 1.4 MB: close other programs, or start it without Workbench.\n");goto bad;}

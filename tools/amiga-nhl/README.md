@@ -16,6 +16,25 @@ addresses. Everything that touched the Mega Drive hardware is replaced by Amiga 
 - `original/`: scripts that trace the cartridge's code and unpack its art
 - `test/`: emulator runs, speed measurements and long soak runs
 
+## Standard and accelerated machines
+
+One program holds both versions. The loader asks for 2 MB of fast memory in one
+piece. If it gets it, the game runs from there. If not, it runs in the 2 MB of
+chip memory. It prints which one it chose.
+
+Share of screen refreshes that show a new picture (emulator, random play):
+
+| Machine | Open play | Stoppages |
+|---|---|---|
+| Standard A1200 | about 70% | about 66% |
+| 68EC020 + fast memory | about 95% | about 88% |
+| 68030 at 28 MHz + fast memory | nearly 100% | about 96% |
+
+The per-player loop, movement and replay recording of the game's logic are
+rewritten in `low.S`. `test/det.sh 1600 "1 2" a "" b "-DOLDLOGIC"` plays the same
+matches with the rewritten and the original routines and prints checksums of the
+game state, which must be equal.
+
 ## Building
 
 Set `NHL_WORK` to a folder whose `nhl/` subfolder holds `rom/nhl94.bin`, a copy

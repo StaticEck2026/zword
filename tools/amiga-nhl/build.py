@@ -1,6 +1,6 @@
 import sys,os,struct,re,subprocess
-H=os.path.dirname(os.path.abspath(__file__))+"/";OUT=os.environ.get("NHLOUT",H+"../out/");os.makedirs(OUT+"game",exist_ok=True);sys.path.insert(0,H)
-DEF=sys.argv[1:]
+H=os.path.dirname(os.path.abspath(__file__))+"/";OUT=os.environ.get("NHLOUT",H+"../out/");os.makedirs(OUT+"game",exist_ok=True);os.makedirs(H+"../out",exist_ok=True);sys.path.insert(0,H)
+DEF=[x for a in sys.argv[1:] for x in a.split()]
 import reloc
 from reloc import rom,ins,pw,pl
 orig=bytes(rom);reloc.relocate()
@@ -26,6 +26,9 @@ run([P+"gcc",*fl,"-c",OUT+"tabs.S","-o",OUT+"tabs.o"])
 open(OUT+"h.ld","w").write("rom0 = 0; tiles0 = 0x155000; lmap0 = 0x165000; SECTIONS{. = 0x2e000; .all : {*low.S.o(.text) *(.text*) *(.rodata*) *(.data*)} . = 0x1ec000; .bss (NOLOAD) : {bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); bss_end = .;} /DISCARD/ : {*(.comment) *(.note*) *(.eh_frame*)}}")
 run([P+"ld","--build-id=none","--emit-relocs","-T",OUT+"h.ld",OUT+"low.S.o",OUT+"host.c.o",OUT+"tabs.o","-o",OUT+"host.elf"])
 run([P+"objcopy","-O","binary","-j",".all","--set-section-flags",".all=alloc,load,contents",OUT+"host.elf",OUT+"host.bin"])
+if os.environ.get("NHLG"):                              # the same code with line numbers, only for reading profiles
+    for f in("host.c","low.S"):run([P+"gcc",*fl,"-g","-c",H+f,"-o",OUT+f+".g.o"])
+    open(OUT+"hg.ld","w").write(open(OUT+"h.ld").read().replace("low.S.o","low.S.g.o"));run([P+"ld","--build-id=none","-T",OUT+"hg.ld",OUT+"low.S.g.o",OUT+"host.c.g.o",OUT+"tabs.o","-o",OUT+"hostg.elf"])
 blob=open(OUT+"host.bin","rb").read();print("host",len(blob),"of",0x4b5c0-0x2e000);assert len(blob)<=0x4b5c0-0x2e000
 rom[0x2e000:0x2e000+len(blob)]=blob
 sym={q[2]:int(q[0],16) for q in(l.split() for l in subprocess.check_output([P+"nm",OUT+"host.elf"],text=True).splitlines()) if len(q)==3}
@@ -36,7 +39,7 @@ def pls(a,v):pl(a,v);HREF.append(a)
 def J(a,s):pw(a,0x4ef9);pls(a+2,sym[s])
 def chk(a,h):assert orig[a:a+len(h)//2].hex()==h,(hex(a),orig[a:a+12].hex())
 for a,s in{0x113e4:"h_dma",0x1140e:"h_dma",0x10ee0:"h_remap",0x114b8:"h_vcopy",0x11544:"h_fill",0x115aa:"h_clear",0x1197e:"h_rect",0x119b8:"h_box",0x11952:"h_setpos",0x11680:"h_setadr",
- 0x10fb6:"h_fade",0x11044:"h_palnow",0x15ea4:"h_scroll",0x1a264:"h_sndstop",0x1a294:"h_sndplay",0x1a304:"h_tunestop",0x1a50a:"h_sndtick",0x169ac:"h_crowd",0x169d0:"h_quiet",0x1a1e4:"h_sramw",0x1a244:"h_sramr"}.items():J(a,s)
+ 0x10fb6:"h_fade",0x11044:"h_palnow",0x15ea4:"h_scroll",0x1a264:"h_sndstop",0x1a294:"h_sndplay",0x1a304:"h_tunestop",0x1a50a:"h_sndtick",0x169ac:"h_crowd",0x169d0:"h_quiet",0x1a1e4:"h_sramw",0x1a244:"h_sramr",**({} if any(x=="-DOLDLOGIC" for x in DEF) else {0x138ac:"h_move",0xaa72:"h_players",0xab86:"h_play86",0xae7c:"h_play7c",0xa918:"h_record"})}.items():J(a,s)
 for a in(0x11582,0x1acc2,0x1a4ee,0xf6d5e,0xffac0):pw(a,0x4e75)
 chk(0x15ec0,"48e7fffe");pw(0x15ec0,0x4ef8);pw(0x15ec2,0x100);J(0x100,"h_frame");pw(0x15e6e,0x4ef8);pw(0x15e70,0x108);J(0x108,"h_flip");J(0x110,"h_stack")
 for a in(0x76bc,0x17302,0x787a):chk(a,"3e7cfffe");pw(a,0x4eb8);pw(a+2,0x110)
@@ -51,7 +54,7 @@ for a in ins:
 print("interrupt levels",n)
 for a in ins:
     if "$c00008.l" in ins[a][2]:
-        k=orig.index(bytes.fromhex("00c00008"),a);assert k<a+10;pl(k,0xdff006)
+        k=orig.index(bytes.fromhex("00c00008"),a);assert k<a+10;pl(k,0x5066 if any(x.startswith("-DDET") for x in DEF) else 0xdff006)
 def A0(a,s,o=0):
     k=orig.index(bytes.fromhex("00c000"),a);assert k<a+3;pls(a+2,sym[s]+o)
 for a in(0x7d90,0x7dce,0x13664,0x18ca4,0xff0a0):A0(a,"winbox")

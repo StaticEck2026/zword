@@ -30,7 +30,8 @@ extern u8 rom0[],tiles0[],lmap0[];           /* these move to fast memory when t
 #include "crowd.h"
 #define SRAM ((u8*)0x176000)
 #define FRONT ((u8*)0x178000)           /* glass in front of the players */
-#define CHAINB 0x17a000                 /* the copper's per-band lists, one per buffer */
+#define FRSTR 48                       /* its rows, each four times over: one for every plane of the players */
+#define CHAINB 0x17c200                 /* the copper's per-band lists, one per buffer */
 #define CHSZ 0x3800
 #define FIGBASE (CHAINB+2*CHSZ)         /* background of the face-off window */
 #define CACHE0 (FIGBASE+0x1400)
