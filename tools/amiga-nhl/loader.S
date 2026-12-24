@@ -17,6 +17,13 @@ super:	move.w	#0x2700,%sr
 	move.w	#0x7fff,0x9c(%a0)
 	move.w	#0x7fff,0x96(%a0)
 	move.w	#0,0x180(%a0)
+#ifdef FLOPPY
+	move.b	#0xff,0xbfd100			| the disk motors off: nobody else will do it from here on
+	nop
+	move.b	#0x87,0xbfd100
+	nop
+	move.b	#0xff,0xbfd100
+#endif
 	move.l	mv_mem,%a3
 	tst.l	2036(%a3)
 	jeq	1f

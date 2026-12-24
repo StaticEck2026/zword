@@ -58,5 +58,9 @@ of `original/`, the trace results (`t4.pkl`) and the recorded instrument samples
 (`snd/`). Then run `python3 build.py` here. It needs numpy, scipy, Pillow and the
 `m68k-linux-gnu` tools, and writes `../out/game/NHL94` and `NHL94.dat`.
 
+`adf.sh` makes a single bootable floppy instead. The game is packed with LZ4 and the
+loader (`unpack.h`) unpacks it while it reads, because a stock machine has no room for
+both copies. A checksum catches a damaged disk. It also needs `amitools` and `lz4`.
+
 These are working tools for one cartridge image, not a general converter.
 Tested in FS-UAE only, not on a real Amiga.

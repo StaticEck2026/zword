@@ -87,7 +87,13 @@ A0(0xff368,"vscrA")
 img=bytes(rom);assert len(img)==0x100000
 import fast;img+=SB;img+=fast.lists(img,OUT+"host.elf",HREF,ins,reloc.subs);img+=bytes(-len(img)%4096);PAGES=len(img)//4096;assert 0x1acc00+len(SB)<=0x1ec000;fl+=["-DPAGES=%d"%PAGES]
 os.makedirs(OUT+"game",exist_ok=True)
-open(OUT+"game/NHL94.dat","wb").write(struct.pack(">4I",0x4e484c31,PAGES,0,0)+img)
+if"-DFLOPPY"in DEF:                                   # packed, for one floppy disk; the loader unpacks it while reading
+    import lz4.block,numpy as np
+    s=0
+    for v in np.frombuffer(img,">u4").tolist():s=((s<<1|s>>31)&0xffffffff)^v
+    z=lz4.block.compress(img,mode="high_compression",compression=12,store_size=False);assert lz4.block.decompress(z,uncompressed_size=len(img))==img
+    open(OUT+"game/NHL94.dat","wb").write(struct.pack(">4I",0x4e484c32,PAGES,s,0)+z)
+else:open(OUT+"game/NHL94.dat","wb").write(struct.pack(">4I",0x4e484c31,PAGES,0,0)+img)
 run([P+"gcc",*fl,"-c",H+"loader.c","-o",OUT+"loader.o"]);run([P+"gcc",*fl,"-c",H+"loader.S","-o",OUT+"loaders.o"])
 open(OUT+"l.ld","w").write("SECTIONS{. = 0; .all : {*loaders.o(.text) *(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON)} /DISCARD/ : {*(.comment) *(.note*) *(.eh_frame*)}}")
 run([P+"ld","--build-id=none","--emit-relocs","-T",OUT+"l.ld",OUT+"loaders.o",OUT+"loader.o","-o",OUT+"a.elf"])
