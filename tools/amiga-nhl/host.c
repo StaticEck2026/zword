@@ -39,9 +39,10 @@ static u16 cdpad(u32 n){u32 i,r=0,fir=n?0x80:0x40,dat=n?0x4000:0x400;   /* CD32 
  CIAA(2)|=fir;CIAA(0)&=~fir;CUSTOM(0x34)=n?0x2f00:0xf200;
  for(i=0;i<9;i++){u32 k;for(k=0;k<4;k++)(void)CIAA(0);if(!(CUSTOM(0x16)&dat))r|=1<<i;CIAA(0)|=fir;CIAA(0)&=~fir;}
  CIAA(2)&=~fir;CUSTOM(0x34)=0xff00;return r;}
-static u32 joy(u32 n){u16 d=CUSTOM(n?0x0c:0x0a),c;u32 r=0;
+static u8 cdthere[2];
+static u32 joy(u32 n,u32 look){u16 d=CUSTOM(n?0x0c:0x0a),c;u32 r=0;
  if((d^(d>>1))&1)r|=2;if(((d>>8)^(d>>9))&1)r|=1;if(d&0x200)r|=4;if(d&2)r|=8;
- {static u8 there[2],wt[2];c=0;if(there[n]||!wt[n]){c=cdpad(n);there[n]=(c&0x180)==0x80;wt[n]=60;}else wt[n]--;}   /* look for a CD32 pad once a second */
+ c=0;if(cdthere[n]||look){c=cdpad(n);cdthere[n]=(c&0x180)==0x80;}
  if((c&0x180)==0x80){if(c&2)r|=0x10;if(c&1)r|=0x20;if(c&12)r|=0x40;if(c&0x40)r|=0x80;}   /* a real CD32 pad ends with this pattern */
  else{if(!(CIAA(0)&(n?0x80:0x40)))r|=0x10;if(!(CUSTOM(0x16)&(n?0x4000:0x400)))r|=0x20;}
  return r;}
@@ -64,13 +65,17 @@ static u32 autop(void){static u32 h,off=300;u32 t=ATIME;      /* Start until a m
 static const u16 script[]={SCRIPT,0xffff};       /* time, buttons */
 static u32 autop(void){u32 i;for(i=0;script[i]!=0xffff;i+=2)if(steps>=script[i]&&steps<script[i]+8)return script[i+1];return 0;}
 #endif
-static void pads(void){u32 a=joy(1),b=joy(0);
+static void pads(void){static u32 a0,b0,cnt;static u32 was,wasb;u32 a=a0,b=b0,s=CUSTOM(0x0a)<<16|CUSTOM(0x0c),t=(CUSTOM(0x16)&0x4400)|(CIAA(0)&0xc0);
+ if(cnt&&s==was&&t==wasb&&!keych&&!cdthere[0]&&!cdthere[1])cnt--;        /* nobody has touched anything */
+ else{u32 look=!cnt;if(look)cnt=60;was=s;wasb=t;                         /* look for a CD32 pad once a second */
+ a=joy(1,look);b=joy(0,look);
  {static u32 p,q;if(keych){keych=0;p=q=0;
   if(key[0x4c])p|=1;if(key[0x4d])p|=2;if(key[0x4f])p|=4;if(key[0x4e])p|=8;                 /* cursor keys */
  if(key[0x31])p|=0x40;if(key[0x32])p|=0x10;if(key[0x33])p|=0x20;if(key[0x44]||key[0x40])p|=0x80;    /* Z X C, Return or space */
  if(key[0x11])q|=1;if(key[0x21])q|=2;if(key[0x20])q|=4;if(key[0x22])q|=8;                 /* W S A D */
  if(key[0x24])q|=0x40;if(key[0x25])q|=0x10;if(key[0x26])q|=0x20;if(key[0x41])q|=0x80;     /* G H J, backspace */}
   a|=p;b|=q;}
+ a0=a;b0=b;}
 #if defined(AUTOPLAY)||defined(SCRIPT)
  a|=autop();
 #endif
@@ -188,7 +193,9 @@ void host_main(void){
                 /* hold the left mouse button while loading for a 50 Hz picture */
  CUSTOM(0x1dc)=pal50?0x20:0;top=pal50?0x30:0x1e;
  tables();tile_init();match_init();sound_init();
+#ifdef AUTOPLAY
  str("NHL host up ");hex(pal50);hex(ROM);str("\n");
+#endif
  CUSTOM(0x96)=0x8240;                       /* the blitter; the picture is switched on with the first finished screen */
  CUSTOM(0x9c)=0x7fff;CUSTOM(0x9c)=0x7fff;CUSTOM(0x9a)=0xc028;audio_start();
 #ifdef BENCH

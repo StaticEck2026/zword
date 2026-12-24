@@ -3,6 +3,15 @@
 #endif
 | NHL '94 for the Amiga 1200: start-up, interrupts and the calls the game logic makes into the native engine
 	.equ	CACHE0,0x184600
+#define bqget 0x120.w
+#define bqend 0x124.w
+#define bqidle 0x128.w
+#define hold 0x12a.w
+#define bq 0x12c.w
+#define rget 0x130.w
+#define rend 0x134.w
+#define clget 0x138.w
+#define clend 0x13c.w
 	.macro	PUBLISH				| tell the interrupt about the new entry; wake it if it has run dry
 	move.l	%a1,bqend
 	tst.w	bqidle
@@ -92,33 +101,59 @@ irq_l6:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
 #endif
 irq_l3:	tst.w	bqidle
 	jne	5f
-	btst	#6,0xdff01f			| a blit has finished: start the next one of the list
-	jeq	5f
 	movem.l	%a0-%a1,-(%sp)
 	lea	0xdff040,%a1
+	btst	#6,-0x21(%a1)			| a blit has finished: start the next one of the list
+	jeq	50f
 	move.l	bqget,%a0
 1:	btst	#6,-62(%a1)
 	jne	1b
 	move.w	#0x40,0x5c(%a1)
+#ifdef CHKRACE
+	movem.l	%d0-%d1/%a0-%a1,-(%sp)
+	move.l	%a0,-(%sp)
+	jbsr	race_chk
+	addq.l	#4,%sp
+	movem.l	(%sp)+,%d0-%d1/%a0-%a1
+#endif
 	cmp.l	bqend,%a0
 	jeq	4f
 	move.l	(%a0)+,(%a1)+			| control, masks, four addresses
 	move.l	(%a0)+,(%a1)+
 	move.l	(%a0)+,(%a1)+
+	jeq	3f
 	move.l	(%a0)+,(%a1)+
 	move.l	(%a0)+,(%a1)+
 	move.l	(%a0)+,(%a1)+
 	move.l	(%a0)+,8(%a1)			| 0x60, 0x64
-	move.l	(%a0)+,12(%a1)
+2:	move.l	(%a0)+,12(%a1)
 	move.l	(%a0)+,4(%a1)			| 0x5c: size, and go
 	move.l	%a0,bqget
 	movem.l	(%sp)+,%a0-%a1
 	rte
+3:	addq.l	#4,%a0				| a plain copy: nothing to say about the other two sources
+	addq.l	#4,%a1
+	move.l	(%a0)+,(%a1)+
+	move.l	(%a0)+,(%a1)+
+	addq.l	#4,%a0
+	jra	2b
 4:	move.w	#0x40,0x5a(%a1)			| nothing left
-	move.l	%a0,bqget
 	move.w	#1,bqidle
 	movem.l	(%sp)+,%a0-%a1
+	btst	#0,0x3f78.w			| was the picture waiting for this?
+	jne	1f
 	rte
+1:	btst	#2,0x3f78.w
+	jne	6f
+	movem.l	%d0-%d7/%a0-%a6,-(%sp)
+	jbsr	c_late
+	tst.l	%d0
+	jeq	2f
+	bclr	#0,0x3f78.w
+	jsr	rom0+0x15e6e
+2:	movem.l	(%sp)+,%d0-%d7/%a0-%a6
+6:	rte
+50:	movem.l	(%sp)+,%a0-%a1
 5:	btst	#5,0xdff01f
 	jeq	6f
 	btst	#5,0xdff01d			| asked for, but switched off: this is a late "blit finished" inside the frame interrupt itself
@@ -210,17 +245,43 @@ irq_crash: move.w #0x2700,%sr
 	HK	h_rect,c_rect
 	HK	h_setpos,c_setpos
 	HK	h_setadr,c_setadr
-	HK	h_fade,c_fade
+	HK	h_fade1,c_fade
+	.globl	h_fade,h_crowd,h_scroll,h_sndtick,asm_waits
+h_fade:	tst.w	0x3d26.w			| no fade going on: the usual case
+	jpl	h_fade1
+	rts
+h_crowd: move.b	0x3044.w,crowdvol
+	rts
+h_scroll: move.w 0x3d1e.w,hscr+2
+	move.w	0x3d20.w,vscrB
+	rts
+h_sndtick: movem.l %d0-%d1/%a0-%a1,-(%sp)
+	jbsr	c_sndtick
+	movem.l	(%sp)+,%d0-%d1/%a0-%a1
+	rts
+asm_waits: move.l %d2,-(%sp)			| (offsets of the bands, copper list, first wait, how many): four lines apart
+	movem.l	8(%sp),%a0-%a1
+	movem.l	16(%sp),%d0-%d1
+	move.l	#0x4000000,%d2
+	addq.l	#4,%a1
+	move.l	%a2,-(%sp)
+	jra	2f
+	.balign	4
+1:	move.w	(%a0)+,%a2
+	add.l	%a2,%a2
+	move.l	%d0,(%a1,%a2.l)
+	add.l	%d2,%d0
+2:	dbra	%d1,1b
+	move.l	(%sp)+,%a2
+	move.l	(%sp)+,%d2
+	rts
 	HK	h_palnow,c_palnow
 	HK	h_sramw,c_sramw
 	HK	h_sramr,c_sramr
-	HK	h_sndtick,c_sndtick
 	HK	h_sndstop,c_sndstop
 	HK	h_tunestop,c_tunestop
 	HK	h_sndplay,c_sndplay
 	HK	h_quiet,c_quiet
-	HK	h_crowd,c_crowd
-	HK	h_scroll,c_scroll
 	.globl	h_box
 h_box:	movem.l	%d0-%d7/%a0-%a6,-(%sp)		| 119b8: draws a frame at the cursor and leaves the cursor below it
 	move.l	%sp,-(%sp)
@@ -272,7 +333,9 @@ h_flip:	movem.l	%d0-%d1/%a0-%a1,-(%sp)		| 15e6e: a finished picture goes on scre
 	add.l	%d5,%d6			| three planes on
 	lea	(%d6.l),%a4
 	add.l	%d5,%a4			| one line on
-	moveq	#7,%d4
+	move.l	64(%sp),%d4			| lines, less one
+	cmp.w	#8,%d7
+	jeq	9f
 1:	move.l	(%a0),%d0
 	add.l	%a3,%a0
 	jeq	3f
@@ -340,6 +403,74 @@ h_flip:	movem.l	%d0-%d1/%a0-%a1,-(%sp)		| 15e6e: a finished picture goes on scre
 	dbra	%d4,1b
 	movem.l	(%sp)+,%d2-%d7/%a2-%a4
 	rts
+9:					| on a byte boundary: whole bytes, no shifting
+1:	move.l	(%a0),%d0
+	add.l	%a3,%a0
+	jeq	3f
+	.if \flip
+	move.l	%d0,%d1
+	lsr.l	#4,%d0
+	and.l	#0x0f0f0f0f,%d0
+	and.l	#0x0f0f0f0f,%d1
+	lsl.l	#4,%d1
+	or.l	%d1,%d0
+	move.l	%d0,%d1
+	lsr.l	#2,%d0
+	and.l	#0x33333333,%d0
+	and.l	#0x33333333,%d1
+	lsl.l	#2,%d1
+	or.l	%d1,%d0
+	move.l	%d0,%d1
+	lsr.l	#1,%d0
+	and.l	#0x55555555,%d0
+	and.l	#0x55555555,%d1
+	add.l	%d1,%d1
+	or.l	%d1,%d0
+	.endif
+	move.l	%d0,%d1
+	swap	%d1
+	or.w	%d0,%d1
+	move.w	%d1,%d2
+	lsr.w	#8,%d2
+	or.b	%d2,%d1				| its outline
+	move.b	(%a2),%d2
+	jne	4f
+	move.b	%d1,(%a2)
+	move.b	%d0,(%a1,%d6.l)
+	lsr.w	#8,%d0
+	move.b	%d0,(%a1,%d5.l*2)
+	swap	%d0
+	move.b	%d0,(%a1,%d5.l)
+	lsr.w	#8,%d0
+	move.b	%d0,(%a1)
+3:	add.l	%a4,%a1
+	add.l	%a4,%a2
+	dbra	%d4,1b
+	movem.l	(%sp)+,%d2-%d7/%a2-%a4
+	rts
+4:	or.b	%d1,%d2				| something there already: over it
+	move.b	%d2,(%a2)
+	not.b	%d1
+	move.b	(%a1,%d6.l),%d2
+	and.b	%d1,%d2
+	or.b	%d0,%d2
+	move.b	%d2,(%a1,%d6.l)
+	lsr.w	#8,%d0
+	move.b	(%a1,%d5.l*2),%d2
+	and.b	%d1,%d2
+	or.b	%d0,%d2
+	move.b	%d2,(%a1,%d5.l*2)
+	swap	%d0
+	move.b	(%a1,%d5.l),%d2
+	and.b	%d1,%d2
+	or.b	%d0,%d2
+	move.b	%d2,(%a1,%d5.l)
+	lsr.w	#8,%d0
+	move.b	(%a1),%d2
+	and.b	%d1,%d2
+	or.b	%d0,%d2
+	move.b	%d2,(%a1)
+	jra	3b
 	.endm
 	.macro	TS name flip
 	.globl	\name
@@ -350,7 +481,9 @@ h_flip:	movem.l	%d0-%d1/%a0-%a1,-(%sp)		| 15e6e: a finished picture goes on scre
 	move.l	60(%sp),%a3
 	move.l	%d5,%d6			| second sprite of the pair
 	moveq	#8,%d5
-	moveq	#7,%d4
+	move.l	64(%sp),%d4			| lines, less one
+	cmp.w	#8,%d7
+	jeq	9f
 1:	move.l	(%a0),%d0
 	add.l	%a3,%a0
 	jeq	3f
@@ -418,11 +551,82 @@ h_flip:	movem.l	%d0-%d1/%a0-%a1,-(%sp)		| 15e6e: a finished picture goes on scre
 	dbra	%d4,1b
 	movem.l	(%sp)+,%d2-%d7/%a2-%a4
 	rts
+9:					| on a byte boundary: whole bytes, no shifting
+1:	move.l	(%a0),%d0
+	add.l	%a3,%a0
+	jeq	3f
+	.if \flip
+	move.l	%d0,%d1
+	lsr.l	#4,%d0
+	and.l	#0x0f0f0f0f,%d0
+	and.l	#0x0f0f0f0f,%d1
+	lsl.l	#4,%d1
+	or.l	%d1,%d0
+	move.l	%d0,%d1
+	lsr.l	#2,%d0
+	and.l	#0x33333333,%d0
+	and.l	#0x33333333,%d1
+	lsl.l	#2,%d1
+	or.l	%d1,%d0
+	move.l	%d0,%d1
+	lsr.l	#1,%d0
+	and.l	#0x55555555,%d0
+	and.l	#0x55555555,%d1
+	add.l	%d1,%d1
+	or.l	%d1,%d0
+	.endif
+	move.l	%d0,%d1
+	swap	%d1
+	or.w	%d0,%d1
+	move.w	%d1,%d2
+	lsr.w	#8,%d2
+	or.b	%d2,%d1				| its outline
+	move.b	(%a2),%d2
+	jne	4f
+	move.b	%d1,(%a2)
+	move.b	%d0,8(%a1,%d6.l)
+	lsr.w	#8,%d0
+	move.b	%d0,(%a1,%d6.l)
+	swap	%d0
+	move.b	%d0,8(%a1)
+	lsr.w	#8,%d0
+	move.b	%d0,(%a1)
+3:	lea	16(%a1),%a1
+	addq.l	#8,%a2
+	dbra	%d4,1b
+	movem.l	(%sp)+,%d2-%d7/%a2-%a4
+	rts
+4:	or.b	%d1,%d2				| something there already: over it
+	move.b	%d2,(%a2)
+	not.b	%d1
+	move.b	8(%a1,%d6.l),%d2
+	and.b	%d1,%d2
+	or.b	%d0,%d2
+	move.b	%d2,8(%a1,%d6.l)
+	lsr.w	#8,%d0
+	move.b	(%a1,%d6.l),%d2
+	and.b	%d1,%d2
+	or.b	%d0,%d2
+	move.b	%d2,(%a1,%d6.l)
+	swap	%d0
+	move.b	8(%a1),%d2
+	and.b	%d1,%d2
+	or.b	%d0,%d2
+	move.b	%d2,8(%a1)
+	lsr.w	#8,%d0
+	move.b	(%a1),%d2
+	and.b	%d1,%d2
+	or.b	%d0,%d2
+	move.b	%d2,(%a1)
+	jra	3b
 	.endm
+	.section .low,"ax"
+	.balign	4
 	TC	tcomp 0
 	TC	tcompf 1
 	TS	tcomps 0
 	TS	tcompsf 1
+	.text
 | ---- drawing lists. Three short loops, each small enough to run from the processor's 256-byte cache.
 | Ent: w 8.b h 11.b xo 12 yo 14 pw 20 W2 22 mko 24, picture at 32
 | Rec: im 0 d 4 ent 8 sh 12 wd 14 h 16 T 18.b over 19.b x 20 y 22 pw 24 lw 26 tov 28 (40 long): id 32 xw 34
@@ -1312,6 +1516,108 @@ h_record: move.l 0x3036.w,%a0			| a918: where everybody is, for the replay
 	dbra	%d2,1b
 	movem.l	(%sp)+,%d3-%d4/%a4
 	jmp	rom0+0xa958
+	.globl	h_turn
+h_turn:	tst.w	0x34(%a3)			| 10750: a3: player, d0: where he wants to go (0 to 7, or 8 and up: nowhere)
+	jeq	.Ltkeep
+	move.w	#0x50c,%d1
+	move.b	0x62(%a3),%d3
+	btst	#4,%d3				| skating backwards?
+	jeq	1f
+	move.w	#0xa60,%d1
+1:	and.w	#15,%d0
+	cmp.w	#7,%d0
+	jgt	.Ltnone
+	movem.w	%d0-%d1,-(%sp)
+	move.w	%d0,%d2
+	move.w	0x52(%a3),%d4
+	cmp.w	0x37aa.w,%d4			| he has the puck
+	jeq	.Ltfwd
+	move.w	0x374a.w,%d0			| from him to the puck
+	sub.w	(%a3),%d0
+	move.b	0x3774.w,%d1
+	ext.w	%d1
+	add.w	0x375e.w,%d1
+	move.w	0x14(%a3),%d4
+	sub.w	%d4,%d1
+	tst.b	%d3
+	jmi	2f
+	neg.w	%d0
+	neg.w	%d1
+	neg.w	%d4
+	eor.w	#4,%d2
+2:	btst	#4,%d3
+	jne	.Ltback
+	tst.w	%d4
+	jpl	.Ltfwd
+	cmp.w	#4,%d2
+	jne	.Ltfwd
+	jbsr	.Ltdir
+	addq.w	#1,%d0
+	and.w	#7,%d0
+	cmp.w	#2,%d0
+	jhi	.Ltfwd
+	move.w	0x28(%a3),%d0			| which way he is moving
+	move.w	0x2a(%a3),%d1
+	move.w	%d0,%d4
+	or.w	%d1,%d4
+	jeq	3f
+	jbsr	.Ltdir
+	sub.w	(%sp),%d0
+	addq.w	#1,%d0
+	and.w	#7,%d0
+	cmp.w	#2,%d0
+	jhi	.Ltgo
+3:	bset	#4,0x62(%a3)
+	jra	.Ltgo
+.Ltback: subq.w	#3,%d2
+	and.w	#7,%d2
+	cmp.w	#2,%d2
+	jhi	.Ltfwd
+	jbsr	.Ltdir
+	addq.w	#2,%d0
+	and.w	#7,%d0
+	cmp.w	#4,%d0
+	jls	.Ltgo
+.Ltfwd:	bclr	#4,0x62(%a3)
+.Ltgo:	movem.w	(%sp)+,%d0-%d1
+	move.w	0x54(%a3),%d2
+	sub.w	%d2,%d0
+	and.w	#7,%d0
+	lea	rom0+0x108fa,%a0
+	add.w	%d0,%d0
+	tst.w	(%a0,%d0.w)
+	jeq	4f
+	jmp	rom0+0x1087e
+4:	jmp	rom0+0x10b0a
+.Ltkeep: jmp	rom0+0x1090a			| the goalkeepers
+.Ltnone: jmp	rom0+0x10776
+.Ltdir:	move.w	%d0,%d4				| direction of (d0,d1): 0 to 7, 8 for none
+	or.w	%d1,%d4
+	jeq	8f
+	moveq	#0,%d4
+	tst.w	%d0
+	jpl	1f
+	neg.w	%d0
+	moveq	#1,%d4
+1:	tst.w	%d1
+	jpl	2f
+	neg.w	%d1
+	addq.w	#2,%d4
+2:	add.w	%d1,%d1
+	cmp.w	%d1,%d0
+	jhi	3f
+	addq.w	#4,%d4
+3:	lsr.w	#1,%d1
+	add.w	%d0,%d0
+	cmp.w	%d0,%d1
+	jhi	4f
+	addq.w	#8,%d4
+4:	lea	rom0+0x106d0,%a0
+	moveq	#0,%d0
+	move.b	(%a0,%d4.w),%d0
+	rts
+8:	moveq	#8,%d0
+	rts
 	.globl	h_skate
 h_skate: add.w	%d2,%d2				| 10bc2: a3: player, d2: direction he pushes in, d7: sixtieths; new speed, up to what he is good for
 	add.w	%d2,%d2
@@ -1694,6 +2000,15 @@ h_frame: movem.l %d0-%d7/%a0-%a6,-(%sp)
 	jbsr	match_frame
 	move.l	#0x38b4,0x3d14.w
 	bset	#0,0x3f78.w
+#ifndef DET
+	jbsr	c_now
+	tst.l	%d0
+	jeq	2f
+	bclr	#0,0x3f78.w
+	jeq	2f
+	jsr	rom0+0x15e6e
+2:
+#endif
 #ifdef DET
 	moveq	#1,%d2
 3:	move.w	%sr,-(%sp)

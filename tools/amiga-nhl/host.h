@@ -38,6 +38,16 @@ extern u8 rom0[],tiles0[],lmap0[];           /* these move to fast memory when t
 #ifndef CACHE1
 #define CACHE1 0x1a3400                  /* then the tables of the moving spectators (match.c), up to the sound */
 #endif
+/* the blitter's list, where the interrupt can reach it with short addresses (text in the cartridge's header) */
+#define bqget (*(struct Blit*volatile*)0x120)
+#define bqend (*(struct Blit*volatile*)0x124)
+#define bqidle (*(vu16*)0x128)
+#define hold (*(vu16*)0x12a)            /* only write things down, start nothing */
+#define bq (*(struct Blit**)0x12c)
+#define rget (*(struct Blit**)0x130)
+#define rend (*(struct Blit**)0x134)
+#define clget (*(u32**)0x138)
+#define clend (*(u32**)0x13c)
 typedef struct{u32 d[8],a[7];}Regs;
 /* plain divisions: the compiler's short cut for these uses a multiplication that the 68060 does not have */
 static inline s32 dv(s32 a,s32 b){asm("divs.l %1,%0":"+d"(a):"d"(b):"cc");return a;}

@@ -26,15 +26,27 @@ Share of screen refreshes that show a new picture (emulator, random play):
 
 | Machine | Open play | Stoppages |
 |---|---|---|
-| Standard A1200 | about 77% | about 78% |
-| 68EC020 + fast memory | about 97% | about 89% |
-| 68030 at 28 MHz + fast memory | nearly 100% | about 94% |
+| Standard A1200 | about 82% | about 80% |
+| 68EC020 + fast memory | about 99% | about 94% |
+| 68030 at 28 MHz + fast memory | nearly 100% | about 97% |
 
 The moving spectators are painted into the scrolling rink when they change, not
 drawn every picture. While the last picture is still on the screen, the lists
 for the next one are written.
 
-The per-player loop, skating, movement and replay recording of the game's logic are
+Players are drawn from the top of the screen to the bottom, in the same direction as
+the display. `race()` in `match.c` works out whether every blit still to come will be
+over before the beam reaches its first line. If so, the picture goes up without waiting
+for the blitter. Build with `-DCHKRACE` to measure every one of those blits against the
+real beam position: the third number of each `RACES` line counts the late ones and must
+be 0, and so must the first number after `strobe` (swaps too late for the copper).
+
+`build.py` also clears what only the console needed: the cartridge header, its start-up
+check, the licence line in the title credits, a developer's switch that nothing sets, and
+drivers of the old picture and sound chips. A routine is only cleared if no other
+code refers to it.
+
+The per-player loop, steering, skating, movement and replay recording of the game's logic are
 rewritten in `low.S`. `test/det.sh 1600 "1 2" a "" b "-DOLDLOGIC"` plays the same
 matches with the rewritten and the original routines and prints checksums of the
 game state, which must be equal.
