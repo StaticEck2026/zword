@@ -21,7 +21,8 @@ static u32 cbase,cend;
 /* the rink picture is 256 dots wide; its first dot at 0xa1 would be the exact middle of the screen; one
    dot further on, the camera's resting places (0, 64, 128) are among the fast ones below. The fetch begins at 0x81 (any
    earlier and it takes the sprites' turn), so only 33 dots can be hidden for smooth scrolling. With 64-bit fetches that is enough
-   for half of the camera positions; the others need 32-bit fetches, which take more of the memory's time (see copper_frame) */
+   for half of the camera positions; the others need 32-bit fetches, which take more of the memory's time (see copper_frame).
+   FMODE has two kinds of 32-bit fetch: use BPL32 (1). BPAGEM alone (2) gives doubled, broken pictures on newer emulators */
 #define LEFT 0xa2
 static u32 chead,ctail,cmark;u32 st_w[8];u32 st_comp,st_obj,st_slow,st_late,st_kick;
 static s32 camx,camy;static u16 acol[64];static s16 lastcam[2];
@@ -98,12 +99,12 @@ static void chains(void){u32 b,k,s;u16*c=CHAIN(0);ncm=0;
  choff[NB]=c-CHAIN(0);*c++=0xffff;*c++=0xfffe;*c++=0xffff;*c++=0xfffe;
  nsused[0]=nsused[1]=0;if((u32)c>(u32)CHAIN(1)||ncm>1700){str("chain too long ");hex((u32)c);}
  for(s=0;s<c-CHAIN(0);s++)CHAIN(1)[s]=CHAIN(0)[s];lastend[0]=lastend[1]=-1;lastx[0]=lastx[1]=0;}
-static void copper_frame(u32 b){u16*c=MAINL(b);u32 i,q,x=camx+64,d=(33-x)&63,f,k=camy>>2,wide=d<33;s32 l;
+static void copper_frame(u32 b){u16*c=MAINL(b);u32 i,q,x=camx+64,d=(33-x)&63,f,k=camy>>2,wide=d<34;s32 l;
  if(!wide)d-=32;q=RINK+camy*RSTR+((s32)(x-33+d)>>3);f=(d&15)|((d&0x30)<<6);
  topband[b]=k;
  /* fixed part was written once; patch what moves */
  c[1+2*0]=f<<4|(wide?0x801:1);                 /* the players' planes have 64 dots to spare on the left: skip them and wait 33, or skip 32 and wait 1 */
- {u32 e=SKB+b*SKSIZE+(wide?8:4),n=wide?40:36;for(i=0;i<4;i++)c[1+2*(10+2*i)]=e+i*PW;c[1+2*24]=SROW-n;c[1+2*25]=RSTR-n;c[1+2*27]=wide?0xf:0xe;}
+ {u32 e=SKB+b*SKSIZE+(wide?8:4),n=wide?40:36;for(i=0;i<4;i++)c[1+2*(10+2*i)]=e+i*PW;c[1+2*24]=SROW-n;c[1+2*25]=RSTR-n;c[1+2*27]=wide?0xf:0xd;}
  {static const u8 bp[8]={1,0,3,1,5,2,7,3};(void)bp;}
  {u32 e=SKB+b*SKSIZE;(void)e;for(i=0;i<3;i++){u32 a=q+i*RPL;c[1+2*(1+2*i)]=a>>16;c[1+2*(2+2*i)]=a;}
   {u32 a=q+(3+b)*RPL;c[1+2*7]=a>>16;c[1+2*8]=a;}}

@@ -1,0 +1,7 @@
+const h=require('http'),f=require('fs'),p=require('path');const R=__dirname;
+h.createServer((q,s)=>{let u=decodeURIComponent(q.url.split('?')[0]);if(u.startsWith('/p/')){s.writeHead(200,{'content-type':'text/html'});return s.end(page(u.slice(3)));}
+ const x=p.join(R,u);if(!x.startsWith(R)||!f.existsSync(x)||f.statSync(x).isDirectory()){s.writeHead(404);return s.end();}
+ const t={'.js':'text/javascript','.css':'text/css','.json':'application/json','.wasm':'application/wasm'}[p.extname(x)]||'application/octet-stream';s.writeHead(200,{'content-type':t,'content-length':f.statSync(x).size});f.createReadStream(x).pipe(s);}).listen(8123,'127.0.0.1');
+function page(a){const [g,o]=a.split('/');const O=Object.assign({puae_model:'A1200',puae_kickstart:'aros',puae_crop:'disabled',puae_fastmem:'0',puae_use_whdload:'disabled',puae_video_resolution:'lores',puae_cpu_compatibility:'normal'},o?JSON.parse(Buffer.from(o,'base64url')):{});
+const E={};for(const n of ['NHL94','NHL94.dat'])E['/hd/'+n]='/../'.slice(0,1)+'g_'+g+'/'+n;E['/hd/S/Startup-Sequence']='/g_'+g+'/S/Startup-Sequence';
+return `<body style="margin:0;background:#000"><div style="width:960px;height:720px"><div id=game></div></div><script>EJS_DEBUG_XX=true;EJS_player='#game';EJS_core='puae';EJS_externalFiles=${JSON.stringify(E)};EJS_gameUrl='/g_${g}/g.uae';EJS_pathtodata='/ejs/package/data/';EJS_startOnLoaded=true;EJS_threads=false;EJS_disableLocalStorage=true;EJS_defaultOptions=${JSON.stringify(O)};</script><script src="/ejs/package/data/loader.js"></script>`}
