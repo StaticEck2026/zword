@@ -3,7 +3,7 @@
 #define LA 0
 #define LB 1
 #define LW 2
-extern volatile u32 vblanks;static u32 scrchg;                /* when screen data last changed */
+extern volatile u32 vblanks;static volatile u8 tgo;static u32 scrchg;                /* when screen data last changed */
 static u8 tblank[2048],dirty[28][40];static volatile u16 ndirty;static u16 posadr;
 static u32 c2p[256];static u8 rev[256];u32 rep4[256];
 static s16 lhs[2],lvs[2];static u8 lwin,lwide;
@@ -20,7 +20,7 @@ static void hud_cell(u32 i);static void hud_all(void);static void tile_all(void)
 static void cell_write(u32 adr,u32 v){scrchg=vblanks;u32 l;
  for(l=0;l<3;l++){u32 sh=GW(0xb006+l*4),o=adr-GW(0xb004+l*4);if(o<(64u<<sh)){o>>=1;
 #ifdef CHKCOP
-   if((u32)&LMAP[l*4096+o]>=COPB){str("CELL OUT ");hex(l);hex(sh);hex(adr);hex(v);hex(steps);str("\n");}
+   if(l*4096+o>=10240&&l!=2){str("CELL OUT ");hex(l);hex(sh);hex(adr);hex(v);hex(steps);str("\n");}
 #endif
    if(l==2&&o>=2048)return;
    if(LMAP[l*4096+o]!=v){LMAP[l*4096+o]=v;if(l==LA)hud_cell(o);if(!mode)ch_layer(l,o&((1<<sh)-1),o>>sh);}return;}}}
@@ -45,7 +45,7 @@ static void upload(const u8*s,u32 words,u32 d){scrchg=vblanks;u32 n;if(words>16)
  if(d+words*2>0x10000){str("UPLOAD OUT ");hex(d);hex(words);hex((u32)s);hex(steps);str("\n");}
 #endif
  {u32*p=TILES+(d>>2),t=d>>5,e=(d+words*2+31)>>5;
-  if((u32)s>=0x5de84&&(u32)s<0x9e6a4){const u32*q=(const u32*)s;while(n--)*p++=*q++;}
+  if((u32)s>=(ROM+0x5de84u)&&(u32)s<(ROM+0x9e6a4u)){const u32*q=(const u32*)s;while(n--)*p++=*q++;}
   else while(n--){*p++=toplanar(s);s+=4;}
   if(e>2048)e=2048;if(t<tchg0)tchg0=t;if(e>tchg1)tchg1=e;for(;t<e;t++)tile_changed(t);}}
 void c_dma(Regs*r){upload((const u8*)r->a[0],r->d[0]&0xffff,r->d[1]&0xffff);}
@@ -69,7 +69,7 @@ void c_clear(Regs*r){u32 i;(void)r;
 #ifdef TRLOG
  str("CLEAR ");hex(steps);hex(mode);hex(*(u32*)(r+1));str("\n");
 #endif
- mode=0;tshown=0;rinkok=0;for(i=0;i<2*4096+2048;i++)LMAP[i]=0;for(i=0;i<0x4000;i++)TILES[i]=0;for(i=0;i<2048;i++)tblank[i]=1;
+ mode=0;tshown=0;tgo=0;rinkok=0;for(i=0;i<2*4096+2048;i++)LMAP[i]=0;for(i=0;i<0x4000;i++)TILES[i]=0;for(i=0;i<2048;i++)tblank[i]=1;
  nsp=0;spnew=1;hscr[0]=hscr[1]=0;vscrA[0]=vscrB[0]=0;winbox[2]=0x9200;tile_all();hud_all();
  mode=0;tshown=0;rinkok=0;}      /* again: a picture may have been started from the frame interrupt meanwhile */
 static u32 posof(void){u32 l=0xb004+GS(0xb02e);return GW(l)+(((GW(0xb02a)<<GW(l+2))+GW(0xb028))<<1);}
@@ -79,11 +79,13 @@ void c_drawmap(Regs*r){u8*p=(u8*)r->a[0];u8*d=(u8*)0x3d28;u16*m=(u16*)r->a[1];u3
  while(h--){u32 a=posof();for(i=0;i<w;i++,a+=2)cell_write(a,((s[i]+r->d[4])^at)&0xffff);GW(0xb02a)++;s+=mw;}}
  GW(0xb02a)=y0;}
 void c_rect(Regs*r){u32 w=r->d[0]&0xffff,h=r->d[1]&0xffff,i;while(h--){u32 a=posof();for(i=0;i<w;i++,a+=2)cell_write(a,r->d[2]&0xffff);GW(0xb02a)=(GW(0xb02a)+1)&31;}}
-void c_box(Regs*r){u32 w=r->d[0]&0xffff,h=r->d[1]&0xffff,i,j,b=(GW(0xb02c)+GW(0xb01e))&0xffff;u16*m=(u16*)(0x55b7e +*(u32*)0x55b82)+2;
+void c_box(Regs*r){u32 w=r->d[0]&0xffff,h=r->d[1]&0xffff,i,j,b=(GW(0xb02c)+GW(0xb01e))&0xffff;u16*m=(u16*)((ROM+0x55b7eu) +*(u32*)(ROM+0x55b82u))+2;
  for(j=0;j<h;j++){u16*t=m+(j==0?0:j==h-1?6:3);u32 a=posof();for(i=0;i<w;i++,a+=2)cell_write(a,(t[i==0?0:i==w-1?2:1]+b)&0xffff);GW(0xb02a)++;}}
 /* a layer moved: only cells that show something of it, before or after, have to be drawn again */
 static void layer_dirty(u32 l){u32 sh=GW(0xb006+l*4),i,n=32u<<sh,m=(1<<sh)-1;const u16*p=LMAP+l*4096;for(i=0;i<n;i++)if(!tblank[p[i]&0x7ff])ch_layer(l,i&m,i>>sh);}
-/* ---- drawing */
+/* ---- drawing. Cells under a moving picture are put together out of sight and copied over in one go */
+#define TOFF (TBM+TSTR*224)              /* room for ten rows of cells */
+static u32 tbase=TBM;static s32 tcy0=0,tcy1=224;
 static void tile_all(void){u32 i;u32*d=(u32*)dirty;for(i=0;i<280;i++)d[i]=0x1010101;ndirty=1;}
 static void tile_init(void){u32 i;for(i=0;i<2048;i++)tblank[i]=1;winbox[2]=0x9200;tile_all();}
 /* eight rows of one layer at a pixel position: lo = four planes, hi = palette bits, priority, solid pixels */
@@ -102,7 +104,7 @@ static u32 cellrow(u32 l,s32 x,s32 y,u32*lo,u32*hi){u32 sh=GW(0xb006+l*4),wm=(1<
    if(!tblank[t]){v2=TILES[t*8+((c2&0x1000)?7-(yy&7):yy&7)];if(c2&0x800)v2=rev[v2>>24]<<24|rev[v2>>16&255]<<16|rev[v2>>8&255]<<8|rev[v2&255];h2=solid(v2);h2|=(c2&0x2000?h2<<24:0)|(c2&0x4000?h2<<16:0)|(c2&0x8000?h2<<8:0);}
    {u32 ml=(0xff<<fx&255)*0x1010101,mr=~ml;v=((v<<fx)&ml)|((v2>>(8-fx))&mr);h=((h<<fx)&ml)|((h2>>(8-fx))&mr);}}
   lo[i]=v;hi[i]=h;}return 1;}
-static void cell_draw(u32 cx,u32 cy){u32 al[8],ah[8],bl[8],bh[8],i,A,B,x=cx*8,y=cy*8;u8*d=(u8*)TBM+y*TSTR+cx+(lwide?0:4);
+static void cell_draw(u32 cx,u32 cy){u32 al[8],ah[8],bl[8],bh[8],i,A,B,x=cx*8,y=cy*8;u8*d=(u8*)tbase+(y-tcy0)*TSTR+cx+(lwide?0:4);
  if(cy<lwin)A=tile8(LMAP[2*4096+(cy<<GW(0xb00e))+cx],al,ah);else A=cellrow(LA,(s32)x-lhs[0],(s32)y+lvs[0],al,ah);
  B=cellrow(LB,(s32)x-lhs[1],(s32)y+lvs[1],bl,bh);
  if(!A||!B){u32*pl=A?al:bl,*ph=A?ah:bh;if(!A&&!B){for(i=0;i<8;i++,d+=TSTR){d[0]=d[40]=d[80]=d[120]=d[160]=d[200]=d[240]=0;}return;}
@@ -113,17 +115,29 @@ static void cell_draw(u32 cx,u32 cy){u32 al[8],ah[8],bl[8],bh[8],i,A,B,x=cx*8,y=
   d[0]=v>>24;d[40]=v>>16;d[80]=v>>8;d[120]=v;d[160]=h>>24;d[200]=h>>16;d[240]=h>>8;}}
 static void spr_draw(Spr*s){u32 i,j,r;s32 xo=lwide?0:32,wid=lwide?320:256;
  for(i=0;i<s->w;i++)for(j=0;j<s->h;j++){u32 t=(s->t+(s->t&0x800?s->w-1-i:i)*s->h+(s->t&0x1000?s->h-1-j:j))&0x7ff;s32 x=s->x+(s32)i*8,y=s->y+(s32)j*8;
-  if(x<=-8||x>=wid||y<=-8||y>=224||tblank[t])continue;
-  for(r=0;r<8;r++,y++){u32 v,m,sh,p,c=s->t;u16 mk;u8*d;s32 px=x+xo;if(y<0||y>=224)continue;
+  if(x<=-8||x>=wid||y+8<=tcy0||y>=tcy1||tblank[t])continue;
+  for(r=0;r<8;r++,y++){u32 v,m,sh,p,c=s->t;u16 mk;u8*d;s32 px=x+xo;if(y<tcy0||y>=tcy1)continue;
    v=TILES[t*8+(c&0x1000?7-r:r)];if(!v)continue;if(c&0x800)v=rev[v>>24]<<24|rev[v>>16&255]<<16|rev[v>>8&255]<<8|rev[v&255];
    m=solid(v);sh=8-(px&7);mk=m<<sh;
    if(x<0)mk&=0xffff>>((-x)&7)>>0&(x<0?0xffff>>((8-((-x)&7))&7):0xffff);
-   d=(u8*)TBM+y*TSTR+(px>>3);if(px<0)continue;
+   d=(u8*)tbase+(y-tcy0)*TSTR+(px>>3);if(px<0)continue;
    {u16 pr=((u16)d[240]<<8)|d[241];if(!(c&0x8000))mk&=~pr;}
    if(!mk)continue;
    for(p=0;p<6;p++,d+=40){u16 b=p<4?(u16)((v>>(24-8*p)&255)<<sh):(c&(p==4?0x2000:0x4000))?0xffff:0;u16 o=((u16)d[0]<<8)|d[1];o=(o&~mk)|(b&mk);d[0]=o>>8;d[1]=o;}}}}
-static void spr_cells(Spr*s){s32 x0=s->x>>3,x1=(s->x+s->w*8-1)>>3,y0=s->y>>3,y1=(s->y+s->h*8-1)>>3,x,y,w=lwide?40:32;
- if(x0<0)x0=0;if(y0<0)y0=0;if(x1>=w)x1=w-1;if(y1>27)y1=27;for(y=y0;y<=y1;y++)for(x=x0;x<=x1;x++)dirty[y][x]=1;}
+static u8 rowspr[28];
+static void spr_cells(Spr*s,u32 all){s32 x0=s->x>>3,x1=(s->x+s->w*8-1)>>3,y0=s->y>>3,y1=(s->y+s->h*8-1)>>3,x,y,w=lwide?40:32;
+ if(x0<0)x0=0;if(y0<0)y0=0;if(x1>=w)x1=w-1;if(y1>27)y1=27;x0&=~1;x1|=1;for(y=y0;y<=y1;y++)for(x=x0;x<=x1;x+=2)if(all||dirty[y][x]||dirty[y][x+1]){dirty[y][x]=dirty[y][x+1]=2;rowspr[y]=1;}}
+static void spr_rows(u32 w){u32 y,x,i,y1;
+ for(y=0;y<28;y=y1){y1=y+1;if(!rowspr[y])continue;while(y1<28&&y1<y+10&&rowspr[y1])y1++;
+  tbase=TOFF;tcy0=y*8;tcy1=y1*8;
+  {u32 r;for(r=y;r<y1;r++)for(x=0;x<w;x++)if(dirty[r][x]==2)cell_draw(x,r);
+   for(i=nspd;i--;)spr_draw(spd+i);
+   bwait();CUSTOML(0x40)=0x9f00000;CUSTOML(0x44)=0xffffffff;
+   for(r=y;r<y1;r++){rowspr[r]=0;for(x=0;x<w;x++)if(dirty[r][x]==2){u32 n=x,o;while(x<w&&dirty[r][x]==2)dirty[r][x++]=0;o=n+(lwide?0:4);n=x-n;
+     bwait();CUSTOML(0x50)=TOFF+(r-y)*8*TSTR+o;CUSTOML(0x54)=TBM+r*8*TSTR+o;CUSTOM(0x64)=CUSTOM(0x66)=40-n;CUSTOM(0x58)=56<<6|n>>1;}}
+   bwait();}}
+ tbase=TBM;tcy0=0;tcy1=224;}
+
 static u16 tcop=0;
 static void tile_copper(void){u16*c=(u16*)(COPB+2*COPSZ);u32 i,x0=lwide?0x81:0xa1,x1=lwide?0xc1:0xa1;
 #define MV(r,v) (*c++=(r),*c++=(v))
@@ -131,7 +145,8 @@ static void tile_copper(void){u16*c=(u16*)(COPB+2*COPSZ);u32 i,x0=lwide?0x81:0xa
  for(i=0;i<8;i++){MV(0x120+i*4,(HUDS+8*HUDSZ)>>16);MV(0x122+i*4,(u16)(HUDS+8*HUDSZ));}
  for(i=0;i<6;i++){u32 q=TBM+i*40;MV(0xe0+i*4,q>>16);MV(0xe2+i*4,(u16)q);}
  *c++=0xffff;*c++=0xfffe;(void)tcop;}
-static void tile_palette(void){u32 i;for(i=0;i<64;i++){if(!(i&31))CUSTOM(0x106)=(i>>5)<<13|0xc20;CUSTOM(0x180+(i&31)*2)=amicol(curpal[i]);}}
+static u8 palblack=1;
+static void tile_palette(void){u32 i,v=0;for(i=0;i<64;i++)v|=curpal[i];palblack=!v;for(i=0;i<64;i++){if(!(i&31))CUSTOM(0x106)=(i>>5)<<13|0xc20;CUSTOM(0x180+(i&31)*2)=amicol(curpal[i]);}}
 static u32 tile_pending(void){if(!tshown||ndirty||spnew||hscr[0]!=(u16)lhs[0]||hscr[1]!=(u16)lhs[1]||vscrA[0]!=(u16)lvs[0]||vscrB[0]!=(u16)lvs[1]||(winbox[2]&31)!=lwin||(!(GB(0xbf78)&2))!=lwide)return 1;return tchg1!=0;}
 static u8 tuse[2048];
 void tile_render(void){u32 x,y,w,i;
@@ -141,9 +156,9 @@ void tile_render(void){u32 x,y,w,i;
  w=lwide?40:32;
  if(tchg1){u32 a=tchg0,b=tchg1,l;tchg0=4096;tchg1=0;              /* pictures replaced under cells already on screen */
   for(l=0;l<3;l++){u32 sh=GW(0xb006+l*4);u16*m=LMAP+l*4096;for(i=0;i<(32u<<sh);i++){u32 t=m[i];if((t&0x7ff)-a<b-a&&t)ch_layer(l,i&((1<<sh)-1),i>>sh);}}}
- if(spnew||nspd){u32 n;Spr t[80];for(i=0;i<nspd;i++)spr_cells(spd+i);spnew=0;n=nsp;for(i=0;i<n;i++)spd[i]=spl[i];nspd=n;for(i=0;i<n;i++)spr_cells(spd+i);(void)t;}
- ndirty=0;
- for(y=0;y<28;y++){u8*d=dirty[y];for(x=0;x<w;x++)if(!(x&3)&&!*(u32*)(d+x))x+=3;else if(d[x]){d[x]=0;cell_draw(x,y);}}
- for(i=nspd;i--;)spr_draw(spd+i);
+ if(spnew||nspd){u32 n;Spr t[80];for(i=0;i<nspd;i++)spr_cells(spd+i,1);spnew=0;n=nsp;for(i=0;i<n;i++)spd[i]=spl[i];nspd=n;for(i=0;i<n;i++)spr_cells(spd+i,1);(void)t;}
+ ndirty=0;for(i=0;i<nspd;i++)spr_cells(spd+i,0);
+ for(y=0;y<28;y++){u8*d=dirty[y];for(x=0;x<w;x++)if(!(x&3)&&!*(u32*)(d+x))x+=3;else if(d[x]==1){d[x]=0;cell_draw(x,y);}}
+ spr_rows(w);
  (void)tuse;
- if(!mode&&!tshown){CUSTOML(0x80)=COPB+2*COPSZ;CUSTOM(0x88)=0;CUSTOM(0x96)=0x81a0;tshown=1;paldirty=1;}}
+ if(!mode&&!tshown){tgo=1;tshown=1;paldirty=1;}                      /* the frame interrupt switches the picture on */}

@@ -12,6 +12,7 @@ addresses. Everything that touched the Mega Drive hardware is replaced by Amiga 
 - `host.c`: start-up, interrupts, joysticks, keyboard, palette fades
 - `loader.c`, `loader.S`: the AmigaDOS program that loads the game
 - `reloc.py`, `assets.py`, `build.py`: move the logic, convert the art, link it
+- `fast.py`: lists what has to change so the game can run from an accelerator's fast memory
 - `original/`: scripts that trace the cartridge's code and unpack its art
 - `test/`: emulator runs, speed measurements and long soak runs
 

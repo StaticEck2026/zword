@@ -1,4 +1,5 @@
 typedef unsigned char u8;typedef unsigned short u16;typedef unsigned long u32;typedef long s32;
+#define FASTN 510
 #define EXEC (*(void**)4)
 extern u32 oscall(void*base,s32 ofs,u32 d0,u32 d1,u32 d2,u32 d3,u32 a1);extern u8 mover[],mover_end[];
 u32*mv_mem;static void*dos;
@@ -14,8 +15,10 @@ s32 load_files(void){u32 h,n=0,nb=0,i,hd[4],big;u16 at;
  h=oscall(dos,-30,0,(u32)"PROGDIR:NHL94.dat",1005,0,0);if(!h){say("NHL94.dat was not found next to the program.\n");return 1;}
  if(oscall(dos,-42,0,h,(u32)hd,16,0)!=16||hd[0]!=0x4e484c31){say("NHL94.dat is damaged.\n");goto bad;}
  /* table, page mover and stack: must be out of the way of the first megabyte */
- mv_mem=(u32*)al(4096,0x40002);if(!mv_mem||(u32)mv_mem<PAGES*4096){say("Not enough free memory at the top of chip RAM.\n");goto bad;}
+ mv_mem=(u32*)al(4096,0x50002);if(!mv_mem||(u32)mv_mem<PAGES*4096){say("Not enough free memory at the top of chip RAM.\n");goto bad;}
  say("NHL '94 for the Amiga 1200 - loading...\n");
+ mv_mem[510]=al(0x202000,4);      /* an accelerator board: 2 MB of its fast memory for the program */
+ mv_mem[511]=at&0x88?0x80008000:at&4?0x909:9;mv_mem[509]=at&0x88;
  while(n<PAGES){u32 p,q,k;big=oscall(EXEC,-216,0,0x20000,0,0,0);if(big>(PAGES-n)*4096+4096)big=(PAGES-n)*4096+4096;big&=~7;
   if(big<8192||nb>=256||!(p=al(big,0))){say("Not enough free memory. The game needs about 1.4 MB: close other programs, or start it without Workbench.\n");goto bad;}
   blk[nb][0]=p;blk[nb++][1]=big;q=(p+4095)&~4095;for(k=0;q+4096<=p+big&&n<PAGES;q+=4096)pg[n++]=q;}
@@ -25,4 +28,4 @@ s32 load_files(void){u32 h,n=0,nb=0,i,hd[4],big;u16 at;
  {u8*d=(u8*)mv_mem+2048,*s=mover;while(s<mover_end)*d++=*s++;}
  ser("loaded, top at ");num((u32)mv_mem);ser("\n");
  return 0;
-bad:while(nb--)oscall(EXEC,-210,blk[nb][1],0,0,0,blk[nb][0]);if(mv_mem)oscall(EXEC,-210,4096,0,0,0,(u32)mv_mem);oscall(dos,-36,0,h,0,0,0);return 1;}
+bad:if(mv_mem&&mv_mem[510])oscall(EXEC,-210,0x202000,0,0,0,mv_mem[510]);while(nb--)oscall(EXEC,-210,blk[nb][1],0,0,0,blk[nb][0]);if(mv_mem)oscall(EXEC,-210,4096,0,0,0,(u32)mv_mem);oscall(dos,-36,0,h,0,0,0);return 1;}

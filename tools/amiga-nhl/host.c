@@ -69,12 +69,14 @@ static void pads(void){u32 a=joy(1),b=joy(0);
  GB(0xbef6)=~a;GB(0xbef7)=~b;GB(0xbef8)=0xff;GB(0xbef9)=0xff;}
 /* ---- palette */
 static u16 amicol(u16 w){return ((w&15)<<8)|(w&0xf0)|((w>>8)&15);}
+static u8 fadech;
 void c_fade(Regs*r){s16 f=GS(0xbd26);u32 c,i,sh;(void)r;
  if(f<0)return;
  if(f==0x64){for(i=0;i<64;i++)curpal[i]=GW(0xbd28+i*2)&0xeee;GB(0xbd26)=0xff;paldirty=1;return;}
  f--;GW(0xbd26)=f;if(f<0||f>0x18)return;
  sh=(f%3)*4;c=0xe<<sh;
- for(i=0;i<64;i++){u16 a=curpal[i]&c,b=GW(0xbd28+i*2)&c;if(a!=b){curpal[i]+=a<b?2<<sh:-(2<<sh);paldirty=1;}}}
+ for(i=0;i<64;i++){u16 a=curpal[i]&c,b=GW(0xbd28+i*2)&c;if(a!=b){curpal[i]+=a<b?2<<sh:-(2<<sh);fadech=1;}}
+ if(!sh&&fadech){fadech=0;paldirty=1;}}      /* blue, green and red take turns; they are shown together */
 void c_palnow(Regs*r){u32 i;(void)r;for(i=0;i<64;i++)curpal[i]=GW(0xbd28+i*2)&0xeee;GB(0xbd26)=0xff;paldirty=1;}
 #include "tile.c"
 #include "match.c"
@@ -95,6 +97,10 @@ u32 vbl_pre(void){u32 n=1;static u32 acc;vblanks++;
 
  if(palgo&&mode){palgo=0;while(((CUSTOML(4)>>8)&0x1ff)<3);pal_burst(palbuf);}        /* the copper is idle here, so the colour banks are ours */
 
+ if(!mode){                                          /* the beam is above the picture: show a new screen, change colours */
+  if(tgo){tgo=0;CUSTOML(0x80)=COPB+2*COPSZ;CUSTOM(0x88)=0;CUSTOM(0x96)=0x81a0;}
+  if(paldirty){static u8 held;                       /* coming out of black: wait until the picture is finished */
+   if(palblack&&held<60&&(rendering||tile_pending()))held++;else{held=0;paldirty=0;tile_palette();}}}
  if(pal50){acc+=1;if(acc>=5){acc=0;n=2;}}           /* 50 pictures, 60 game steps a second */
  steps+=n;return n;}
 u32 vbl_post(void){
@@ -120,7 +126,7 @@ u32 vbl_post(void){
  str("LEAVE ");hex(steps);hex(GL(0xb03a));str("\n");
 #endif
  mode=0;tile_all();}}
- if(paldirty){paldirty=0;if(mode)match_palette();else tile_palette();}
+ if(paldirty&&mode){paldirty=0;match_palette();}
  if(mode)return 0;
  if(rendering)return 0;
  if(vblanks-scrchg<5){u32 i,v=0;for(i=0;i<64;i++)v|=curpal[i];if(!v)return 0;}      /* faded to black and still loading: drawing can wait */
@@ -142,7 +148,7 @@ void host_main(void){
  for(z=(vu32*)RINK;(u32)z<CACHE0;)*z++=0;
  for(i=0;i<64;i++)curpal[i]=0;
  CIAA(13)=0x7f;(void)CIAA(13);CIAA(14)=0;CIAA(13)=0x88;CIAA(2)=3;
- set_cacr(0x9);
+ {extern u32 cacrv;set_cacr(cacrv);}
 #ifdef FORCE50
  pal50=1;
 #else
@@ -151,8 +157,8 @@ void host_main(void){
                 /* hold the left mouse button while loading for a 50 Hz picture */
  CUSTOM(0x1dc)=pal50?0x20:0;top=pal50?0x30:0x1e;
  tables();tile_init();match_init();sound_init();
- str("NHL host up ");hex(pal50);str("\n");
- CUSTOM(0x96)=0x87e0;
+ str("NHL host up ");hex(pal50);hex(ROM);str("\n");
+ CUSTOM(0x96)=0x8640;                       /* the blitter; the picture is switched on with the first finished screen */
  CUSTOM(0x9c)=0x7fff;CUSTOM(0x9c)=0x7fff;CUSTOM(0x9a)=0xc028;audio_start();
 #ifdef BENCH
  {extern void bench1(void),bench2(void),bench3(void),bench4(void);void(*f[4])(void)={bench1,bench2,bench3,bench4};u32 q,t;CUSTOM(0x9a)=0x7fff;

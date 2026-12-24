@@ -26,7 +26,7 @@ static void note_on(u32 t,u32 ch,u32 note,s32 dur){Track*T=&trk[t];u32 pr=T->pro
  if(z){s32 d=(s32)sh->tl[pr]-TL[(T->vel[ch]*127>>7)>>3];u32 g=frac8[d&7];d>>=3;v->gain=d>=0?g<<d:g>>-d;v->cur=curves+z->cur;v->rel=curves+z->rel;v->smp=SNDI+z->off;v->len=z->len;v->per16=z->per;
   if(z->loop!=0xffff){v->lsmp=v->smp+z->loop*2;v->llen=z->len-z->loop;}else v->llen=0;}
  else{u32 k=(T->vel[ch]*127>>7)>>2;if(k<3)k=3;v->gain=64*8/(39-k);v->smp=SNDD+drums[pr-0x60].off;v->len=drums[pr-0x60].n;v->per16=DRUMPER;v->llen=0;}
- v->per=pitch(v);v->life=v->llen?0xffff:(u32)v->len*2*v->per/59667+1;}
+ v->per=pitch(v);v->life=v->llen?0xffff:(u32)dv((u32)v->len*2*v->per,59667)+1;}
 static void tick(void){u32 i,j;u16 off=0,on=0;
  for(i=0;i<8;i++){Track*T=&trk[i];u32 guard=200;if(!T->on)continue;
   while(T->on&&T->wait<=0&&guard--){const u8*p=T->p;u32 c=p[1],ch=c&7;T->p=p+4;
@@ -45,7 +45,7 @@ static void tick(void){u32 i,j;u16 off=0,on=0;
   if(v->drum){l=v->gain;if(v->dur>=0&&--v->dur<0)v->rt=0;if(v->t++>=v->life)l=v->on=0;}
   else{const u8*c=v->cur;u32 n=c[0];if(v->t<n)l=c[1+v->t++];else if(n>=150){v->t=n-59;l=c[1+v->t++];}else l=c[n];
    if(v->dur>=0){if(--v->dur<0){v->rt=0;v->base=l;}}
-   if(v->dur<0){const u8*q=v->rel;if(v->rt<q[0])l=v->base*q[1+v->rt++]>>8;else l=v->rt++<q[0]+40&&q[q[0]]?(v->base*q[q[0]]>>8)*(q[0]+40-v->rt)/40:0;if(!l)v->on=0;}
+   if(v->dur<0){const u8*q=v->rel;if(v->rt<q[0])l=v->base*q[1+v->rt++]>>8;else l=v->rt++<q[0]+40&&q[q[0]]?dv((v->base*q[q[0]]>>8)*(q[0]+40-v->rt),40):0;if(!l)v->on=0;}
    if(!v->llen&&!v->life--)l=v->on=0;
    l=l*v->gain>>7;}
   if(l>64)l=64;v->lvl=l;

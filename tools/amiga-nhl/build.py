@@ -21,24 +21,28 @@ if not os.path.exists(H+"../out/snd_h.bin") or os.path.getmtime(H+"../out/snd_h.
     import mksnd;mksnd.make(H+"../out")
 SB,SN=sound_parts();fl+=["-DSNDH=SNDBASE","-DSNDD=(SNDBASE+%d)"%SN[0],"-DSNDI=(SNDBASE+%d)"%(SN[0]+SN[1]),"-DSNDLEN=%d"%len(SB)]
 for f in("host.c","low.S"):run([P+"gcc",*fl,"-c",H+f,"-o",OUT+f+".o"])
+q=subprocess.check_output([P+"gcc",*fl,"-S",H+"host.c","-o","-"],text=True);q=re.findall(r"\t(?:mul|div)[us]\.l .*,%d\d:%d\d.*",q);assert DEF or not q,("not on a 68060",q)
 run([P+"gcc",*fl,"-c",OUT+"tabs.S","-o",OUT+"tabs.o"])
-open(OUT+"h.ld","w").write("SECTIONS{. = 0x2e000; .all : {*low.S.o(.text) *(.text*) *(.rodata*) *(.data*)} . = 0x1ec000; .bss (NOLOAD) : {bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); bss_end = .;} /DISCARD/ : {*(.comment) *(.note*) *(.eh_frame*)}}")
-run([P+"ld","--build-id=none","-T",OUT+"h.ld",OUT+"low.S.o",OUT+"host.c.o",OUT+"tabs.o","-o",OUT+"host.elf"])
+open(OUT+"h.ld","w").write("rom0 = 0; tiles0 = 0x155000; lmap0 = 0x165000; SECTIONS{. = 0x2e000; .all : {*low.S.o(.text) *(.text*) *(.rodata*) *(.data*)} . = 0x1ec000; .bss (NOLOAD) : {bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); bss_end = .;} /DISCARD/ : {*(.comment) *(.note*) *(.eh_frame*)}}")
+run([P+"ld","--build-id=none","--emit-relocs","-T",OUT+"h.ld",OUT+"low.S.o",OUT+"host.c.o",OUT+"tabs.o","-o",OUT+"host.elf"])
 run([P+"objcopy","-O","binary","-j",".all","--set-section-flags",".all=alloc,load,contents",OUT+"host.elf",OUT+"host.bin"])
 blob=open(OUT+"host.bin","rb").read();print("host",len(blob),"of",0x4b5c0-0x2e000);assert len(blob)<=0x4b5c0-0x2e000
 rom[0x2e000:0x2e000+len(blob)]=blob
 sym={q[2]:int(q[0],16) for q in(l.split() for l in subprocess.check_output([P+"nm",OUT+"host.elf"],text=True).splitlines()) if len(q)==3}
 print('variables end %x'%sym['bss_end']);assert sym['bss_end']<=0x200000
 # ---- the places where the game would touch its old hardware
-def J(a,s):pw(a,0x4ef9);pl(a+2,sym[s])
+HREF=[]
+def pls(a,v):pl(a,v);HREF.append(a)
+def J(a,s):pw(a,0x4ef9);pls(a+2,sym[s])
 def chk(a,h):assert orig[a:a+len(h)//2].hex()==h,(hex(a),orig[a:a+12].hex())
 for a,s in{0x113e4:"h_dma",0x1140e:"h_dma",0x10ee0:"h_remap",0x114b8:"h_vcopy",0x11544:"h_fill",0x115aa:"h_clear",0x1197e:"h_rect",0x119b8:"h_box",0x11952:"h_setpos",0x11680:"h_setadr",
  0x10fb6:"h_fade",0x11044:"h_palnow",0x15ea4:"h_scroll",0x1a264:"h_sndstop",0x1a294:"h_sndplay",0x1a304:"h_tunestop",0x1a50a:"h_sndtick",0x169ac:"h_crowd",0x169d0:"h_quiet",0x1a1e4:"h_sramw",0x1a244:"h_sramr"}.items():J(a,s)
 for a in(0x11582,0x1acc2,0x1a4ee,0xf6d5e,0xffac0):pw(a,0x4e75)
-chk(0x15ec0,"48e7fffe");pw(0x15ec0,0x4ef8);pw(0x15ec2,0x100);J(0x100,"h_frame");pw(0x15e6e,0x4ef8);pw(0x15e70,0x108);J(0x108,"h_flip")
+chk(0x15ec0,"48e7fffe");pw(0x15ec0,0x4ef8);pw(0x15ec2,0x100);J(0x100,"h_frame");pw(0x15e6e,0x4ef8);pw(0x15e70,0x108);J(0x108,"h_flip");J(0x110,"h_stack")
+for a in(0x76bc,0x17302,0x787a):chk(a,"3e7cfffe");pw(a,0x4eb8);pw(a+2,0x110)
 chk(0x76d0,"303900c00004");pw(0x76d0,0x7000);pw(0x76d2,0x4e71);pw(0x76d4,0x4e71)
 chk(0x11ad6,"3080");pw(0x11ad6,0x4e41);chk(0x11c54,"3080");pw(0x11c54,0x4e41);chk(0x11efc,"3083");pw(0x11efc,0x4e42);chk(0x8098,"3099");pw(0x8098,0x4e43)
-chk(0x116ac,"3c01");pw(0x116ac,0x4eb9);pl(0x116ae,sym["h_drawmap"]);pw(0x116b2,0x6000);pw(0x116b4,0x11710-0x116b4)
+chk(0x116ac,"3c01");pw(0x116ac,0x4eb9);pls(0x116ae,sym["h_drawmap"]);pw(0x116b2,0x6000);pw(0x116b4,0x11710-0x116b4)
 n=0
 for a in ins:
     op,arg=ins[a][1:]
@@ -49,16 +53,16 @@ for a in ins:
     if "$c00008.l" in ins[a][2]:
         k=orig.index(bytes.fromhex("00c00008"),a);assert k<a+10;pl(k,0xdff006)
 def A0(a,s,o=0):
-    k=orig.index(bytes.fromhex("00c000"),a);assert k<a+3;pl(a+2,sym[s]+o)
+    k=orig.index(bytes.fromhex("00c000"),a);assert k<a+3;pls(a+2,sym[s]+o)
 for a in(0x7d90,0x7dce,0x13664,0x18ca4,0xff0a0):A0(a,"winbox")
 A0(0x1742c,"winbox",4)
 for a in(0xff0b2,):
     for i in range(3):pw(a+2*i,0x4e71)
 for a in range(0x76b2,0xffb20,2):                    # line-scroll registers: the second layer's vertical position
-    if orig[a:a+14]==bytes.fromhex("207c00c00000217c400200100004"):pl(a+2,sym["vscrB"])
+    if orig[a:a+14]==bytes.fromhex("207c00c00000217c400200100004"):pls(a+2,sym["vscrB"])
 A0(0xff368,"vscrA")
 img=bytes(rom);assert len(img)==0x100000
-img+=SB+bytes(-len(SB)%4096);PAGES=len(img)//4096;assert 0x1acc00+len(SB)<=0x1ec000;fl+=["-DPAGES=%d"%PAGES]
+import fast;img+=SB;img+=fast.lists(img,OUT+"host.elf",HREF,ins,reloc.subs);img+=bytes(-len(img)%4096);PAGES=len(img)//4096;assert 0x1acc00+len(SB)<=0x1ec000;fl+=["-DPAGES=%d"%PAGES]
 os.makedirs(OUT+"game",exist_ok=True)
 open(OUT+"game/NHL94.dat","wb").write(struct.pack(">4I",0x4e484c31,PAGES,0,0)+img)
 run([P+"gcc",*fl,"-c",H+"loader.c","-o",OUT+"loader.o"]);run([P+"gcc",*fl,"-c",H+"loader.S","-o",OUT+"loaders.o"])

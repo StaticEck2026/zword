@@ -1,8 +1,42 @@
 | NHL '94 for the Amiga 1200: start-up, interrupts and the calls the game logic makes into the native engine
 	.text
 	.globl	_start
-_start:	move.w	#0x2700,%sr
-	lea	bss_start,%a0
+_start:	move.w	#0x2700,%sr			| d0: 2 MB of fast memory or 0, d1: how to set the caches
+	move.l	%d1,%d7
+	tst.l	%d0
+	jeq	8f
+	move.l	%d0,%a2				| everything the processor works with goes there: a copy at the same distances
+	sub.l	%a0,%a0
+	move.l	%a2,%a1
+	move.l	#0x40000-1,%d1
+1:	move.l	(%a0)+,(%a1)+
+	subq.l	#1,%d1
+	jpl	1b
+	lea	0x100000+SNDLEN,%a3		| list: places in the copy, places in chip memory, entry points in chip memory
+	move.l	%a2,%a0
+	jbsr	5f
+	sub.l	%a0,%a0
+	jbsr	5f
+	move.l	(%a3)+,%d1
+	jra	3f
+2:	move.l	(%a3)+,%a0			| a routine called through a pointer: on to its copy
+	move.w	#0x4ef9,(%a0)+
+	lea	-2(%a0,%d0.l),%a1
+	move.l	%a1,(%a0)
+3:	subq.l	#1,%d1
+	jpl	2b
+	movec	%d7,%cacr
+	lea	8f,%a1				| no difference yet: this is still the first copy
+	add.l	%d0,%a1
+	jmp	(%a1)
+5:	move.l	(%a3)+,%d1
+	jra	7f
+6:	move.l	(%a3)+,%a1
+	add.l	%d0,(%a0,%a1.l)
+7:	subq.l	#1,%d1
+	jpl	6b
+	rts
+8:	lea	bss_start,%a0
 	lea	bss_end,%a1
 1:	clr.l	(%a0)+
 	cmp.l	%a1,%a0
@@ -10,9 +44,18 @@ _start:	move.w	#0x2700,%sr
 	lea	host_stack_end,%sp
 	lea	vectors,%a0
 	movec	%a0,%vbr
+	move.l	%d7,cacrv
 	jbsr	host_main
+	jbsr	h_stack
+	jmp	rom0+0x76b8			| the game's own entry
+	.globl	h_stack
+h_stack: move.l	(%sp),stkret			| the game empties its stack: 0x7600, or above everything in fast memory
 	lea	0x7600,%sp
-	jmp	0x76b8			| the game's own entry
+	cmp.l	#rom0,%sp
+	jcc	1f
+	lea	rom0+0x202000,%sp
+1:	move.l	stkret,-(%sp)
+	rts
 	.globl	set_cacr
 set_cacr: move.l 4(%sp),%d0
 	movec	%d0,%cacr
@@ -161,7 +204,7 @@ h_flip:	movem.l	%d0-%d1/%a0-%a1,-(%sp)		| 15e6e: a finished picture goes on scre
 	movem.l	(%sp)+,%d0-%d1/%a0-%a1
 	jne	1f
 	jsr	h_scroll
-	jmp	0x15e72
+	jmp	rom0+0x15e72
 1:	rts
 | ---- put one 8x8 tile into a picture that is being composed: tcomp(tile, picture, outline, plane stride, shift, step)
 	.macro	TC name flip
@@ -798,16 +841,16 @@ h_frame: movem.l %d0-%d7/%a0-%a6,-(%sp)
 	jne	1f
 	movem.l	(%sp)+,%d0-%d7/%a0-%a6
 	movem.l	%d0-%d7/%a0-%a6,-(%sp)
-	jmp	0x15ec4			| not the rink view
+	jmp	rom0+0x15ec4			| not the rink view
 1:	btst	#0,0x3f78.w		| the last picture must be on screen first
 	jne	1b
 	move.w	#0x38b4,%a5
 	move.w	#0x4018,%a6
 	moveq	#1,%d6
-	jsr	0x16648			| players' markers
-	jsr	0x162fe			| clock
-	jsr	0x15ff0			| face-off and penalty panel
-	jsr	0xf6ebe
+	jsr	rom0+0x16648			| players' markers
+	jsr	rom0+0x162fe			| clock
+	jsr	rom0+0x15ff0			| face-off and penalty panel
+	jsr	rom0+0xf6ebe
 	move.l	%a5,qend
 	jbsr	match_frame
 	move.l	#0x38b4,0x3d14.w
@@ -818,6 +861,9 @@ h_frame: movem.l %d0-%d7/%a0-%a6,-(%sp)
 	.bss
 	.even
 lastpc:	.long	0
+stkret:	.long	0
+	.globl	cacrv
+cacrv:	.long	0
 	.globl	lastpc,vsteps,qend,rendering,occ,occT
 occ:	.space	128
 occT:	.space	128

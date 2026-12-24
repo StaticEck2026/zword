@@ -17,7 +17,16 @@ super:	move.w	#0x2700,%sr
 	move.w	#0x7fff,0x9c(%a0)
 	move.w	#0x7fff,0x96(%a0)
 	move.w	#0,0x180(%a0)
-	moveq	#0,%d0
+	move.l	mv_mem,%a3
+	tst.l	2036(%a3)
+	jeq	1f
+	.word	0xf4f8				| cpusha bc: write the caches back
+	move.l	#0x0000c040,%d0			| chip memory and the chips: never cached
+	.word	0x4e7b,0x0006			| movec d0,dtt0
+	move.l	#0x00ffc000,%d0			| everything else: write-through
+	.word	0x4e7b,0x0007			| movec d0,dtt1
+	.word	0x4e7b,0x0005			| movec d0,itt1
+1:	moveq	#0,%d0
 	movec	%d0,%cacr
 	move.l	mv_mem,%a3		| table, then code, then stack, all above the part that is filled
 	jmp	2048(%a3)
@@ -46,6 +55,8 @@ mover:	moveq	#0,%d7			| page number
 4:	addq.l	#1,%d7
 	cmp.l	#PAGES,%d7
 	bcs.s	1b
+	move.l	2040(%a3),%d0
+	move.l	2044(%a3),%d1
 	jmp	0x2e000
 mover_end:
 	.globl	oscall

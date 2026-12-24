@@ -123,7 +123,7 @@ typedef struct{u32 tag,q[4];u8 z[4];}Memo;
 static void build_rink(void){u32 ex[64];while(!bqidle);for(u32 i=33;i<64;i++)for(u32 j=0;j<64;j++)DIST[i<<6|j]=cd(GW(0xbd28+i*2),GW(0xbd28+j*2));for(u32 i=0;i<256;i++)SPLIT[i]=(i>>7&1)<<4|(i>>5&1)<<5|(i>>3&1)<<6|(i>>1&1)<<7|(i>>6&1)|(i>>4&1)<<1|(i>>2&1)<<2|(i&1)<<3;for(u32 i=0;i<128;i++)MEMO[i].tag=~0;
  u32 rv=(GB(0xc2f4)>>4)&1,x,y,k,i;const u16*m;u32 mw,tb=0;static u8 lut[64];u8 plain=0;
  rinkrev=rv;logop=logo_tab+(rv*28+teamlogo())*640;
- {u32 b=rv?0xb5180:0x5605a;m=(const u16*)(b+*(u32*)(b+4));mw=m[0];m+=2;}
+ {u32 b=rv?(ROM+0xb5180u):(ROM+0x5605au);m=(const u16*)(b+*(u32*)(b+4));mw=m[0];m+=2;}
  for(x=0;x<0x2000/4;x++)((u32*)FRONT)[x]=0;
  for(y=0;y<85;y++)for(x=0;x<48;x++)tnz[y][x]=0;
  for(k=0;k<NB;k++){const u8*p=bnd(k),*l=p+16;u32 cy=k>>1,any=0;const u16*r=m+cy*mw;u32 lastc=~0,lo[4];
@@ -330,7 +330,7 @@ static u32 project(volatile s16*o,s32*x,s32*y){s32 X=o[0]-GS(0xbd1c),Y=o[10]-GS(
 static void frameat(u32 cont,u32 f,u32 base,u32 at,s32 x,s32 y){const u16*b=(const u16*)(cont+*(u32*)(cont+4));u32 a=b[f],z=b[f+1],key=cont<<8^f<<2^base<<20^at>>11,h=(key^key>>9^key>>18)&511;Ent*e=ENT(htab[h]);
  if(!e||e->key!=key){e=compose(&htab[h],(const Pc*)((u32)b+a),(z-a)>>3,TILES,base,at&0x7800,0,0,0,0,0);if(!e)return;e->key=key;}draw(e,x,y,e->T);}
 static Ent*fige[3];
-static void fig_prep(void){const u16*b=(const u16*)(0xa78aeu +*(u32*)(0xa78aeu +4));u32 k,base=GW(0xb01c);s32 x,y;
+static void fig_prep(void){const u16*b=(const u16*)((ROM+0xa78aeu) +*(u32*)((ROM+0xa78aeu) +4));u32 k,base=GW(0xb01c);s32 x,y;
  if(figredo&2){while(!bqidle);for(y=0;y<10;y++)for(x=0;x<14;x++){s32 X=x+figcx,Y=y+figcy;if(X>=0&&X<32&&Y>=0&&Y<28)cellpix(Y*32+X,(u8*)FIGBASE+y*512+x,64,16,32,48);}}
  for(k=0;k<3;k++){s32 f=figs[k].f;u32 at=figs[k].a&0x7800,key=0x5a000000|f<<20|base<<4|at>>11,h=(key^key>>9^key>>18)&511;Ent*e;fige[k]=0;if(f<=0||f>10)continue;
   e=ENT(htab[h]);if(!e||e->key!=key){hlut=hudt;e=compose(&htab[h],(const Pc*)((u32)b+b[f]),(b[f+1]-b[f])>>3,TILES,base,at,0,0,0,0,0);hlut=0;if(!e)continue;e->key=key;}
@@ -350,7 +350,7 @@ static void crowd(u32 cont,s32 f,u32 base){const u16*b;const Pc*p;u32 n;if(f<=0|
 static void arrow(u32 oa,u32 fr){volatile s16*o=(volatile s16*)(oa-0x8000);static const u8 dir[16]={0,1,2,0,4,0,0,0,3};s32 x,y;u32 d=0,i;static const s16 tb[8][4]={{0,0x64,0,0},{0x74,0x64,1,0},{0x74,0,2,0},{0x74,-100,1,0x1000},{0,-100,0,0x1000},{-116,-100,1,0x1800},{-116,0,2,0x800},{-116,0x64,1,0x800}};
  if(o[12]<0)return;x=o[0];if((GB(0xc2fa)&1)||(GB(0xc2ee)&8)||(GB(0xc2f2)&4)){s32 a=x<0?-x:x;if(a>=0xa6)return;}
  x-=GS(0xbd1c);y=o[10]-GS(0xbd18);if(x>=0x74)d|=8;if(x<=-0x74)d|=4;if(y>=0x64)d|=1;if(y<=-0x64)d|=2;if(!d)return;(void)dir;
- i=((u8*)0x113c0)[d]&7;if(tb[i][0])x=tb[i][0];if(tb[i][1])y=tb[i][1];skater(fr+tb[i][2],tb[i][3],x+128,112-y,31);}
+ i=((u8*)(ROM+0x113c0u))[d]&7;if(tb[i][0])x=tb[i][0];if(tb[i][1])y=tb[i][1];skater(fr+tb[i][2],tb[i][3],x+128,112-y,31);}
 /* ---- one picture */
 static void luts(void){u32 T,r,i,c;for(T=0;T<2;T++)for(r=0;r<2;r++)for(i=0;i<16;i++){u32 bd=~0,bc=2,v=GW(0xbd28+(r*16+i)*2);for(c=T?2:1;c<16;c++){u32 d=cd(v,c==1?0x444:GW(0xbd28+(32+T*16+c)*2));if(d<bd){bd=d;bc=c;}}lutc[T][r][i]=bc;}
  {static const u16 want[12]={0,0x222,0x444,0x666,0xaaa,0xccc,0xeee,0x2ac,0x48c,0x66a,0x04a,0xeec};u32 k,q;        /* black, greys, yellow, orange, skin, ice; then what sets the teams apart */
@@ -376,7 +376,7 @@ static void enter(void){u32 i;vu32*z;CUSTOM(0x96)=0x01a0;rinkok=1;
  if(!same){luts();hudt_init();}}
  cflush();figon=figredo=0;hud_all();main_lists();chains();nop[0]=nop[1]=ntq[0]=ntq[1]=0;blits_init();fready=0;gflush=0;
  for(i=0;i<8;i++){vu16*s=(vu16*)(HUDS+i*HUDSZ);u32 h=0xc1-1+(i>>1)*64,e=top+224;s[0]=((top&255)<<8)|((h>>1)&255);s[4]=((e&255)<<8)|(i&1?0x80:0)|((e>>8)<<1)|(h&1);}
- tshown=0;bbuf=0;}
+ tshown=0;tgo=0;bbuf=0;}
 static u8 mstart;
 void match_frame(void){u32 i;u32 t0;
 #ifdef STATS
@@ -402,11 +402,11 @@ void match_frame(void){u32 i;u32 t0;
  copper_frame(bbuf);
  fig_check();if(nhud)hud_draw();if(figon&&figredo)fig_prep();
  if(!(GB(0xc2f4)&0x10)){
-  crowd(0xa4b54,(s8)GB(0xb89b),GW(0xb01a));crowd(0xa4b54,(s8)GB(0xb89a),GW(0xb01a));
-  {u32 v=GB(0xc3ea),k,f;k=(v>>4)&15;if(k>3)k=3;for(f=0;f<k;f++)crowd(0xa4b54,0x1d+f,GW(0xb01a));k=v&15;if(k>3)k=3;for(f=0;f<k;f++)crowd(0xa4b54,0x1a+f,GW(0xb01a));}
+  crowd((ROM+0xa4b54u),(s8)GB(0xb89b),GW(0xb01a));crowd((ROM+0xa4b54u),(s8)GB(0xb89a),GW(0xb01a));
+  {u32 v=GB(0xc3ea),k,f;k=(v>>4)&15;if(k>3)k=3;for(f=0;f<k;f++)crowd((ROM+0xa4b54u),0x1d+f,GW(0xb01a));k=v&15;if(k>3)k=3;for(f=0;f<k;f++)crowd((ROM+0xa4b54u),0x1a+f,GW(0xb01a));}
   if(GS(0xd6b4)>=0&&GL(0xd6ba)&&!(GB(0xc2ee)&8))crowd(GL(0xd6ba),(s8)GW(0xd6ae),GW(0xd6ac));}
- if(GS(0xb8ac)>=0){s32 x=GW(0xb8ac)>>2;u32 b=GW(0xb026);if(GW(0xc6da)>GW(0xca3e)){static const u8 k3[13]={5,6,7,8,7,8,7,8,7,8,7,6,5};s32 q=x-0xda;if(q<0)q=0;q>>=2;if(q>12)q=12;frameat(0xa8922,k3[q],b,0,x-128,0x12a-128);}
-  frameat(0xa8922,2+(x>>1)%3,b,0,x-128,0x12a-128);frameat(0xa8922,1,b,0,x-128,0x12a-128);}
+ if(GS(0xb8ac)>=0){s32 x=GW(0xb8ac)>>2;u32 b=GW(0xb026);if(GW(0xc6da)>GW(0xca3e)){static const u8 k3[13]={5,6,7,8,7,8,7,8,7,8,7,6,5};s32 q=x-0xda;if(q<0)q=0;q>>=2;if(q>12)q=12;frameat((ROM+0xa8922u),k3[q],b,0,x-128,0x12a-128);}
+  frameat((ROM+0xa8922u),2+((x>>1)-dv(x>>1,3)*3),b,0,x-128,0x12a-128);frameat((ROM+0xa8922u),1,b,0,x-128,0x12a-128);}
  for(i=7;i--;){volatile s16*o=(volatile s16*)(0xbdb4-0x8000+i*0x1c);s32 x,y;if(!project(o,&x,&y))continue;
   if(i==6)skater(o[3],o[2],x,y,30);
   else{u32 f=(u16)o[3],key,at=(u16)o[2]^(f&0xf800);Ent*e=ENT(mktab[i]);f&=0x7ff;if(!f||f>845)continue;key=(u32)GW(0xbe7a+i*2)<<16^f^at<<3^(u32)(u16)o[1]<<24;
@@ -430,4 +430,4 @@ u32 c_flip(void){if(!mode||!fready)return 0;(void)CUSTOM(2);if(CUSTOM(2)&0x4000)
 #endif
  mstart=0;CUSTOM(0x96)=0x81a0;CUSTOM(0x88)=0;paldirty=1;}return 1;}
 void c_scroll(void){hscr[1]=GW(0xbd1e);vscrB[0]=GW(0xbd20);}
-static void match_init(void){ptab_init();bqidle=1;u32 s;for(s=0;s<16;s++)slotidx[s]=(s&1)<<1|(s&2)<<2|(s&4)<<3|(s&8)<<4;cbase=CACHE0+8;cend=CACHE1;skf=(const u16*)(0x5de7a+*(u32*)0x5de7e);skt=(const u32*)0x5de84;cflush();}
+static void match_init(void){ptab_init();bqidle=1;u32 s;for(s=0;s<16;s++)slotidx[s]=(s&1)<<1|(s&2)<<2|(s&4)<<3|(s&8)<<4;cbase=CACHE0+8;cend=CACHE1;skf=(const u16*)((ROM+0x5de7au)+*(u32*)(ROM+0x5de7eu));skt=(const u32*)(ROM+0x5de84u);cflush();}

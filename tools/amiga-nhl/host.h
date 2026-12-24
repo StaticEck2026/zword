@@ -17,8 +17,10 @@ typedef volatile u16 vu16; typedef volatile u8 vu8; typedef volatile u32 vu32;
 #define SKSIZE 0xa800
 #define TBM 0x140000                    /* text and picture screens share that memory: 7 planes of 40 bytes */
 #define TSTR 280
-#define TILES ((u32*)0x155000)
-#define LMAP ((u16*)0x165000)
+extern u8 rom0[],tiles0[],lmap0[];           /* these move to fast memory when there is some */
+#define ROM ((u32)rom0)
+#define TILES ((u32*)tiles0)
+#define LMAP ((u16*)lmap0)
 #define COPB 0x16a000
 #define COPSZ 0x1000
 #define HUDS 0x16d000
@@ -36,4 +38,6 @@ typedef volatile u16 vu16; typedef volatile u8 vu8; typedef volatile u32 vu32;
 #define CACHE1 0x1acc00
 #endif
 typedef struct{u32 d[8],a[7];}Regs;
+/* plain divisions: the compiler's short cut for these uses a multiplication that the 68060 does not have */
+static inline s32 dv(s32 a,s32 b){asm("divs.l %1,%0":"+d"(a):"d"(b):"cc");return a;}
 static inline void bwait(void){CUSTOM(0x02);while(CUSTOM(0x02)&0x4000);}
