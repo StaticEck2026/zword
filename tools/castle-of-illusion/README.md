@@ -1,6 +1,6 @@
 # Castle of Illusion (Master System, 1990)
 
-Reads the art, animations, levels, sound and code out of a copy of the game that you supply, and translates its Z80 code to C.
+Reads the art, animations, levels, sound and code out of a copy of the game that you supply, and translates its Z80 code to C and to Rust. The Rust version is a game that runs on its own (Windows, Linux, browser).
 No game code, art or sound is stored here.
 
 Put the cartridge file in this folder as `coi.sms`, then:
@@ -24,3 +24,22 @@ Needs gcc, numpy and Pillow, and ffmpeg for MP3.
 - `cmp.c`, `cmpt.py`, `whole2.py`: comparison of the C with the original
 - `lev.py`, `rooms.py`, `obj.py`, `fmt.py`: levels, objects and packing
 - `medst.sh`, `medmk.py`, `medgo.sh`, `medcmp.py`: picture comparison with mednafen, through its save states
+
+## The native game in Rust
+
+After the steps above:
+
+    sh mkr.sh                                                # game data and Rust routines in rust/, and a library for the comparison
+    export CMPLIB=libcmpr                                    # compare the Rust version from here on
+    for j in 0 1 2 3; do SH=1 python3 cmpt.py $j; done; python3 cmps.py
+    for j in 0 1 2 3; do python3 whole2.py $j; done          # rooms, bosses and scenes
+    for j in 0 1 2 3; do python3 bootr.py $j; done           # from switching on
+    for j in 0 1 2 3; do python3 pic.py $j; done             # pictures; syn.py: sound
+    cd rust && cargo build --release                         # the game for this computer
+    sh web/build.sh                                          # one HTML file with touch controls (needs wasm-opt)
+
+- `gen_rs.py`: writes the routines as Rust; jumps that do not fit `if` and `loop` become labelled blocks
+- `mkdata.py`: levels, pictures and tunes without the program (it keeps the places the game also reads as numbers)
+- `rust/game`: state, screen and sound; `rust/desktop`: SDL2 window; `rust/web`: the page; `rust/check`: ties the routines to `cmpr.c`
+
+`FZ=1` tests with made-up values; set `WHOLE=1` with it, since those also read the program's own bytes.

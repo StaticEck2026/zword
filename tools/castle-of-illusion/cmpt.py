@@ -4,7 +4,7 @@ EV=int(os.environ.get("EV","997"));ALLS=[]
 _0=sms.SMS.__init__
 def init(s,rom=sms.ROM):
     cp=shutil.copy
-    def c2(a,b):return cp(a.replace("libsms","libcmp"),b)
+    def c2(a,b):return cp(a.replace("libsms",os.environ.get("CMPLIB","libcmp")),b)
     shutil.copy=c2
     try:
         # the emulator's reset has another name in this library
@@ -50,4 +50,5 @@ if __name__=="__main__":
                 s.l.fuzz(f,st[0]*4+job,sty)
         ns["log"]=fz
     exec(m,ns)
+    os.makedirs('dcov',exist_ok=True);np.save('dcov/t%d_%s_%s.npy'%(job,os.environ.get('FZ','0'),os.environ.get('LIM','12')),np.bitwise_or.reduce([np.array(s.cov) for s in ALLS]))
     r=[results(s) for s in ALLS];pickle.dump([sum(x[0] for x in r),sum(x[1] for x in r),sum(x[2] for x in r),[next((x[3][i] for x in r if x[3][i]),"") for i in range(len(r[0][3]))]],open("cmpr%d.pkl"%job,"wb"));print(job,time.time()-t1,ns.get("k"),"jobs of",len(ns["jobs"])/8)
