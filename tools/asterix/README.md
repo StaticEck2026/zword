@@ -6,7 +6,7 @@ No game code, art, sound or story text is stored here.
 Put the cartridge file (512 KB, revision A) in this folder as `ast.sms`, then:
 
     sh build.sh                                                   # tracing Master System, sound chip
-    for j in 0 1 2 3; do python3 harvest.py $j; done               # play every room, note what runs and what is drawn
+    for j in 0 1 2 3; do python3 harvest.py $j 4 1 600; done       # play every room, note what runs and what is drawn
     for j in 0 1 2 3; do python3 harvest2.py $j 4 1 600; done      # go to every object and every door
     python3 merge.py; python3 ana.py                               # disassembly in all.txt
     sh mk.sh                                                      # C, and a library that holds C and original together
