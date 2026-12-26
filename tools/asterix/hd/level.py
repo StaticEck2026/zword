@@ -53,6 +53,8 @@ def tuft(c,x,y,R,k=1,cols=("8ED63B","5FB233"),ink="1F4A2A"):
     for i in range(n):
         h=R.uniform(18,40)*k;l=(i-(n-1)/2)*7*k+R.uniform(-4,4);p.quadTo(x0+i*w+w*.3,y-h*.5,x0+i*w+w*.5+l,y-h);p.quadTo(x0+i*w+w*.8,y-h*.4,x0+(i+1)*w,y+5)
     p.close();c.drawPath(p,fill(R.choice(cols)));c.drawPath(p,line(ink,3.6))
+def flower(c,x,y0,R):
+    f=R.choice(["FFFFFF","FFD84A","F27FA0"]);y=y0-R.uniform(26,40);c.drawLine(x,y0,x+3,y,line("1F4A2A",6));c.drawLine(x,y0,x+3,y,line("5FB233",3));fl=union([circle(x+3+math.cos(a)*8,y+math.sin(a)*8,6) for a in [j*1.2566 for j in range(5)]]+[circle(x+3,y,5)]);c.drawPath(fl,fill(f));c.drawPath(fl,line(INK,2.6));c.drawPath(circle(x+3,y,4),fill("F2A23A"))
 def draw_ground(L,top,m):
     c=L.c;R=random.Random(7);Y=lambda y:TOP+y*K;ink=INK;m=m&127
     for P in pieces(top):
@@ -100,8 +102,7 @@ def draw_ground(L,top,m):
             while x<q[-1][0]-20:
                 if R.random()<.55:tuft(c,x,yy(x)-3,R,R.uniform(.55,.8))
                 if R.random()<.13:
-                    f=R.choice(["FFFFFF","FFD84A","F27FA0"]);y=yy(x)-R.uniform(26,40);c.drawLine(x,yy(x),x+3,y,line("1F4A2A",6));c.drawLine(x,yy(x),x+3,y,line("5FB233",3));
-                    fl=union([circle(x+3+math.cos(a)*8,y+math.sin(a)*8,6) for a in [j*1.2566 for j in range(5)]]+[circle(x+3,y,5)]);c.drawPath(fl,fill(f));c.drawPath(fl,line(INK,2.6));c.drawPath(circle(x+3,y,4),fill("F2A23A"))
+                    flower(c,x,yy(x),R)
                 x+=R.uniform(34,95)
 def trunk(L,x0,x1,yb,crown,R):
     "a tree on the path: trunk as wide as in the game"

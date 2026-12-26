@@ -73,4 +73,8 @@ def pen(a,pal,outer=2.6,inner=2.6,k=6,pad=2,ink=INK,thick=2.7):
     return p.reshape(h//Q,Q,w//Q,Q,4).mean((1,3))
 STYLE=dict(old=None,A=(1.5,1.3),B=(2.6,2.2),C=(3.2,1.3))
 def drawn(a,pal,style,k=6):
+    if style=="px":
+        a=np.pad(a,2,constant_values=255);A=a!=255;o=np.zeros(a.shape+(4,),"f4");o[A,:3]=pal[a[A]];o[A,3]=255;return np.kron(o,np.ones((k,k,1),"f4"))
+    if style=="xbr":
+        from smooth_up import curves;return curves(a,pal,.45,k)
     return figure(a,pal,1.7,k) if STYLE[style] is None else pen(a,pal,*STYLE[style],k=k)
