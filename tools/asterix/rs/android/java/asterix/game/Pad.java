@@ -25,23 +25,22 @@ public class Pad extends View {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         float dp = getResources().getDisplayMetrics().density, small = Math.min(w, h);
-        // thumb size: larger on a tablet, but never so large that a phone's picture is covered
-        crossR = Math.min(96 * dp, small * .21f);
-        Game.fit(w, h, 256, 192, picture);
-        // sideways on a tablet: beside the picture rather than on it
-        if (w >= h) crossR = Math.min(crossR, Math.max(64 * dp, picture.left / 2f - 8 * dp));
-        buttonR = crossR * .47f;
-        pauseR = Math.max(20 * dp, crossR * .25f);
-        float edge = 10 * dp + crossR;
-        crossX = edge;
-        // sideways: low, over the earth below the path; upright: below the picture
-        crossY = w >= h ? h - edge : Math.min(h - edge * 1.15f, Math.max(picture.bottom + edge, h * .74f));
-        twoX = w - 10 * dp - buttonR;
-        twoY = crossY - crossR * .38f;
-        oneX = twoX - buttonR * 2.15f;
-        oneY = crossY + crossR * .38f;
+        // thumb size: as wide as a thumb can roll, on a tablet and on a phone alike; it may lie on the picture, one can see through it
+        crossR = Math.min(124 * dp, small * .25f);
+        Game.fit(w, h, 320, 180, picture);
+        buttonR = crossR * .56f;
+        pauseR = Math.max(24 * dp, crossR * .24f);
+        float side = Math.min(26 * dp, w * .02f);
+        crossX = side + crossR;
+        // sideways: well above the lower edge, where the thumbs are when one holds the tablet; upright: below the picture
+        crossY = w >= h ? h - crossR - h * .17f : Math.min(h - crossR - h * .10f, Math.max(picture.bottom + crossR + 10 * dp, h * .68f));
+        twoX = w - side - buttonR;
+        twoY = crossY - crossR * .46f;
+        oneX = twoX - buttonR * 2.1f;
+        oneY = crossY + crossR * .40f;
         pauseX = w - 14 * dp - pauseR;
-        pauseY = 14 * dp + pauseR;
+        // below the row of figures, so that it hides none of them
+        pauseY = w >= h && picture.right > pauseX - pauseR ? picture.top + picture.height() * .19f + pauseR : 14 * dp + pauseR;
     }
 
     void hide() { if (!hidden) { hidden = true; letGo(); } }
@@ -51,7 +50,7 @@ public class Pad extends View {
     int at(float x, float y, boolean first) {
         float dx = x - crossX, dy = y - crossY, d = (float) Math.hypot(dx, dy);
         if (x < getWidth() / 2f) {
-            if (d > crossR * 1.9f && first) return 0;
+            if (d > crossR * 2.1f && first) return 0;
             float k = Math.min(1, crossR * .52f / Math.max(d, 1));
             knobX = dx * k; knobY = dy * k;
             if (d < crossR * .16f) return 0;
@@ -64,7 +63,7 @@ public class Pad extends View {
             return b;
         }
         double one = Math.hypot(x - oneX, y - oneY), two = Math.hypot(x - twoX, y - twoY);
-        if (Math.min(one, two) > buttonR * 1.7f) return 0;
+        if (Math.min(one, two) > buttonR * 1.6f) return 0;
         // between the two: both
         if (Math.abs(one - two) < buttonR * .22f) return Game.ONE | Game.TWO;
         return one < two ? Game.ONE : Game.TWO;
@@ -93,29 +92,42 @@ public class Pad extends View {
     @Override protected void onDraw(Canvas c) {
         if (hidden) return;
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0x5a1b1830);
+        p.setColor(0x401b1830);
         c.drawCircle(crossX, crossY, crossR, p);
-        p.setColor(0x9a5a5290);
+        p.setColor(0x745a5290);
         float a = crossR * .86f, b = crossR * .3f, n = crossR * .1f;
         r.set(crossX - a, crossY - b, crossX + a, crossY + b); c.drawRoundRect(r, n, n, p);
         r.set(crossX - b, crossY - a, crossX + b, crossY - b); c.drawRoundRect(r, n, n, p);
         r.set(crossX - b, crossY + b, crossX + b, crossY + a); c.drawRoundRect(r, n, n, p);
-        p.setColor(0xb4b9b0ee);
+        p.setColor(0xa0b9b0ee);
         c.drawCircle(crossX + knobX, crossY + knobY, crossR * .24f, p);
         round(c, oneX, oneY, "1", (before & Game.ONE) != 0);
         round(c, twoX, twoY, "2", (before & Game.TWO) != 0);
         p.setColor(0x7a1b1830);
         c.drawCircle(pauseX, pauseY, pauseR, p);
+        rim(c, crossX, crossY, crossR);
+        rim(c, oneX, oneY, buttonR);
+        rim(c, twoX, twoY, buttonR);
+        rim(c, pauseX, pauseY, pauseR);
         p.setColor(0xc8e9e4f5);
         float t = pauseR * .16f, g = pauseR * .2f, k = pauseR * .42f;
         c.drawRect(pauseX - g - t, pauseY - k, pauseX - g + t, pauseY + k, p);
         c.drawRect(pauseX + g - t, pauseY - k, pauseX + g + t, pauseY + k, p);
     }
     private void round(Canvas c, float x, float y, String s, boolean on) {
-        p.setColor(on ? 0xe0d8557f : 0x9a8c3558);
+        p.setColor(on ? 0xd0d8557f : 0x788c3558);
         c.drawCircle(x, y, buttonR, p);
         p.setColor(0xe0ffe9f1);
         p.setTextSize(buttonR * .8f);
         c.drawText(s, x, y + buttonR * .28f, p);
+    }
+
+    /** a light edge, so that one finds the buttons on every kind of scenery */
+    private void rim(Canvas c, float x, float y, float r) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(2, r * .045f));
+        p.setColor(0x90f2ecff);
+        c.drawCircle(x, y, r, p);
+        p.setStyle(Paint.Style.FILL);
     }
 }

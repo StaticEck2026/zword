@@ -25,6 +25,8 @@ mod sound;
 mod state;
 mod table_jumps;
 mod land;
+mod objects;
+mod screens;
 mod wide;
 pub use screen::{Screen, HEIGHT, MOST, WIDTH};
 pub use sound::{Sound, Synth};

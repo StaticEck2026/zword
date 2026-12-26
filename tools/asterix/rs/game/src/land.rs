@@ -19,7 +19,9 @@ fn part(what: u8, world: usize, number: usize) -> Option<Reader> {
 /// a layer: dots with how much they sway in their two highest bits
 pub struct Sheet { x: f32, drift: f32, around: bool, y0: usize, w: usize, dots: Vec<u8>, sways: bool }
 impl Sheet {
-    fn read(r: &mut Reader) -> Sheet {
+    /// where it stands by itself
+    pub fn show(&self, p: &mut Paper, n: i32) { self.draw(p, (n as f32 * self.drift) as i32, n as f32, 1.0) }
+    pub fn read(r: &mut Reader) -> Sheet {
         let (x, drift, around, y0, h, w) = (r.f32(), r.f32(), r.u8() != 0, r.u8(), r.u8(), r.u16());
         let dots = r.take(w * h);
         let sways = dots.iter().any(|&d| d != NONE && d > 63);
@@ -54,12 +56,12 @@ impl Sheet {
 }
 
 /// something that moves by itself; `way` says how: 0 from edge to edge, 1 to and fro, 2 leaps, 3 up and down, 4 runs past now and then, 5 stays
-struct Mover { sprite: usize, frames: usize, ticks: i32, swing: bool, way: u8, slot: u8, turned: u8, par: f32, x: f32, y: f32, v: f32, span: f32, high: f32, often: f32, phase: f32, every: f32 }
+pub struct Mover { sprite: usize, frames: usize, ticks: i32, swing: bool, way: u8, pub slot: u8, turned: u8, par: f32, x: f32, y: f32, v: f32, span: f32, high: f32, often: f32, phase: f32, every: f32 }
 impl Mover {
-    fn read(r: &mut Reader) -> Mover {
+    pub fn read(r: &mut Reader) -> Mover {
         Mover { sprite: r.u16(), frames: r.u8().max(1), ticks: r.u8().max(1) as i32, swing: r.u8() != 0, way: r.u8() as u8, slot: r.u8() as u8, turned: r.u8() as u8, par: r.f32(), x: r.f32(), y: r.f32(), v: r.f32(), span: r.f32(), high: r.f32(), often: r.f32(), phase: r.f32(), every: r.f32() }
     }
-    fn draw(&self, p: &mut Paper, small: &[Small], n: i32, cam: f32) {
+    pub fn draw(&self, p: &mut Paper, small: &[Small], n: i32, cam: f32) {
         let t = n as f32;
         let f = (n + (self.phase * 7.0) as i32) / self.ticks;
         let k = self.frames as i32;
@@ -107,18 +109,18 @@ impl Mover {
 }
 
 /// many small things: snow, bubbles, sparks, petals, dust, glow-worms
-struct Swarm { many: i32, slot: u8, size: u8, sprite: usize, frames: usize, colours: [u8; 4], par: f32, vx: f32, vy: f32, sway: f32, often: f32, blink: f32, w: f32, top: f32, low: f32 }
+pub struct Swarm { pub left: f32, many: i32, pub slot: u8, size: u8, sprite: usize, frames: usize, colours: [u8; 4], par: f32, vx: f32, vy: f32, sway: f32, often: f32, blink: f32, w: f32, top: f32, low: f32 }
 impl Swarm {
-    fn read(r: &mut Reader) -> Swarm {
-        Swarm { many: r.u16() as i32, slot: r.u8() as u8, size: r.u8() as u8, sprite: r.u16(), frames: r.u8(), colours: [r.u8() as u8, r.u8() as u8, r.u8() as u8, r.u8() as u8], par: r.f32(), vx: r.f32(), vy: r.f32(), sway: r.f32(), often: r.f32(), blink: r.f32(), w: r.f32(), top: r.f32(), low: r.f32() }
+    pub fn read(r: &mut Reader) -> Swarm {
+        Swarm { left: 0.0, many: r.u16() as i32, slot: r.u8() as u8, size: r.u8() as u8, sprite: r.u16(), frames: r.u8(), colours: [r.u8() as u8, r.u8() as u8, r.u8() as u8, r.u8() as u8], par: r.f32(), vx: r.f32(), vy: r.f32(), sway: r.f32(), often: r.f32(), blink: r.f32(), w: r.f32(), top: r.f32(), low: r.f32() }
     }
-    fn draw(&self, p: &mut Paper, small: &[Small], n: i32, cam: f32) {
+    pub fn draw(&self, p: &mut Paper, small: &[Small], n: i32, cam: f32) {
         let t = n as f32;
         for k in 0..self.many {
             let of = k + self.slot as i32 * 1000 + self.many * 77;
             let own = between(of, 1, 0.65, 1.35);
             let ph = luck(of, 2) * 6.28;
-            let x = rest(luck(of, 3) * self.w + t * self.vx * own - cam * self.par, self.w) - 10.0 + sinf(t * self.often * own + ph) * self.sway;
+            let x = rest(luck(of, 3) * self.w + t * self.vx * own - cam * self.par, self.w) - 10.0 + self.left + sinf(t * self.often * own + ph) * self.sway;
             let y = self.top + rest(luck(of, 4) * (self.low - self.top) + t * self.vy * own, self.low - self.top);
             if !(-12.0..WIDE as f32 + 4.0).contains(&x) { continue }
             let c = self.colours[(luck(of, 5) * 4.0) as usize & 3];
@@ -137,7 +139,7 @@ impl Swarm {
         }
     }
 }
-fn list<T>(r: &mut Reader, f: fn(&mut Reader) -> T) -> Vec<T> { let n = r.u16(); (0..n).map(|_| f(r)).collect() }
+pub fn list<T>(r: &mut Reader, f: fn(&mut Reader) -> T) -> Vec<T> { let n = r.u16(); (0..n).map(|_| f(r)).collect() }
 
 /// what one sees through the openings of a room
 struct Back { number: usize, sky: Vec<u8>, sheets: Vec<Sheet>, movers: Vec<Mover>, swarms: Vec<Swarm> }
@@ -174,7 +176,7 @@ struct Blade { x: i32, y: i32, k: f32, h: f32, soft: f32, colour: u8 }
 pub struct Place {
     pub number: usize, style: usize, w: i32, pad: i32, backs: Vec<usize>, level: Vec<u8>, wall: Vec<u8>, zone: Vec<u8>, hang: Option<Sheet>, front: Option<Sheet>,
     items: Vec<Item>, movers: Vec<Mover>, swarms: Vec<Swarm>, doors: Vec<(i32, i32, Small)>, /// parts of the room that belong together (first, last dot): between them there is nothing
-    spans: Vec<(i32, i32)>, blades: [Vec<Blade>; 2], pub map: Vec<u8>,
+    spans: Vec<(i32, i32)>, blades: [Vec<Blade>; 2], roots: Roots, pub map: Vec<u8>,
 }
 /// how what grows on the ground looks: colours from the root to the tip, heights and how close it stands behind and in front of the figures, how much it bends
 struct Growth { colours: [[u8; 3]; 4], back: (i32, i32, f32), front: (i32, i32, f32), soft: f32, tufts: f32, tall: i32 }
@@ -224,10 +226,12 @@ impl Place {
         let doors = list(&mut r, |r| { let (x, y, w, h) = (r.i16(), r.i16(), r.u8(), r.u8()); (x, y, Small { w: w as i32, h: h as i32, dots: r.take(w * h) }) });
         let spans = list(&mut r, |r| (r.u16() as i32, r.u16() as i32));
         let mut blades = [Vec::new(), Vec::new()];
+        let mut lines = Vec::new();
         let n = r.u16();
         for _ in 0..n {
             let (x, y, kind) = (r.u16() as i32, r.u8() as i32, r.u8());
             let g = &GROWTH[kind - 1];
+            if g.front.2 >= 0.6 { lines.push((x, y)) }
             let of = x * 7 + y * 4099;
             let mut blade = |front: usize, h: i32, salt: i32| {
                 let c = &g.colours[(luck(of, salt + 2) * 3.4) as usize & 3];
@@ -243,7 +247,7 @@ impl Place {
         }
         let n = r.u16();
         let map = r.take(n);
-        Some(Place { number, style, w, pad, backs, level, wall, zone, hang, front, items, movers, swarms, doors, spans, blades, map })
+        Some(Place { number, style, w, pad, backs, level, wall, zone, hang, front, items, movers, swarms, doors, spans, blades, roots: Roots::new(w as usize, lines.into_iter()), map })
     }
     fn left(&self, camera: i32) -> i32 {
         let middle = camera + self.pad + 128;
@@ -305,6 +309,8 @@ impl Land {
             self.open[k] += d.clamp(-1, 1) * if d.abs() > 10 { 2 } else { 1 };
         }
     }
+
+    pub fn stage(&self, number: usize, camera: i32) -> Option<(i32, i32, &Roots)> { let r = self.room(number)?; let left = r.left(camera); Some((camera + r.pad - left, left, &r.roots)) }
 
     /// Draws a room with everything in it, without the status bar.
     pub fn scene(&mut self, picture: &mut [u8], number: usize, map: &[u8], camera: i32, figures: &[Figure], n: i32) {
@@ -382,10 +388,11 @@ impl Land {
         v.items(&mut p);
         v.flowers(&mut p, 0);
         v.blades(&mut p, 0);
-        for f in figures.iter().rev() { p.put(&f.dots, (f.x + shift) as f32, f.y as f32) }
+        let before = room.items.iter().any(|i| i.what == 4).then(|| p.dots.to_vec());
+        people(&mut p, figures, shift, left, &room.roots);
         v.blades(&mut p, 1);
         v.flowers(&mut p, 1);
-        v.surfaces(&mut p);
+        if let Some(b) = before { v.sink(&mut p, &b, figures, shift); v.surfaces(&mut p) }
         v.movers(&mut p, 2);
         for m in room.swarms.iter().filter(|m| m.slot == 2) { m.draw(&mut p, s, n, left as f32) }
         if let Some(f) = &room.front { f.draw(&mut p, (left as f32 * f.x) as i32, t, 1.0) }
@@ -588,6 +595,33 @@ impl Eye<'_> {
     }
 
     /// the moving skin of water, lava and the like, in front of the figures' feet
+    /// how high the skin of a liquid is at a column of the room
+    fn skin(&self, q: &Item, x: i32) -> i32 { q.y + rintf(sinf(x as f32 * 0.11 + self.t * 0.05) * 0.9 + sinf(x as f32 * 0.047 - self.t * 0.031) * 0.9) as i32 }
+
+    /// What of the figures is below the skin: mud, lava and slime hide it, in water it turns blue as long as the rest looks out.
+    fn sink(&self, p: &mut Paper, before: &[u8], figures: &[Figure], shift: i32) {
+        for (_, q) in self.items_of(4) {
+            for f in figures {
+                let x0 = f.x + shift;
+                if f.y + f.dots.h < q.y - 2 || f.y > q.y + 48 { continue }
+                let clear = matches!(q.b, 0 | 3);
+                let Some(first) = f.dots.dots.iter().position(|d| *d != NONE) else { continue };
+                if clear && f.y + first as i32 / f.dots.w > q.y - 4 { continue }
+                for i in 0..f.dots.w {
+                    let (sx, x) = (x0 + i, x0 + i + self.left);
+                    if !(0..WIDE as i32).contains(&sx) || !(q.x..q.x + q.a).contains(&x) { continue }
+                    for y in self.skin(q, x).max(f.y).max(0)..(f.y + f.dots.h).min(q.y + 48).min(TALL as i32) {
+                        if f.dots.dots[((y - f.y) * f.dots.w + i) as usize] == NONE { continue }
+                        let k = y as usize * WIDE + sx as usize;
+                        let c = p.dots[k];
+                        if !clear { p.dots[k] = before[k] }
+                        else if c != before[k] { p.dots[k] = (c & 3).saturating_sub(1) | (c >> 2 & 3).max(1) << 2 | ((c >> 4 & 3) + 1).min(3) << 4 }
+                    }
+                }
+            }
+        }
+    }
+
     fn surfaces(&self, p: &mut Paper) {
         let t = self.t;
         for (_, q) in self.items_of(4) {
@@ -596,8 +630,7 @@ impl Eye<'_> {
                 let x = q.x + i;
                 let sx = x - self.left;
                 if !(0..WIDE as i32).contains(&sx) { continue }
-                let h = sinf(x as f32 * 0.11 + t * 0.05) * 0.9 + sinf(x as f32 * 0.047 - t * 0.031) * 0.9;
-                let y = q.y + rintf(h) as i32;
+                let y = self.skin(q, x);
                 p.dot(sx, y, rgb(high));
                 p.dot(sx, y + 1, rgb(mid));
                 if (x + self.n / 9) % 7 < 3 { p.dot(sx, y + 2, rgb(mid)) } else if q.b == 1 { p.dot(sx, y + 2, rgb(low)) }

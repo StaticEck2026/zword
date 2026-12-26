@@ -1,0 +1,1 @@
+S=/tmp/claude-0/s/646528821162/scratchpad; cd $S/ast/hdgame/rs; timeout 100 cargo build --release -p hdtest 2>&1 | grep -E "^error" -A9 | head -60; cp target/release/screens $S/ast/hd3/sc; cp target/release/hdtest $S/ast/hd2/ht

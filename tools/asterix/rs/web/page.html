@@ -14,18 +14,19 @@ canvas{display:block;image-rendering:pixelated;background:#000}
 #go small{display:block;margin-top:8px;font:500 14px/1.5 system-ui,sans-serif;color:#cfc6e6}
 #pads{display:none;width:100%;max-width:560px;padding:0 18px;justify-content:space-between;align-items:center}
 .touch #pads{display:flex}
-#cross{position:relative;width:168px;height:168px;border-radius:50%;background:#1b1830}
+#pads{--c:min(230px,50vmin)}
+#cross{position:relative;width:var(--c);height:var(--c);border-radius:50%;background:#1b1830;box-shadow:inset 0 0 0 3px #f2ecff88}
 #cross i{position:absolute;background:#3a3460;border-radius:9px}
-#cross i:nth-child(1){left:57px;top:10px;width:54px;height:148px}
-#cross i:nth-child(2){left:10px;top:57px;width:148px;height:54px}
-#cross b{position:absolute;left:66px;top:66px;width:36px;height:36px;border-radius:50%;background:#554c8a;pointer-events:none}
-.bt{border:0;border-radius:50%;background:#7a2f4d;color:#ffe9f1;font:700 24px/1 system-ui,sans-serif;width:78px;height:78px}
+#cross i:nth-child(1){left:34%;top:6%;width:32%;height:88%}
+#cross i:nth-child(2){left:6%;top:34%;width:88%;height:32%}
+#cross b{position:absolute;left:39%;top:39%;width:22%;height:22%;border-radius:50%;background:#554c8a;pointer-events:none}
+.bt{border:3px solid #f2ecff88;border-radius:50%;background:#7a2f4d;color:#ffe9f1;font:700 28px/1 system-ui,sans-serif;width:calc(var(--c)*.5);height:calc(var(--c)*.5)}
 .bt.on{background:#c24c79}
 #two{display:flex;gap:16px;align-items:flex-end}#one_{margin-bottom:0}#two .bt:last-child{margin-bottom:30px}
 #pause{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));border:0;border-radius:18px;padding:9px 16px;background:#1b1830;color:#cfc6e6;font:600 14px/1 system-ui,sans-serif;z-index:2}
 body:not(.touch) #pause{display:none}
 @media (orientation:portrait){.touch #pads{margin-top:6vh}}
-@media (orientation:landscape){.touch #pads{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));max-width:none;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}.touch #pads>*{pointer-events:auto;opacity:.82}#two{flex-direction:column-reverse;align-items:flex-end;gap:12px}#two .bt:last-child{margin:0 46px 0 0}}
+@media (orientation:landscape){.touch #pads{position:fixed;left:0;right:0;bottom:calc(16vh + env(safe-area-inset-bottom));max-width:none;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}.touch #pads>*{pointer-events:auto;opacity:.66}#two{flex-direction:column-reverse;align-items:flex-end;gap:12px}#two .bt:last-child{margin:0 calc(var(--c)*.42) 0 0}}
 </style>
 </head>
 <body>
@@ -120,7 +121,7 @@ function fingersNow() {
     if (t.what === "cross") {
       const r = cross.getBoundingClientRect(), dx = t.x - r.left - r.width / 2, dy = t.y - r.top - r.height / 2, d = Math.hypot(dx, dy);
       if (d > 14) { const w = Math.atan2(dy, dx) * 180 / Math.PI; if (Math.abs(w) < 62) fingers |= 8; if (Math.abs(w) > 118) fingers |= 4; if (w > 38 && w < 142) fingers |= 2; if (w < -38 && w > -142) fingers |= 1; }
-      const k = Math.min(1, 44 / (d || 1)); kx = dx * k; ky = dy * k;
+      const k = Math.min(1, cross.clientWidth * .26 / (d || 1)); kx = dx * k; ky = dy * k;
     } else fingers |= t.what === "b1" ? 16 : 32;
   }
   knob.style.transform = `translate(${kx}px,${ky}px)`;
@@ -139,7 +140,7 @@ $("pause").addEventListener("pointerdown", e => { e.preventDefault(); if (state)
 for (const v of ["touchstart", "touchmove", "contextmenu", "gesturestart", "dblclick"]) document.addEventListener(v, e => { if (!(e.target.closest && e.target.closest("#go"))) e.preventDefault(); }, { passive: false });
 
 function size() {
-  const t = document.body.classList.contains("touch"), wide = innerWidth > innerHeight, w = innerWidth, h = innerHeight - (t && !wide ? 250 : 0), d = devicePixelRatio || 1;
+  const t = document.body.classList.contains("touch"), wide = innerWidth > innerHeight, w = innerWidth, w_ = w, h = innerHeight - (t && !wide ? Math.min(230, w_ * .5) + 40 : 0), d = devicePixelRatio || 1;
   let z = Math.min(w / now.w, h / now.h) * d; if (z > 2) z = Math.floor(z);
   canvas.style.width = now.w * z / d + "px"; canvas.style.height = now.h * z / d + "px";
 }
