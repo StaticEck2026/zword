@@ -1,5 +1,6 @@
 //! Window, loudspeaker, keyboard and controllers for Windows and Linux.
 #![windows_subsystem = "windows"]
+mod tube;
 use asterix_game::{Host, Input, Screen, Sound, Synth, MOST};
 use sdl2::audio::{AudioCallback, AudioSpecDesired};
 use sdl2::controller::{Axis, Button, GameController};
@@ -62,9 +63,10 @@ impl AudioCallback for Speaker {
 
 fn main() -> Result<(), String> {
     // --test N FILE: runs N pictures without waiting and writes the last one; with - as FILE it runs at normal speed
-    // and writes the seconds it took to the file "seconds". For checking a build.
+    // and writes the seconds it took to the file "seconds". A second file gets the whole window as it looks. For checking a build.
     let args: Vec<String> = std::env::args().collect();
     let test = args.iter().position(|a| a == "--test").map(|i| (args[i + 1].parse::<u32>().unwrap(), args[i + 2].clone()));
+    let window_photo = args.iter().position(|a| a == "--test").and_then(|i| args.get(i + 3).cloned());
 
     sdl2::hint::set("SDL_RENDER_SCALE_QUALITY", "0");
     let sdl = sdl2::init()?;
@@ -76,6 +78,11 @@ fn main() -> Result<(), String> {
     let mut both = Vec::new();
     for size in [(256, 192), (320, 180)] { both.push((size, maker.create_texture_streaming(PixelFormatEnum::RGB24, size.0 as u32, size.1 as u32).map_err(|e| e.to_string())?)) }
     sdl.mouse().show_cursor(false);
+    // the look of an old television: on at first; what one chose last is remembered in a small file
+    let note = sdl2::filesystem::pref_path("asterix", "asterix").ok().map(|p| std::path::Path::new(&p).join("television"));
+    let mut crt = note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).map_or(true, |t| t.trim() != "off");
+    let mut glass = tube::Tube::new(&maker, canvas.info().flags & sdl2::sys::SDL_RendererFlags::SDL_RENDERER_SOFTWARE as u32 != 0);
+    let mut moved: Option<Instant> = Some(Instant::now());   // the mouse pointer shows for a while after the mouse has moved
 
     let speaker = Arc::new(Mutex::new(VecDeque::new()));
     let (out, pictures) = sync_channel(1);
@@ -112,11 +119,21 @@ fn main() -> Result<(), String> {
         let (w, h) = canvas.output_size()?;
         let zoom = (w as f32 / wide as f32).min(h as f32 / high as f32);
         // whole dots where there is room for them
-        let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
+        let zoom = if zoom >= 1.0 && !crt { zoom.floor() } else { zoom };
         let (tw, th) = ((wide as f32 * zoom) as u32, (high as f32 * zoom) as u32);
         canvas.set_draw_color(Color::RGB(0, 0, 0));
         canvas.clear();
-        canvas.copy(texture, None, sdl2::rect::Rect::new((w as i32 - tw as i32) / 2, (h as i32 - th as i32) / 2, tw, th))?;
+        let to = sdl2::rect::Rect::new((w as i32 - tw as i32) / 2, (h as i32 - th as i32) / 2, tw, th);
+        // a graphics driver that cannot do it: the plain picture
+        if crt && glass.draw(&mut canvas, texture, &picture[..], wide, high, to).is_err() { crt = false }
+        if !crt { canvas.copy(texture, None, to)? }
+        let place = tube::button(w, h, to);
+        if moved.is_some_and(|m| m.elapsed() > Duration::from_secs(3)) { moved = None; sdl.mouse().show_cursor(false) }
+        tube::draw_button(&mut canvas, place, crt)?;
+        if let Some((file, _)) = window_photo.as_ref().zip(test.as_ref()).filter(|(_, t)| count + 1 == t.0) {
+            let p = canvas.read_pixels(None, PixelFormatEnum::RGB24)?;
+            let mut o = format!("P6 {w} {h} 255\n").into_bytes(); o.extend(p); std::fs::write(file, o).map_err(|e| e.to_string())?;
+        }
         canvas.present();
 
         count += 1;
@@ -136,6 +153,7 @@ fn main() -> Result<(), String> {
         }
         // the buttons are read last, so that they count for the very next picture
         let mut input = Input::default();
+        let was = crt;
         for e in events.poll_iter() {
             match e {
                 Event::Quit { .. } => return Ok(()),
@@ -146,14 +164,25 @@ fn main() -> Result<(), String> {
                     Keycode::Return if keymod.intersects(Mod::LALTMOD | Mod::RALTMOD) => { full = !full; canvas.window_mut().set_fullscreen(if full { FullscreenType::Desktop } else { FullscreenType::Off })? }
                     Keycode::Return | Keycode::P => input.pause = true,
                     Keycode::R => input.restart = true,
+                    Keycode::C => crt = !crt,
                     _ => {}
                 },
                 Event::ControllerDeviceAdded { which, .. } => if let Ok(c) = pads.open(which) { open.push(c) },
                 Event::ControllerDeviceRemoved { which, .. } => open.retain(|c| c.instance_id() != which),
                 Event::ControllerButtonDown { button: Button::Start, .. } => input.pause = true,
+                Event::ControllerButtonDown { button: Button::Back, .. } => crt = !crt,
+                Event::MouseMotion { .. } => { if moved.is_none() { sdl.mouse().show_cursor(true) } moved = Some(Instant::now()) }
+                Event::MouseButtonDown { x, y, .. } => {
+                    // the window may count in larger steps than the picture on it
+                    let (ww, wh) = canvas.window().size();
+                    let at = (x * w as i32 / ww.max(1) as i32, y * h as i32 / wh.max(1) as i32);
+                    if place.contains_point(at) { crt = !crt }
+                    moved = Some(Instant::now());
+                }
                 _ => {}
             }
         }
+        if crt != was { if let Some(n) = &note { let _ = std::fs::write(n, if crt { "on" } else { "off" }); } }
         let k = events.keyboard_state();
         let key = |s: &[Scancode]| s.iter().any(|&s| k.is_scancode_pressed(s));
         let pad = |b: Button| open.iter().any(|c| c.button(b));

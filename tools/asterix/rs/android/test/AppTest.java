@@ -56,7 +56,7 @@ public class AppTest {
 
     /** The tap pattern of the desktop version's --test, given with a finger on button 1: picture 1500 must be the same. */
     @Test public void samePicture() throws Exception {
-        Pad p = m.pad;
+        Pad p = m.pad; m.game.crt = false;
         for (int n = 1; n < 1500; n++) {
             if (n % 60 == 0) finger(MotionEvent.ACTION_DOWN, p.oneX, p.oneY);
             if (n % 60 == 3) finger(MotionEvent.ACTION_UP, p.oneX, p.oneY);
@@ -70,7 +70,8 @@ public class AppTest {
         int at = want.length - w * h * 3, bad = 0;
         System.out.println("size " + w + " x " + h);
         for (int i = 0; i < w * h; i++) { int q = b.getPixel(i % w, i / w); if (Color.red(q) != (want[at + 3 * i] & 255) || Color.green(q) != (want[at + 3 * i + 1] & 255) || Color.blue(q) != (want[at + 3 * i + 2] & 255)) bad++; }
-        photo("tablet-sideways", 2560, 1600); photo("tablet-upright", 1600, 2560); photo("small-tablet", 1280, 800); photo("phone-sideways", 2400, 1080); photo("phone-upright", 1080, 2400);
+        photo("flat-tablet", 2560, 1600); m.pad.crt(true);
+        photo("tablet-sideways", 2560, 1600); photo("tablet-169", 1920, 1080); photo("tablet-upright", 1600, 2560); photo("small-tablet", 1280, 800); photo("phone-sideways", 2400, 1080); photo("phone-upright", 1080, 2400);
         System.out.println("pictures " + m.game.shown + ", different dots " + bad);
         assertEquals(0, bad);
     }
@@ -89,6 +90,21 @@ public class AppTest {
             for (float[] k : new float[][]{{p.crossX, p.crossY, p.crossR}, {p.oneX, p.oneY, p.buttonR}, {p.twoX, p.twoY, p.buttonR}, {p.pauseX, p.pauseY, p.pauseR}})
                 assertTrue(s[0] + "x" + s[1], k[0] - k[2] >= 0 && k[0] + k[2] <= s[0] && k[1] - k[2] >= 0 && k[1] + k[2] <= s[1]);
         }
+    }
+    /** The television look: on at first, a tap on its button switches it, and it is remembered. */
+    @Test public void crt() throws Exception {
+        Pad p = m.pad; assertTrue(m.game.crt);
+        for (int[] s : new int[][]{{2560, 1600}, {1600, 2560}, {1920, 1080}, {2400, 1080}, {1080, 2400}, {1024, 600}}) {
+            lay(s[0], s[1]);
+            assertTrue(p.crtX - p.crtW > s[0] / 2f && p.crtX + p.crtW <= s[0] && p.crtY - p.crtH >= 0 && p.crtY + p.crtH < p.pauseY - p.pauseR);
+            boolean was = m.game.crt;
+            finger(MotionEvent.ACTION_DOWN, p.crtX, p.crtY); assertEquals(!was, m.game.crt); assertEquals(0, m.game.fingers); finger(MotionEvent.ACTION_UP, p.crtX, p.crtY); assertEquals(!was, m.game.crt);
+            finger(MotionEvent.ACTION_DOWN, p.pauseX, p.pauseY); assertEquals(!was, m.game.crt); finger(MotionEvent.ACTION_UP, p.pauseX, p.pauseY);
+        }
+        m.pad.crt(false); assertFalse(m.getSharedPreferences("look", 0).getBoolean("crt", true));
+        Main again = Robolectric.buildActivity(Main.class).create().get(); assertFalse(again.game.crt);
+        m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C)); assertTrue(m.game.crt);
+        long t = System.nanoTime(); Tube.shade(2560, 1440, 180, 16 / 9.0); System.out.println("shade made in " + (System.nanoTime() - t) / 1000000 + " ms");
     }
     @Test public void keysAndPads() throws Exception {
         int[][] k = {{KeyEvent.KEYCODE_DPAD_LEFT, Game.LEFT}, {KeyEvent.KEYCODE_BUTTON_A, Game.TWO}, {KeyEvent.KEYCODE_BUTTON_X, Game.ONE}, {KeyEvent.KEYCODE_SPACE, Game.TWO}};

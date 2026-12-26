@@ -10,13 +10,13 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** The touch buttons: a cross on the left, 1 and 2 on the right, pause in the corner. */
+/** The touch buttons: a cross on the left, 1 and 2 on the right, pause and the switch for the television look in the corner. */
 public class Pad extends View {
     private final Game game;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Rect picture = new Rect();
-    float crossX, crossY, crossR, oneX, oneY, twoX, twoY, buttonR, pauseX, pauseY, pauseR;
+    float crossX, crossY, crossR, oneX, oneY, twoX, twoY, buttonR, pauseX, pauseY, pauseR, crtX, crtY, crtW, crtH;
     private float knobX, knobY;
     private boolean hidden;
     private int before;
@@ -27,7 +27,7 @@ public class Pad extends View {
         float dp = getResources().getDisplayMetrics().density, small = Math.min(w, h);
         // thumb size: as wide as a thumb can roll, on a tablet and on a phone alike; it may lie on the picture, one can see through it
         crossR = Math.min(124 * dp, small * .25f);
-        Game.fit(w, h, 320, 180, picture);
+        Game.fit(w, h, 320, 180, true, picture);
         buttonR = crossR * .56f;
         pauseR = Math.max(24 * dp, crossR * .24f);
         float side = Math.min(26 * dp, w * .02f);
@@ -38,9 +38,20 @@ public class Pad extends View {
         twoY = crossY - crossR * .46f;
         oneX = twoX - buttonR * 2.1f;
         oneY = crossY + crossR * .40f;
-        pauseX = w - 14 * dp - pauseR;
-        // below the row of figures, so that it hides none of them
-        pauseY = w >= h && picture.right > pauseX - pauseR ? picture.top + picture.height() * .19f + pauseR : 14 * dp + pauseR;
+        // the switch for the television look: in the corner, where the screen has room beside the picture, else below the row of figures, so that it hides none of them
+        crtW = 32 * dp; crtH = 15 * dp;
+        crtX = w - 8 * dp - crtW;
+        boolean covers = w >= h && picture.right - picture.width() * .03f > crtX - crtW && picture.top < 34 * dp;
+        crtY = covers ? picture.top + picture.height() * .15f + crtH : 6 * dp + crtH;
+        pauseX = w - 12 * dp - pauseR;
+        pauseY = Math.max(crtY + crtH + 10 * dp + pauseR, w >= h && picture.right > pauseX - pauseR ? picture.top + picture.height() * .15f + pauseR : 0);
+    }
+
+    /** Switches the look of an old television on or off and remembers it. */
+    void crt(boolean on) {
+        game.crt = on;
+        getContext().getSharedPreferences("look", Context.MODE_PRIVATE).edit().putBoolean("crt", on).apply();
+        invalidate();
     }
 
     void hide() { if (!hidden) { hidden = true; letGo(); } }
@@ -77,6 +88,10 @@ public class Pad extends View {
             game.once(Game.PAUSE);
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         }
+        if (press && Math.abs(e.getX(which) - crtX) < crtW * 1.25f && Math.abs(e.getY(which) - crtY) < crtH * 1.4f) {
+            crt(!game.crt);
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        }
         int b = 0;
         knobX = knobY = 0;
         if (what != MotionEvent.ACTION_UP && what != MotionEvent.ACTION_CANCEL)
@@ -105,6 +120,16 @@ public class Pad extends View {
         round(c, twoX, twoY, "2", (before & Game.TWO) != 0);
         p.setColor(0x7a1b1830);
         c.drawCircle(pauseX, pauseY, pauseR, p);
+        // the switch: a small screen with its name, lit when it is on
+        r.set(crtX - crtW, crtY - crtH, crtX + crtW, crtY + crtH);
+        p.setColor(game.crt ? 0xb0276b4a : 0x8a1b1830);
+        c.drawRoundRect(r, crtH * .55f, crtH * .55f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2, crtH * .1f)); p.setColor(game.crt ? 0xd0b8ffd6 : 0x90f2ecff);
+        c.drawRoundRect(r, crtH * .55f, crtH * .55f, p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(crtX - crtW * .66f, crtY, crtH * .28f, p);
+        p.setColor(game.crt ? 0xffffffff : 0xc0e9e4f5); p.setTextSize(crtH * 1.05f);
+        c.drawText("CRT", crtX + crtW * .16f, crtY + crtH * .37f, p);
         rim(c, crossX, crossY, crossR);
         rim(c, oneX, oneY, buttonR);
         rim(c, twoX, twoY, buttonR);

@@ -25,6 +25,9 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     static final double PICTURE = 1e9 / 49.7015;
 
     volatile int keys, stick, fingers;
+    /** the look of an old television */
+    volatile boolean crt;
+    private final Tube tube = new Tube();
     private int once;
     private final Object lock = new Object();
     private final ByteBuffer dots = ByteBuffer.allocateDirect(320 * 192 * 4).order(ByteOrder.nativeOrder());
@@ -62,10 +65,11 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         return q.get(0) == 0;
     }
 
-    /** Where the picture goes: as large as it fits, in whole steps so that every dot has the same size. */
-    static void fit(int w, int h, int bw, int bh, Rect to) {
+    /** Where the picture goes: as large as it fits, in whole steps so that every dot has the same size. A curved picture: as large as it fits. */
+    static void fit(int w, int h, int bw, int bh, boolean crt, Rect to) {
         float z = Math.min(w / (float) bw, h / (float) bh);
-        if (z >= 1) z = (float) Math.floor(z);
+        // a curved picture has no even steps anyway: it may fill the screen
+        if (z >= 1 && !crt) z = (float) Math.floor(z);
         int pw = (int) (bw * z), ph = (int) (bh * z), x = (w - pw) / 2, y = w >= h ? (h - ph) / 2 : Math.min((h - ph) / 2, h / 10);
         to.set(x, y, x + pw, y + ph);
     }
@@ -138,8 +142,8 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         dots.position(0);
         picture.copyPixelsFromBuffer(dots);
         c.drawColor(Color.BLACK);
-        fit(c.getWidth(), c.getHeight(), picture.getWidth(), picture.getHeight(), place);
-        c.drawBitmap(picture, null, place, sharp);
+        fit(c.getWidth(), c.getHeight(), picture.getWidth(), picture.getHeight(), crt, place);
+        if (crt) tube.draw(c, picture, place); else c.drawBitmap(picture, null, place, sharp);
     }
     private void draw() {
         SurfaceHolder h = getHolder();
