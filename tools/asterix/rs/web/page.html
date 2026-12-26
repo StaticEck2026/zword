@@ -50,16 +50,17 @@ body:not(.basic) #b1.on{background-image:var(--b7)}body:not(.basic) #b2{backgrou
   <button id="set" title="Settings">Settings</button>
   <button id="pause">Pause</button>
   <div id="view"><canvas id="c" width="256" height="192"></canvas><canvas id="t"></canvas>
-    <button id="go">Play<small id="how">Arrow keys move &middot; X jumps &middot; Z hits, and Up + Z throws a potion<br>Enter pauses &middot; F full screen &middot; C old television on or off &middot; controllers work too</small></button></div>
+    <button id="go">Play<small id="how">Arrow keys move &middot; X jumps &middot; Z hits, and Up + Z throws a potion<br>Enter pauses &middot; F full screen &middot; C old television &middot; B soft distance &middot; controllers work too</small></button></div>
   <div id="pads"><div id="cross"><i></i><i></i><b></b></div><div id="two"><button class="bt" id="b1">1</button><button class="bt" id="b2">2</button></div></div>
-  <div id="shade"><canvas id="board" width="168" height="96"></canvas></div>
+  <div id="shade"><canvas id="board" width="168" height="134"></canvas></div>
 </div>
 <script>
 const GAME = "@@WASM@@";
 const $ = i => document.getElementById(i), canvas = $("c"), ctx = canvas.getContext("2d"), kinds = [[256, 192], [320, 180]].map(([w, h]) => { const dots = ctx.createImageData(w, h); return { w, h, dots, px: new Uint32Array(dots.data.buffer) }; });
 let now = kinds[0];
-const colours = new Uint32Array(64);
-for (let c = 0; c < 64; c++) colours[c] = 0xff000000 | (c >> 4 & 3) * 85 << 16 | (c >> 2 & 3) * 85 << 8 | (c & 3) * 85;
+let dof = true;   // what lies far behind is a very little softer
+try { dof = localStorage.getItem("dof") !== "off"; } catch (e) {}
+function distance(on) { dof = on; try { localStorage.setItem("dof", dof ? "on" : "off"); } catch (e) {} if (x && state) show(); }
 const PICTURE = 1000 / 49.7015;
 let x, aside, state = 0, held = 0;            // state: 0 not started, 1 waiting for the next picture, 2 coming back
 const touch = matchMedia("(pointer:coarse)").matches || "ontouchstart" in window;
@@ -76,9 +77,9 @@ function run() {
   sound();
 }
 function show() {
-  const k = kinds[x.width() === 320 ? 1 : 0], p = new Uint8Array(x.memory.buffer, x.picture(), k.w * k.h);
+  const k = kinds[x.width() === 320 ? 1 : 0], at = x.picture(dof), p = new Uint32Array(x.memory.buffer, at, k.w * k.h);   // in this order: the memory may grow
   if (k !== now) { now = k; canvas.width = k.w; canvas.height = k.h; size(); }
-  for (let i = 0; i < p.length; i++) k.px[i] = colours[p[i]];
+  k.px.set(p);
   if (crt) tube(k); else ctx.putImageData(k.dots, 0, 0);
 }
 
@@ -167,6 +168,7 @@ addEventListener("keydown", e => {
   if (e.code === "Enter" || e.code === "KeyP") { if (state) once |= 64; e.preventDefault(); if (!state) begin(); }
   if (e.code === "KeyR") once |= 128;
   if (e.code === "KeyC") television(!crt);
+  if (e.code === "KeyB") distance(!dof);
   if (e.code === "KeyF") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
 });
 addEventListener("keyup", e => down.delete(e.code));
@@ -216,9 +218,9 @@ function dress() { document.body.classList.toggle("basic", controls === 1); docu
 function settings(open) {
   still = open; $("shade").classList.toggle("open", open); T.clear(); fingersNow();
   if (!open) return;
-  const b = $("board"), z = Math.max(1, Math.floor(Math.min(innerWidth * .94 / 168, innerHeight * .9 / 96, 5) * 2) / 2);
-  b.style.width = 168 * z + "px"; b.style.height = 96 * z + "px";
-  b.getContext("2d").putImageData(boards[2 * controls + (crt ? 1 : 0)], 0, 0);
+  const b = $("board"), z = Math.max(1, Math.floor(Math.min(innerWidth * .94 / 168, innerHeight * .94 / 134, 5) * 2) / 2);
+  b.style.width = 168 * z + "px"; b.style.height = 134 * z + "px";
+  b.getContext("2d").putImageData(boards[4 * controls + (dof ? 2 : 0) + (crt ? 1 : 0)], 0, 0);
 }
 $("set").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (x) settings(true); });
 $("shade").addEventListener("pointerdown", e => {
@@ -226,7 +228,8 @@ $("shade").addEventListener("pointerdown", e => {
   const r = $("board").getBoundingClientRect(), k = 168 / r.width, c = x.choice(Math.floor((e.clientX - r.left) * k), Math.floor((e.clientY - r.top) * k));
   if (c >= 1 && c <= 3) { controls = c - 1; try { localStorage.setItem("touch", controls); } catch (_) {} dress(); size(); }
   if (c === 4 || c === 5) television(c === 4);
-  settings(c !== 6 && e.target.id === "board");
+  if (c === 6 || c === 7) distance(c === 6);
+  settings(c !== 8 && e.target.id === "board");
 });
 dress();
 // with a controller or a keyboard nothing on the screen is needed; a touch, or the controller going away, brings it back
@@ -278,7 +281,7 @@ document.addEventListener("visibilitychange", () => { if (ac) document.hidden ? 
   const s = atob(GAME), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
   x = (await WebAssembly.instantiate(b, { page })).instance.exports; aside = x.aside();
   // the buttons in the corner are drawn by the game, of the same wood and bronze as its row of figures
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 22; i++) {
     const at = x.button(i), n = x.button_size(), c = document.createElement("canvas"); c.width = n & 65535; c.height = n >> 16;
     const dots = new ImageData(new Uint8ClampedArray(x.memory.buffer.slice(at, at + c.width * c.height * 4)), c.width, c.height);
     if (i > 9) { boards.push(dots); continue; }

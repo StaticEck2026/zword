@@ -18,10 +18,13 @@ struct Piece { x: usize, y: usize, w: usize, h: usize, dx: i32, dy: i32, how: u8
 /// when a part of the new picture is to be seen; `colour`: 255 or the colour that must differ from the ground
 struct Mark { cells: Vec<Cell>, not: bool, colour: u8 }
 struct Entry { states: u32, dx: i32, dy: i32, up: i32, under: usize, edged: bool, brown: bool, full: u8, cells: Vec<Cell>, pieces: Vec<Piece>, marks: Vec<Mark> }
-struct Scene { number: usize, sky: Vec<u8>, sheets: Vec<Sheet>, movers: Vec<Mover>, swarms: Vec<Swarm>, over: Vec<Sheet>, front: Vec<Sheet>, mask: Vec<u8> }
+struct Scene { number: usize, sky: Vec<u8>, sheets: Vec<Sheet>, movers: Vec<Mover>, swarms: Vec<Swarm>, over: Vec<Sheet>, front: Vec<Sheet>, mask: Vec<u8>, /// so many layers are out of focus, the sky counted; 0: none
+    far: usize }
 pub struct Screens { entries: Vec<Entry>, small: Vec<Small>, scene: Option<Box<Scene>>, time: i32, pub number: usize }
 
 const GROUND: usize = 3;
+/// the pages of the story, the map, the written pages
+const FLAT: [usize; 5] = [16, 17, 18, 20, 26];
 fn cells(r: &mut Reader) -> Vec<Cell> { let n = r.u8(); (0..n).map(|_| Cell { at: r.u16(), tile: r.u16() as u16, look: (r.u16() | r.u16() << 16) as u32 }).collect() }
 fn bright(c: u8) -> u8 { (c & 3).max(c >> 2 & 3).max(c >> 4 & 3) }
 /// old paper: the ending shows its last pictures in four browns
@@ -81,9 +84,10 @@ impl Screens {
             if k > 0 { s.sheets[k - 1].show(&mut p, t) }
             for m in s.movers.iter().filter(|m| m.slot as usize == k) { m.draw(&mut p, &self.small, t, 0.0) }
             for m in s.swarms.iter().filter(|m| m.slot as usize == k) { m.draw(&mut p, &self.small, t, 0.0) }
+            if k < s.far { p.far(if k == 0 { 3 } else if k * 2 < s.far { 2 } else { 1 }) }
         }
         for (i, o) in s.over.iter().enumerate().take(e.under) { if on[i] { o.show(&mut p, t) } }
-        for d in p.dots.iter_mut() { *d = light(*d) }
+        for d in p.dots.iter_mut() { *d = light(*d & 63) | *d & 0xc0 }
 
         // what lives in the old picture
         let dot = |x: i32, y: i32| -> usize {
@@ -182,6 +186,10 @@ impl Scene {
         for s in &mut swarms { s.left = r.u16() as f32 }
         let (over, front) = (list(r, Sheet::read), list(r, Sheet::read));
         let mask = if r.u8() != 0 { r.take(192 * 256 / 8) } else { Vec::new() };
-        Scene { number, sky, sheets, movers, swarms, over, front, mask }
+        // the last ground is the one the people stand on: what lies behind it is far away, with the trees on it begins what is near.
+        // A page or a map on a table lies all at the same distance.
+        let mut grounds = sheets.iter().enumerate().filter(|s| s.1.is_ground()).map(|s| s.0 + 1).rev();
+        let far = if FLAT.contains(&number) || grounds.next().is_none() { 0 } else { grounds.next().unwrap_or(0) + 1 };
+        Scene { number, sky, sheets, movers, swarms, over, front, mask, far }
     }
 }

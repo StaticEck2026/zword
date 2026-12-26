@@ -5,6 +5,7 @@
 //! * `fixes`: mistakes of the original that are put right
 //! * `screen`: draws the picture
 //! * `wide`: draws the first level with new scenery
+//! * `dof`: makes what is far away a very little softer
 //! * `sound`: makes the sound
 #![allow(clippy::all, unused_variables)]
 #![no_std] // needs nothing from an operating system, so it runs anywhere
@@ -24,12 +25,14 @@ mod screen;
 mod sound;
 mod state;
 mod table_jumps;
+mod dof;
 mod land;
 mod objects;
 mod plates;
 mod screens;
 mod wide;
 pub use plates::{button_colours, panel_at, BUTTONS, PANEL};
+pub use dof::Dof;
 pub use screen::{Screen, HEIGHT, MOST, WIDTH};
 pub use sound::{Sound, Synth};
 pub use state::{Game, Host, Input};

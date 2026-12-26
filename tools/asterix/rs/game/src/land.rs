@@ -21,6 +21,8 @@ pub struct Sheet { x: f32, drift: f32, around: bool, y0: usize, w: usize, dots: 
 impl Sheet {
     /// where it stands by itself
     pub fn show(&self, p: &mut Paper, n: i32) { self.draw(p, (n as f32 * self.drift) as i32, n as f32, 1.0) }
+    /// does it reach down to the lower edge, all along it?
+    pub fn is_ground(&self) -> bool { self.w > 0 && self.y0 + self.dots.len() / self.w >= TALL && self.dots[self.dots.len() - self.w..].iter().filter(|&&d| d == NONE).count() * 7 < self.w }
     pub fn read(r: &mut Reader) -> Sheet {
         let (x, drift, around, y0, h, w) = (r.f32(), r.f32(), r.u8() != 0, r.u8(), r.u8(), r.u16());
         let dots = r.take(w * h);
@@ -156,6 +158,9 @@ impl Back {
             if k > 0 { let s = &self.sheets[k - 1]; s.draw(p, (cam as f32 * s.x + t * s.drift) as i32, t, 1.0) }
             for m in self.movers.iter().filter(|m| m.slot as usize == k) { m.draw(p, small, n, cam as f32) }
             for m in self.swarms.iter().filter(|m| m.slot as usize == k) { m.draw(p, small, n, cam as f32) }
+            // what hardly moves along is far away
+            let x = if k > 0 { self.sheets[k - 1].x } else { 0.0 };
+            p.far(if x < 0.16 { 3 } else if x < 0.5 { 2 } else { 1 });
         }
     }
 }
@@ -337,10 +342,12 @@ impl Land {
         let mut p = Paper { dots: picture };
         let v = Eye { room, left, n, t, small: s };
         v.movers(&mut p, 3);
+        p.far(2);
         v.sheet(&mut p, &room.wall);
         v.lights(&mut p);
         v.movers(&mut p, 0);
         for m in room.swarms.iter().filter(|m| m.slot == 0) { m.draw(&mut p, s, n, left as f32) }
+        p.far(1);
         for (k, (x, y, leaf)) in room.doors.iter().enumerate() {
             // the door slides up behind its arch
             let open = if number == self.now { self.open.get(k).copied().unwrap_or(0) } else { 0 };
@@ -369,7 +376,7 @@ impl Land {
             }
         }
         v.sheet(&mut p, &room.level);
-        for (x, y, _, under) in &changed { for j in 0..16 { for i in 0..16 { let c = under[(j * 16 + i) as usize]; if c != NONE { p.dot(x + i, y + j, c) } } } }
+        for (x, y, _, under) in &changed { for j in 0..16 { for i in 0..16 { p.dot(x + i, y + j, under[(j * 16 + i) as usize]) } } }
         for cx in ((left - room.pad).max(0) >> 4)..=(left - room.pad + WIDE as i32) >> 4 {
             for cy in 0..10 {
                 let Some(&b) = map.get((cx * 10 + cy) as usize) else { continue };
@@ -386,10 +393,13 @@ impl Land {
         v.movers(&mut p, 1);
         for m in room.swarms.iter().filter(|m| m.slot == 1) { m.draw(&mut p, s, n, left as f32) }
         v.items(&mut p);
+        v.jets(&mut p, false);
+        v.quicksand(&mut p);
         v.flowers(&mut p, 0);
         v.blades(&mut p, 0);
         let before = room.items.iter().any(|i| i.what == 4).then(|| p.dots.to_vec());
         people(&mut p, figures, shift, left, &room.roots);
+        v.jets(&mut p, true);
         v.blades(&mut p, 1);
         v.flowers(&mut p, 1);
         if let Some(b) = before { v.sink(&mut p, &b, figures, shift); v.surfaces(&mut p) }
@@ -418,7 +428,7 @@ impl Land {
                 let d = &mut p.dots[y as usize * WIDE + x as usize];
                 let q = k as f32 / 8.0 * 1.25 - 0.1;
                 let steps = floorf(q * 3.0 + mixed(x + left, y) * 0.9) as u8;
-                let mut c = 0;
+                let mut c = *d & 0xc0;
                 for s in [0, 2, 4] { c |= (*d >> s & 3).saturating_sub(steps) << s }
                 *d = c;
             }
@@ -497,6 +507,117 @@ impl Eye<'_> {
                 let u = rest(t * 0.0021 * between(j, 7, 0.6, 1.4) + luck(j + k as i32 * 9, 8), 1.0);
                 let g = 8.0 + u * 52.0;
                 p.dot(x + 8 + (g * 0.75 + sinf(t * 0.02 + j as f32) * half as f32 * 0.7) as i32, y + g as i32, rgb(0xFFFFAA));
+            }
+        }
+    }
+
+    /// Water that shoots up out of the bottom and throws up whoever lands on it. The column climbs in zigzag bands, as in the old game;
+    /// on top it boils over and falls down on both sides. `front`: only the froth in front of the feet of those who stand on it.
+    fn jets(&self, p: &mut Paper, front: bool) {
+        let t = self.t;
+        let (dark, deep, blue, pale, white) = (rgb(0x00AAFF), rgb(0x55AAFF), rgb(0x55FFFF), rgb(0xAAFFFF), rgb(0xFFFFFF));
+        for (k, q) in self.items_of(11) {
+            // a, b: how wide the column and its head are; c: where the column ends
+            let (x, y, w, k) = (q.x - self.left, q.y, q.a, k as i32 * 97);
+            let (mid, half) = (x + w / 2, q.b / 2);
+            if mid + half < -30 || mid - half > WIDE as i32 + 30 { continue }
+            let round = |p: &mut Paper, cx: f32, cy: f32, r: f32, low: i32| {
+                let n = r as i32 + 1;
+                for dy in -n..=n { for dx in -n..=n {
+                    let (px, py) = (floorf(cx) as i32 + dx, floorf(cy) as i32 + dy);
+                    let (ex, ey) = (px as f32 + 0.5 - cx, py as f32 + 0.5 - cy);
+                    if ex * ex + ey * ey > r * r || py > low { continue }
+                    let light = 0.5 - (ey + ex * 0.4) / r * 0.55 + (mixed(px + self.left, py) - 0.5) * 0.35;
+                    p.dot(px, py, if light > 0.52 { white } else if light > 0.22 { pale } else if light > 0.04 { blue } else { deep });
+                } }
+            };
+            if front {
+                for j in 0..q.b / 5 {
+                    let u = rest(t * 0.045 * between(j + k, 31, 0.7, 1.4) + luck(j + k, 32), 1.0);
+                    let cx = (mid - half) as f32 + 3.0 + (j as f32 + luck(j + k, 33) * 0.6) * 5.0;
+                    round(p, cx, y as f32 + 4.5 - sinf(u * 3.14) * 1.6, 1.6 + sinf(u * 3.14) * 1.0, y + 7);
+                }
+                continue;
+            }
+            for i in -1..=w {
+                let px = x + i;
+                if !(0..WIDE as i32).contains(&px) { continue }
+                let side = i.min(w - 1 - i);
+                // two teeth side by side, a little uneven
+                let tooth = (i % 16 - 8).abs() as f32 * 0.55 + luck(i, 40 + k) * 2.2;
+                let slow = 1.45 - 0.25 * (1.0 - (side.max(0) as f32 / (w / 2) as f32));
+                for py in y + 8..q.c {
+                    let j = (py - y) as f32;
+                    let ripple = sinf(j * 0.22 + t * 0.31 + i as f32 * 0.9);
+                    if side < 0 { if ripple < 0.55 { continue } } else if side == 0 && ripple < -0.7 { continue }
+                    let u = rest(j - tooth + t * slow, 16.0);
+                    let streak = rest(j * 0.9 + t * between(i, 41 + k, 2.2, 3.4) + luck(i, 42 + k) * 60.0, 41.0);
+                    let mut c = if u < 3.6 { white } else if u < 7.6 { pale } else if u < 12.2 { blue } else { deep };
+                    if streak < 4.0 { c = white } else if streak > 36.0 && c != white { c = dark }
+                    if side <= 0 { c = if c == white { pale } else { deep } } else if side == 1 && c != white { c = blue }
+                    p.dot(px, py, c);
+                }
+            }
+            // what falls back beside the column
+            for j in 0..18 {
+                let s = if j & 1 == 0 { 1.0 } else { -1.0 };
+                let u = rest(t * between(j + k, 51, 0.014, 0.026) + luck(j + k, 52), 1.0);
+                let far = w as f32 / 2.0 + between(j + k, 53, 2.0, (half - w / 2) as f32 + 3.0) + u * between(j + k, 54, 0.0, 6.0);
+                let py = y as f32 + 9.0 + u * u * between(j + k, 55, 46.0, 130.0);
+                if py as i32 >= q.c { continue }
+                let px = (mid as f32 + s * far) as i32;
+                p.dot(px, py as i32, pale);
+                p.dot(px, py as i32 + 1, if u > 0.3 { blue } else { white });
+                if u > 0.5 { p.dot(px, py as i32 + 2, deep) }
+            }
+            for py in y + 6..y + 12 { for px in mid - half + 8..mid + half - 8 { p.dot(px, py, pale) } }
+            // the head: balls of foam that swell and sink back, the lower ones first
+            for row in [1, 0] {
+                let many = q.b / 9 - row;
+                for j in 0..many {
+                    let f = (j as f32 + 0.5) / many as f32 * 2.0 - 1.0;
+                    let swell = sinf(t * between(j + k, 61 + row, 0.10, 0.19) + luck(j + k, 63 + row) * 6.3);
+                    let r = 6.6 - f * f * 1.6 + swell * 1.2 - row as f32 * 0.8;
+                    let cx = mid as f32 + f * (half as f32 - 3.0 - row as f32 * 5.0) + sinf(t * 0.07 + j as f32 * 2.1) * 0.8;
+                    // the uppermost stay below the line one stands on
+                    round(p, cx, y as f32 + 1.0 + r + row as f32 * 5.0 + (1.0 - swell) * 0.5 + f * f * 2.0, r, 999);
+                }
+            }
+            // drops that are thrown up
+            for j in 0..9 {
+                let u = rest(t * between(j + k, 71, 0.020, 0.034) + luck(j + k, 72), 1.0);
+                let round = floorf(t * between(j + k, 71, 0.020, 0.034) + luck(j + k, 72)) as i32;
+                let px = mid as f32 + (luck(j + k, round + 73) * 2.0 - 1.0) * (half as f32 * 0.6 + u * 12.0);
+                let py = y as f32 + 2.0 - sinf(u * 3.14) * between(j + k, round + 74, 5.0, 15.0) + u * 8.0;
+                p.dot(px as i32, py as i32, if j & 1 == 0 { white } else { pale });
+                if j % 3 == 0 { p.dot(px as i32, py as i32 + 1, blue) }
+            }
+        }
+    }
+
+    /// Quicksand: it sinks in slow ripples, faster in the middle, and grains run down with it.
+    fn quicksand(&self, p: &mut Paper) {
+        let t = self.t;
+        let c = [rgb(0x550000), rgb(0xAA5500), rgb(0xFFAA00), rgb(0xFFAA55), rgb(0xFFFF55)];
+        for (_, q) in self.items_of(12) {
+            for i in 0..q.a {
+                let px = q.x - self.left + i;
+                if !(0..WIDE as i32).contains(&px) { continue }
+                let side = i.min(q.a - 1 - i);
+                // the hollow on top, and how far the middle of a ripple runs ahead
+                let deep = (side as f32 * 0.35).min(4.0);
+                let ahead = sinf(i as f32 * 0.19 + q.x as f32) * 2.6 + (side as f32 * 0.35).min(7.0);
+                let world = q.x + i;
+                for j in deep as i32..q.b {
+                    let u = rest(j as f32 - ahead - t * 0.26, 13.0);
+                    let grain = mixed(world, j - (t * 0.26) as i32 + q.y);
+                    let run = rest(j as f32 - t * between(world, 91, 0.5, 1.1) + luck(world, 92) * 53.0, 53.0);
+                    let mut k = if u < 1.2 { 1 } else if u < 3.4 { if grain < 0.5 { 1 } else { 2 } } else if u < 7.5 { if grain < 0.4 { 2 } else { 3 } } else if u < 11.0 { if grain < 0.72 { 3 } else { 2 } } else if grain < 0.35 { 4 } else { 3 };
+                    if run < 2.0 { k = 4 } else if run < 3.0 { k = 1 }
+                    if side < 2 && grain < 0.7 - side as f32 * 0.3 { k = 1 }
+                    if j as f32 <= deep + 1.0 { k = if grain < 0.6 { 1 } else { 0 } }
+                    p.dot(px, q.y + j, c[k]);
+                }
             }
         }
     }
@@ -614,7 +735,7 @@ impl Eye<'_> {
                         let k = y as usize * WIDE + sx as usize;
                         let c = p.dots[k];
                         if !clear { p.dots[k] = before[k] }
-                        else if c != before[k] { p.dots[k] = (c & 3).saturating_sub(1) | (c >> 2 & 3).max(1) << 2 | ((c >> 4 & 3) + 1).min(3) << 4 }
+                        else if (c ^ before[k]) & 63 != 0 { p.dots[k] = (c & 3).saturating_sub(1) | (c >> 2 & 3).max(1) << 2 | ((c >> 4 & 3) + 1).min(3) << 4 }
                     }
                 }
             }

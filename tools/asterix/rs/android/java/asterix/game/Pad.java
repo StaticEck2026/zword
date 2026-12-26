@@ -53,8 +53,8 @@ public class Pad extends View {
         crtW = 18 * dot; crtH = 8.5f * dot;
         crtX = w - 8 * dp - crtW;
         setW = 9.5f * dot; setX = crtX - crtW - 5 * dp - setW;
-        float z = Math.max(1, (float) Math.floor(Math.min(Math.min(w * .94f / 168, h * .9f / 96), Math.max(3, small / 180))));
-        board.set((int) (w / 2f - 84 * z), (int) (h / 2f - 48 * z), (int) (w / 2f - 84 * z) + 168 * z, (int) (h / 2f - 48 * z) + 96 * z);
+        float z = Math.max(1, (float) Math.floor(Math.min(Math.min(w * .94f / 168, h * .94f / 134), Math.max(3, small / 180))));
+        board.set((int) (w / 2f - 84 * z), (int) (h / 2f - 67 * z), (int) (w / 2f - 84 * z) + 168 * z, (int) (h / 2f - 67 * z) + 134 * z);
         boolean covers = w >= h && picture.right - picture.width() * .03f > setX - setW && picture.top < 34 * dp;
         crtY = covers ? picture.top + picture.height() * .17f + crtH : 6 * dp + crtH;
         pauseX = w - 12 * dp - pauseR;
@@ -66,6 +66,13 @@ public class Pad extends View {
         game.crt = on;
         getContext().getSharedPreferences("look", Context.MODE_PRIVATE).edit().putBoolean("tv", on).apply();
         game.again();
+        invalidate();
+    }
+    /** The same for the soft distance. */
+    void dof(boolean on) {
+        game.dof = on;
+        getContext().getSharedPreferences("look", Context.MODE_PRIVATE).edit().putBoolean("dof", on).apply();
+        game.next();
         invalidate();
     }
     void touch(int how) {
@@ -115,7 +122,8 @@ public class Pad extends View {
             int c = Game.choice((int) Math.floor((e.getX() - board.left) / z), (int) Math.floor((e.getY() - board.top) / z));
             if (c >= 1 && c <= 3) touch(c - 1);
             if (c == 4 || c == 5) crt(c == 4);
-            if (c == 6 || !board.contains(e.getX(), e.getY())) open(false);
+            if (c == 6 || c == 7) dof(c == 6);
+            if (c == 8 || !board.contains(e.getX(), e.getY())) open(false);
             if (c != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             return true;
         }
@@ -162,7 +170,7 @@ public class Pad extends View {
         put(c, 2, pauseX, pauseY, pauseR, pauseR);
         if (open) {
             c.drawColor(0x90000000);
-            c.drawBitmap(buttons[10 + 2 * touch + (game.crt ? 1 : 0)], null, board, dots);
+            c.drawBitmap(buttons[10 + 4 * touch + (game.dof ? 2 : 0) + (game.crt ? 1 : 0)], null, board, dots);
         }
     }
     private void put(Canvas c, int which, float x, float y, float w, float h) {

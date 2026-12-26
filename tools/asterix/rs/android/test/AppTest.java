@@ -120,8 +120,11 @@ public class AppTest {
             Thread.sleep(30); int n = m.game.shown; for (int i = 0; i < 20; i++) { now += (long) Game.PICTURE; m.game.doFrame(now); } Thread.sleep(50); assertEquals(n, m.game.shown);
             choose(80, 45); assertEquals(Pad.BASIC, p.touch); choose(130, 45); assertEquals(Pad.OFF, p.touch); choose(30, 45); assertEquals(Pad.WOOD, p.touch);
             choose(30, 78); assertTrue(m.game.crt); choose(80, 78); assertFalse(m.game.crt); assertTrue(p.open); assertEquals(0, m.game.fingers);
-            choose(130, 78); assertFalse(p.open); for (int i = 0; i < 5; i++) step(); assertTrue(m.game.shown >= n + 5);
+            n = m.game.shown; choose(80, 111); assertFalse(m.game.dof); Thread.sleep(60); assertEquals(n + 1, m.game.shown); choose(30, 111); assertTrue(m.game.dof); Thread.sleep(60); assertEquals(n + 2, m.game.shown); assertTrue(p.open);
+            choose(130, 111); assertFalse(p.open); for (int i = 0; i < 5; i++) step(); assertTrue(m.game.shown >= n + 7);
         }
+        p.dof(false); assertFalse(Robolectric.buildActivity(Main.class).create().get().game.dof); for (int i = 0; i < 3; i++) step(); photo("dof-off", 2560, 1600);
+        m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_B)); assertTrue(m.game.dof); for (int i = 0; i < 3; i++) step(); photo("dof-on", 2560, 1600);
         p.open(true); photo("settings-tablet", 2560, 1600); photo("settings-upright", 1080, 2400); m.onBackPressed(); assertFalse(p.open);
         p.touch(Pad.BASIC); photo("basic-tablet", 2560, 1600); assertTrue(shows((int) p.oneX, (int) p.oneY));
         p.touch(Pad.OFF); photo("off-tablet", 2560, 1600); assertFalse(shows((int) p.oneX, (int) p.oneY)); assertFalse(shows((int) p.crossX, (int) p.crossY)); assertTrue(shows((int) p.setX, (int) p.crtY)); assertTrue(shows((int) p.pauseX, (int) p.pauseY));

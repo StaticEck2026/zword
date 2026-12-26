@@ -34,7 +34,7 @@ def roompart(W,A,c,backs):
     o+=ix(c.level).tobytes()+ix(c.back).tobytes()+c.zone.astype("u1").tobytes()
     o+=b"\1"+sheet(1.,c.hang,amt=c.amt) if hasattr(c,"hang") and c.hang[...,3].any() else b"\0"
     o+=b"\1"+sheet(*c.front) if getattr(c,"front",None) else b"\0"
-    W_={"torch":1,"beam":2,"drip":3,"surface":4,"smoke":5,"eyes":6,"fall":7,"flag":8,"flower":9,"water":10};I=[i for i in c.items if i[0] in W_];D=[i for i in c.items if i[0]=="door"]
+    W_={"torch":1,"beam":2,"drip":3,"surface":4,"smoke":5,"eyes":6,"fall":7,"flag":8,"flower":9,"water":10,"jet":11,"quick":12};I=[i for i in c.items if i[0] in W_];D=[i for i in c.items if i[0]=="door"]
     # surfaces of water that nobody drew by hand
     z=c.zone;w=c.w;k=np.zeros((180,w),bool);k[1:]=(z[1:]==2)&(z[:-1]!=2)&~c.S[1:]&~c.S[:-1] if "deep" in c.water else False
     for y in np.flatnonzero(k.any(1)):

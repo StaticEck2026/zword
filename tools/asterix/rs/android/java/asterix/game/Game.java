@@ -19,7 +19,7 @@ import java.nio.ShortBuffer;
 
 /** Shows the pictures and plays the sound of the game, which runs in the Rust library on a thread of its own. */
 public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreographer.FrameCallback {
-    static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, ONE = 16, TWO = 32, PAUSE = 64, RESTART = 128;
+    static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, ONE = 16, TWO = 32, PAUSE = 64, RESTART = 128, SOFT = 256;
     static final int ROOM = 4096;
     /** One picture takes this many nanoseconds: 49.70 per second, as on the European console. */
     static final double PICTURE = 1e9 / 49.7015;
@@ -27,6 +27,8 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     volatile int keys, stick, fingers;
     /** the look of an old television */
     volatile boolean crt;
+    /** what lies far behind is a very little softer */
+    volatile boolean dof = true;
     /** the game waits while one looks at the settings */
     private boolean still, again;
     private final Tube tube = new Tube();
@@ -51,15 +53,15 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
 
     /** Draws one of the things to touch; which is which stands in plates.rs. */
     private static native int button(int which, ByteBuffer dots);
-    /** What is at this dot of the board with the settings: 1 to 3 touch controls of wood, basic, off; 4, 5 television look on, off; 6 done. */
+    /** What is at this dot of the board with the settings: 1 to 3 touch controls of wood, basic, off; 4, 5 television look on, off; 6, 7 soft distance on, off; 8 done. */
     static native int choice(int x, int y);
     private static Bitmap[] buttons;
     /** The pictures of the buttons, made once, before the game itself uses the library. */
     static synchronized Bitmap[] buttons() {
         if (buttons == null) {
             System.loadLibrary("asterix");
-            Bitmap[] all = new Bitmap[16];
-            ByteBuffer dots = ByteBuffer.allocateDirect(16384 * 4).order(ByteOrder.nativeOrder());
+            Bitmap[] all = new Bitmap[22];
+            ByteBuffer dots = ByteBuffer.allocateDirect(168 * 134 * 4).order(ByteOrder.nativeOrder());
             for (int i = 0; i < all.length; i++) {
                 int size = button(i, dots), w = size & 0xffff, h = size >> 16;
                 int[] colours = new int[w * h];
@@ -101,6 +103,9 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     void still(boolean on) { synchronized (lock) { still = on; due = 0; owed = 0; fingers = 0; } }
     /** Shows the same picture once more, with another look. */
     void again() { synchronized (lock) { again = true; lock.notifyAll(); } }
+
+    /** One more picture although the game waits, so that one sees what has been chosen. */
+    void next() { synchronized (lock) { if (still && due == 0) { due = 1; lock.notifyAll(); } } }
 
     void once(int b) { synchronized (lock) { once |= b; } }
 
@@ -172,6 +177,7 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         }
         if ((b & (UP | DOWN)) == (UP | DOWN)) b &= ~(UP | DOWN);
         if ((b & (LEFT | RIGHT)) == (LEFT | RIGHT)) b &= ~(LEFT | RIGHT);
+        if (dof) b |= SOFT;
         return b | (s == null ? rate / 50 : s.wanted()) << 16;
     }
 

@@ -5,7 +5,7 @@ extern crate alloc;
 extern crate asterix_copy;
 mod memory;
 use alloc::boxed::Box;
-use asterix_game::{Host, Input, Screen, Sound, Synth, MOST};
+use asterix_game::{Dof, Host, Input, Screen, Sound, Synth, MOST};
 use core::ffi::{c_char, c_void};
 
 #[panic_handler]
@@ -30,18 +30,15 @@ macro_rules! java {
     };
 }
 
-struct Device { env: Env, game: Object, show: *mut c_void, dots: *mut u32, samples: *mut i16, room: usize, synth: Synth, wanted: usize, luck: u32, red: u32, view: [u8; MOST] }
+struct Device { env: Env, game: Object, show: *mut c_void, dots: *mut u32, samples: *mut i16, room: usize, synth: Synth, wanted: usize, luck: u32, red: u32, view: [u8; MOST], dof: Dof, soft: bool }
 impl Host for Device {
     fn show(&mut self, screen: &mut Screen, sound: &mut Sound) -> Input {
-        let (w, h) = screen.paint(&mut self.view);
+        let (w, h) = screen.paint_deep(&mut self.view);
         for v in sound.orders.drain(..) { self.synth.order(v) }
         let n = self.wanted.min(self.room);
         let answer = unsafe {
-            for (i, &c) in self.view[..w * h].iter().enumerate() {
-                let part = |shift: u32| (c as u32 >> shift & 3) * 85;
-                // a Bitmap in memory: red, green, blue, opaque; or with red and blue the other way round
-                *self.dots.add(i) = part(0) << self.red | part(2) << 8 | part(4) << (16 - self.red) | 0xff00_0000;
-            }
+            // a Bitmap in memory: red, green, blue, opaque; or with red and blue the other way round
+            self.dof.colours(&self.view[..w * h], w, core::slice::from_raw_parts_mut(self.dots, w * h), self.red, self.soft);
             for i in 0..n { *self.samples.add(i) = (self.synth.sample() * 32000.0) as i16 }
             // the number of samples, and above it whether this is one of the wide pictures
             let values = [n as u64 | if w == 320 { 1 << 16 } else { 0 }];
@@ -52,6 +49,7 @@ impl Host for Device {
         // Game.java gives the buttons, and above them how many samples the next picture needs
         self.wanted = (answer >> 16) as usize;
         let on = |i: u32| answer >> i & 1 != 0;
+        self.soft = on(8);
         Input { up: on(0), down: on(1), left: on(2), right: on(3), one: on(4), two: on(5), pause: on(6), restart: on(7) }
     }
     fn dice(&mut self) -> u8 {
@@ -86,6 +84,6 @@ pub unsafe extern "C" fn Java_asterix_game_Game_play(env: Env, game: Object, dot
     let samples = java!(env, GET_DIRECT_BUFFER_ADDRESS, fn(Object) -> *mut c_void, samples) as *mut i16;
     if show.is_null() || dots.is_null() || samples.is_null() { return }
     asterix_game::play(Box::new(Device {
-        env, game, show, dots, samples, room: room as usize, synth: Synth::new(rate as f64), wanted: rate as usize / 50, luck: luck as u32 | 1, red: if blue_first != 0 { 16 } else { 0 }, view: [0; MOST],
+        env, game, show, dots, samples, room: room as usize, synth: Synth::new(rate as f64), wanted: rate as usize / 50, luck: luck as u32 | 1, red: if blue_first != 0 { 16 } else { 0 }, view: [0; MOST], dof: Dof::new(), soft: false,
     }))
 }

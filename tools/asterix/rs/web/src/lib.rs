@@ -1,11 +1,13 @@
 //! The game for the browser: page.html calls these and shows what they leave in memory.
-use asterix_game::{Host, Input, Screen, Sound, Synth, MOST};
+use asterix_game::{Dof, Host, Input, Screen, Sound, Synth, MOST};
 #[link(wasm_import_module = "page")]
 extern "C" {
     /// Goes back to the page until the next picture is due; gives the buttons held then.
     fn next() -> u32;
 }
 static mut PICTURE: [u8; MOST] = [0; MOST];
+static mut COLOURS: [u32; MOST] = [0; MOST];
+static mut DOF: Option<Dof> = None;
 static mut WIDTH: usize = 256;
 static mut SAMPLES: [f32; 4096] = [0.0; 4096];
 static mut SYNTH: Option<Synth> = None;
@@ -14,7 +16,7 @@ struct Page;
 impl Host for Page {
     fn show(&mut self, screen: &mut Screen, sound: &mut Sound) -> Input {
         let b = unsafe {
-            WIDTH = screen.paint(&mut *std::ptr::addr_of_mut!(PICTURE)).0;
+            WIDTH = screen.paint_deep(&mut *std::ptr::addr_of_mut!(PICTURE)).0;
             if let Some(s) = &mut *std::ptr::addr_of_mut!(SYNTH) { for v in sound.orders.drain(..) { s.order(v) } }
             next()
         };
@@ -34,8 +36,16 @@ impl Host for Page {
 pub extern "C" fn start(rate: f64, luck: u32) { unsafe { SYNTH = Some(Synth::new(rate)); LUCK = luck | 1 } }
 #[no_mangle]
 pub extern "C" fn play() { asterix_game::play(Box::new(Page)) }
+/// The picture as the page wants it: red, green, blue, opaque. `soft`: what lies far behind is a very little softer.
 #[no_mangle]
-pub extern "C" fn picture() -> *const u8 { std::ptr::addr_of!(PICTURE) as *const u8 }
+pub extern "C" fn picture(soft: bool) -> *const u32 {
+    unsafe {
+        let (dots, to) = (&*std::ptr::addr_of!(PICTURE), &mut *std::ptr::addr_of_mut!(COLOURS));
+        let n = WIDTH * if WIDTH == 320 { 180 } else { 192 };
+        (*std::ptr::addr_of_mut!(DOF)).get_or_insert_with(Dof::new).colours(&dots[..n], WIDTH, to, 0, soft);
+        to.as_ptr()
+    }
+}
 /// 320 (by 180) in the first level, else 256 (by 192)
 #[no_mangle]
 pub extern "C" fn width() -> usize { unsafe { WIDTH } }
@@ -62,7 +72,7 @@ pub extern "C" fn button(which: u32) -> *const u8 {
         o.as_ptr() as *const u8
     }
 }
-static mut BUTTON: [[u8; 4]; 16384] = [[0; 4]; 16384];
+static mut BUTTON: [[u8; 4]; 168 * 134] = [[0; 4]; 168 * 134];
 static mut BUTTON_SIZE: usize = 0;
 #[no_mangle]
 pub extern "C" fn button_size() -> usize { unsafe { BUTTON_SIZE } }

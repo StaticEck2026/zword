@@ -44,7 +44,7 @@ impl<'a> Tube<'a> {
         for y in 0..DOWN { for x in 0..ACROSS { let i = (y * (ACROSS + 1) + x) as i32; let n = ACROSS as i32 + 1; corners.extend([i, i + 1, i + n, i + 1, i + n + 1, i + n]) } }
         Tube { maker, dark: None, size: (0, 0, 0), corners, darkness: Vec::new(), from: Vec::new(), by_hand }
     }
-    pub fn draw(&mut self, canvas: &mut Canvas<Window>, picture: &Texture, dots: &[u8], wide: usize, high: usize, to: Rect) -> Result<(), String> {
+    pub fn draw(&mut self, canvas: &mut Canvas<Window>, picture: &Texture, dots: &[u32], wide: usize, high: usize, to: Rect) -> Result<(), String> {
         let (w, h) = to.size();
         if self.size != (w, h, high) || self.dark.is_none() {
             self.dark = None;
@@ -63,16 +63,12 @@ impl<'a> Tube<'a> {
         }
         if self.by_hand {
             let (w, dark, from) = (w as usize, &self.darkness, &self.from);
-            // the four strengths of each colour in every darkness
-            let mut light = [[0u8; 4]; 256];
-            for (v, l) in light.iter_mut().enumerate() { for (c, l) in l.iter_mut().enumerate() { *l = (c * 85 * (255 - v) / 255) as u8 } }
             let t = self.dark.as_mut().unwrap();
             t.with_lock(None, |out, pitch| {
                 for ((line, dark), from) in out.chunks_mut(pitch).zip(dark.chunks(w)).zip(from.chunks(w)) {
                     for ((o, &v), &i) in line.chunks_exact_mut(4).zip(dark).zip(from) {
-                        let (c, l) = (dots[i as usize], &light[v as usize]);
-                        let part = |n: u32| l[(c >> n & 3) as usize] as u32;
-                        o.copy_from_slice(&(0xff00_0000 | part(0) << 16 | part(2) << 8 | part(4)).to_ne_bytes());
+                        let (c, l) = (dots[i as usize], 256 - v as u32 - (v as u32 >> 7));
+                        o.copy_from_slice(&(0xff00_0000 | (c & 0xff00ff) * l >> 8 & 0xff00ff | (c & 0xff00) * l >> 8 & 0xff00).to_ne_bytes());
                     }
                 }
             })?;

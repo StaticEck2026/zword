@@ -22,7 +22,7 @@ struct Line { out: SyncSender<(Box<[u8; MOST]>, (usize, usize))>, buttons: Recei
 impl Host for Line {
     fn show(&mut self, screen: &mut Screen, sound: &mut Sound) -> Input {
         let mut picture = Box::new([0; MOST]);
-        let size = screen.paint(&mut picture);
+        let size = screen.paint_deep(&mut picture);
         self.speaker.lock().unwrap().push_back(std::mem::take(&mut sound.orders));
         if self.out.send((picture, size)).is_ok() {
             if let Ok(i) = self.buttons.recv() { return i }
@@ -81,6 +81,10 @@ fn main() -> Result<(), String> {
     // the look of an old television: off at first; what one chose last is remembered in a small file
     let note = sdl2::filesystem::pref_path("asterix", "asterix").ok().map(|p| std::path::Path::new(&p).join("looks"));
     let mut crt = note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).is_some_and(|t| t.contains("tv"));
+    // what lies far behind is a very little softer, until one switches it off
+    let mut dof = !note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).is_some_and(|t| t.contains("sharp"));
+    let mut far = asterix_game::Dof::new();
+    let mut colours = vec![0u32; asterix_game::MOST];
     let mut glass = tube::Tube::new(&maker, canvas.info().flags & sdl2::sys::SDL_RendererFlags::SDL_RENDERER_SOFTWARE as u32 != 0);
     let signs = [asterix_game::button_colours(0), asterix_game::button_colours(1)];
     let mut moved: Option<Instant> = Some(Instant::now());   // the mouse pointer shows for a while after the mouse has moved
@@ -109,11 +113,12 @@ fn main() -> Result<(), String> {
     loop {
         let (picture, (wide, high)) = match pictures.recv() { Ok(p) => p, Err(_) => return Ok(()) };
         let texture = &mut both.iter_mut().find(|t| t.0 == (wide, high)).unwrap().1;
+        // red, green and blue as the high, middle and low part of a number
+        far.colours(&picture[..wide * high], wide, &mut colours, 16, dof);
         texture.with_lock(None, |to, pitch| {
             for y in 0..high {
                 for x in 0..wide {
-                    let c = picture[y * wide + x];
-                    for i in 0..3 { to[y * pitch + x * 3 + i] = (c >> (2 * i) & 3) * 85 }
+                    to[y * pitch + x * 3..][..3].copy_from_slice(&colours[y * wide + x].to_be_bytes()[1..]);
                 }
             }
         })?;
@@ -126,7 +131,7 @@ fn main() -> Result<(), String> {
         canvas.clear();
         let to = sdl2::rect::Rect::new((w as i32 - tw as i32) / 2, (h as i32 - th as i32) / 2, tw, th);
         // a graphics driver that cannot do it: the plain picture
-        if crt && glass.draw(&mut canvas, texture, &picture[..], wide, high, to).is_err() { crt = false }
+        if crt && glass.draw(&mut canvas, texture, &colours, wide, high, to).is_err() { crt = false }
         if !crt { canvas.copy(texture, None, to)? }
         let place = tube::button(w, h, to);
         if moved.is_some_and(|m| m.elapsed() > Duration::from_secs(3)) { moved = None; sdl.mouse().show_cursor(false) }
@@ -142,7 +147,7 @@ fn main() -> Result<(), String> {
             if count == *n && file == "-" { return std::fs::write("seconds", format!("{:.3}\n", began.elapsed().as_secs_f64())).map_err(|e| e.to_string()) }
             if count == *n {
                 let mut o = format!("P6 {wide} {high} 255\n").into_bytes();
-                for c in picture[..wide * high].iter() { for i in 0..3 { o.push((c >> (2 * i) & 3) * 85) } }
+                for c in &colours[..wide * high] { o.extend(&c.to_be_bytes()[1..]) }
                 std::fs::write(file, o).map_err(|e| e.to_string())?;
                 return Ok(());
             }
@@ -154,7 +159,7 @@ fn main() -> Result<(), String> {
         }
         // the buttons are read last, so that they count for the very next picture
         let mut input = Input::default();
-        let was = crt;
+        let was = (crt, dof);
         for e in events.poll_iter() {
             match e {
                 Event::Quit { .. } => return Ok(()),
@@ -166,6 +171,7 @@ fn main() -> Result<(), String> {
                     Keycode::Return | Keycode::P => input.pause = true,
                     Keycode::R => input.restart = true,
                     Keycode::C => crt = !crt,
+                    Keycode::B => dof = !dof,
                     _ => {}
                 },
                 Event::ControllerDeviceAdded { which, .. } => if let Ok(c) = pads.open(which) { open.push(c) },
@@ -183,7 +189,7 @@ fn main() -> Result<(), String> {
                 _ => {}
             }
         }
-        if crt != was { if let Some(n) = &note { let _ = std::fs::write(n, if crt { "tv" } else { "-" }); } }
+        if (crt, dof) != was { if let Some(n) = &note { let _ = std::fs::write(n, format!("{} {}", if crt { "tv" } else { "-" }, if dof { "soft" } else { "sharp" })); } }
         let k = events.keyboard_state();
         let key = |s: &[Scancode]| s.iter().any(|&s| k.is_scancode_pressed(s));
         let pad = |b: Button| open.iter().any(|c| c.button(b));

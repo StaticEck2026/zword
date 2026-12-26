@@ -19,7 +19,7 @@ def bronze(S,r):
     h,w=S.shape;Y,X=np.mgrid[:h,:w];l=.5+.45*np.cos(((Y-TOP)%8-2)/8*2*np.pi)+noise((h,w),r,1.)*.08-.35*((X%16)<2);return rgba(ramp(l,("550000","AA5500","FFAA00","FFFF55","FFFFFF"),(.12,.4,.75,1.02),.25),S)
 s0=Style(6,0,sky=[1,8,9,10,11,12,14,16,35,36,37,38,39,40,41,42,43,44],wall={"earth":[13,15,17,18,19,20,21,22,23,24,25,26],"brickwork2":[83],"earth2":[70,71,72,73,74,75],"sand2":[82]},solid={"sand":[2,3,4,5,6,7,84],"packed":[29,30,32,34],"brickwork":[65,66,67,68,69,78]},deco={"spikes":[27],"spikesdown":[28],"pillars":[47,54,55,60,61],"basin":[76],"door":[79,80,81]},live={77:"sandstone"},mats={**EG,"brickwork2":EG["earth"],"earth2":EG["earth"],"sand2":EG["packed"]},caps={"sand":[2,3,4,5,6,7,84]},fringe={"sand":[2,3,4,5,6,7,84],"rubble":[29,30]},backs=("desert","tombs","tombs"),holes=((70,210),(26,44),(18,30),3),seed=18);s0.holein=("earth",)
 s1=Style(6,1,sky=[],wall={"green":[1,2,9,52,58],"pillar":[23,24,25,55,57],"signs":[10,11,12,13,14,15,16,17,18,19,20,21,22,53,54]},solid={"ashlar":[3,4,5,6,7,8]},deco={"statue":[26,27,28,29,30,31,32,33,34,35,36,37],"jar":[42,43],"spikes":[45,46],"niche":[38,39,40,41],"door":[44,47,48,49,50]},live={51:"sandstone"},mats=EG,crisp=("signs","pillar"),fringe={"rubble":[3,4,5,6,7,8]},backs=("desert","tombs","tombs"),holes=((190,420),(34,54),(40,64),3,True),seed=19);s1.holein=("green",)
-s2=Style(6,2,sky=[1,8,9,10,11],wall={"far":[18,19,20,21],"tomb":[33,34,35,36,37,38],"jade":[51,52,53,54,55,56,57,58,59,60,61,73],"lapis":[62,63,64,65,66,67,70,71,72],"earth":[14,15,16,17]},solid={"sand":[2,3,4,5,6,7],"ashlar":[27,28,29,30,31,32],"bars":[74]},deco={"steps":[12,13],"door":[22,23,24,25,39,40,41,42,43,44,45,46,47,48,49,50,75,76]},live={26:"sandstone"},mats=EG,crisp=("bars","jade","lapis"),caps={"sand":[2,3]},fringe={"sand":[2,3],"rubble":[27,28,29,30]},backs=("desert","tombs","tombs"),holes=((150,360),(30,50),(34,56),3,True),seed=20);s2.holein=("tomb",)
+s2=Style(6,2,sky=[1,8,9,10,11],wall={"far":[18,19,20,21],"tomb":[33,34,35,36,37,38],"jade":[51,52,53,54,55,56,57,58,59,60,61,73],"lapis":[62,63,64,65,66,67,70,71,72],"earth":[14,15,16,17]},solid={"sand":[2,3,4,5,6,7],"ashlar":[27,28,29,30,31,32],"bars":[74]},deco={"quick":[12,13],"door":[22,23,24,25,39,40,41,42,43,44,45,46,47,48,49,50,75,76]},live={26:"sandstone"},mats=EG,crisp=("bars","jade","lapis"),caps={"sand":[2,3]},fringe={"sand":[2,3],"rubble":[27,28,29,30]},backs=("desert","tombs","tombs"),holes=((150,360),(30,50),(34,56),3,True),seed=20);s2.holein=("tomb",)
 s3=Style(6,3,sky=[42,8,11],wall={"outer":[43]},solid={"stone":[79,81],"slab":[48,49],"cloud~":[12,15,32]},deco={"door":[34,35,36,37,38,39]},mats=FORT,fringe={"tuft":[48,49,79,81]},backs=("above",),seed=21)
 def pre0(c,S,Ls,Lw,idx):
     "the half blocks at the edge of the ruined pillars are open"
@@ -80,16 +80,11 @@ def _(c,m,x,y,w,h):
         for p in range(4,W_-6,8):glyph(c.level,X+p,Y_+6,c.rng,"550000")
 @paints((6,1,"niche"))
 def _(c,m,x,y,w,h):arch(c.back,x,y+h,w,h,c.rng,("555500","AAAA00","FFFF55","FFFFAA"),("000000","000055","0055AA"))
-@paints((6,2,"steps"))
+@paints((6,2,"quick"))
 def _(c,m,x,y,w,h):
-    "steps cut into the sandstone, to climb on"
-    k=np.zeros((PH,c.w),bool);k[y:y+h,x:x+w]=m.repeat(16,0).repeat(16,1);r=c.rng;o=EG["packed"](k,r);c.back[k]=o[k];Y,X=np.mgrid[:PH,:c.w]
-    for yy in range(y,y+h,8):
-        d=np.rint(noise((1,c.w),r,(0,6))[0]*.9).astype(int)
-        for i in range(x,x+w):
-            for q,co in((0,"FFFFAA"),(1,"FFFF55"),(2,"FFAA55"),(5,"AA5500"),(6,"550000")):
-                j=yy+q+d[i]
-                if 0<=j<PH and k[j,i] and (i+yy)%19>1:c.back[j,i]=[*H(co),255]
+    "quicksand: one sinks into it slowly; the game moves it"
+    k=np.zeros((PH,c.w),bool);k[y:y+h,x:x+w]=m.repeat(16,0).repeat(16,1);c.back[k]=EG["packed"](k,c.rng)[k];L,n=label(m)
+    for a_,e_ in find_objects(L):item(c,"quick",x+e_.start*16,y+a_.start*16,(e_.stop-e_.start)*16,PH-(y+a_.start*16) if y+a_.stop*16>=PH-1 else (a_.stop-a_.start)*16)
 def trickle(c,p,n=2,names=None):
     "sand that runs out of a joint in the ceiling"
     r=c.rng;done=0

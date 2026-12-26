@@ -83,8 +83,15 @@ def _(c,m,x,y,w,h):
 def _(c,m,x,y,w,h):
     "water that breaks into the hold: columns one can swim up, and falls over the beams"
     r=c.rng;k=m.repeat(16,0).repeat(16,1);b=c.m[(y-TOP)//16:(y+h-TOP)//16,x//16:(x+w)//16];P=c.st.pal[c.px[y:y+h,x:x+w]].astype(int);wat=k&((P[...,2]>=P[...,0]+60)|(P.sum(2)>700));wat=binary_dilation(binary_dilation(wat,np.ones((3,3))),np.ones((3,3)))&k
+    sh=np.isin(b,(19,));hd=np.isin(b,(16,17,18));fl=np.isin(b,(89,90,91,92,93,94,95));L,n=label(hd)
+    for a_,e_ in find_objects(L):                         # jets that push up through the bottom, with boiling foam on top: all of it is moved by the game
+        q=np.flatnonzero(sh[a_.stop,e_]) if a_.stop<len(b) else ()
+        if not len(q):continue
+        i0,i1=e_.start+q[0],e_.start+q[-1]+1;d=a_.stop
+        while d<len(b) and sh[d,i0:i1].all():d+=1
+        item(c,"jet",x+i0*16,y+a_.start*16,(i1-i0)*16,(e_.stop-e_.start)*16,PH if d==len(b) else y+d*16)
+        for g in(slice(a_.start,a_.stop),e_),(slice(a_.stop,d),slice(i0,i1)):sh[g]=hd[g]=False;wat[g[0].start*16:g[0].stop*16,g[1].start*16:g[1].stop*16]=False
     Y,X=np.mgrid[:h,:w];l=.45+noise((h,w),r,(5,1.2))*.16;o=ramp(l,("0055AA","00AAFF","55FFFF","AAFFFF"),(.2,.48,.72),.3);z=c.level[y:y+h,x:x+w];z[wat]=np.dstack([o,np.full((h,w),255,"u1")])[wat]
-    sh=np.isin(b,(19,));hd=np.isin(b,(16,17,18));fl=np.isin(b,(89,90,91,92,93,94,95))
     for i in range(b.shape[1]):                           # the falling parts are moved by the game
         q=np.flatnonzero(sh[:,i])
         for s_ in np.split(q,np.flatnonzero(np.diff(q)>1)+1) if len(q) else ():
