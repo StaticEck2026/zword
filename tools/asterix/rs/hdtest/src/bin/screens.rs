@@ -21,6 +21,10 @@ impl Host for T {
         self.state = m[0x60];
     }
     fn show(&mut self, screen: &mut Screen, sound: &mut Sound) -> Input {
+        if self.stage > 0 {
+            static FILE: std::sync::OnceLock<Option<std::fs::File>> = std::sync::OnceLock::new();
+            if let Some(mut f) = FILE.get_or_init(|| std::env::var("ORDERS").ok().map(|n| std::fs::File::create(n).unwrap())).as_ref() { f.write_all(&(sound.orders.len() as u32).to_le_bytes()).unwrap(); f.write_all(&sound.orders).unwrap() }
+        }
         sound.orders.clear();
         let mut p = Box::new([0u8; MOST]);
         let mut held = 0;

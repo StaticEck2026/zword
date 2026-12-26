@@ -48,6 +48,13 @@ impl Host for T {
 let t = std::time::Instant::now();
         if let Some(l) = unsafe { LOOKED } { SLOWEST.fetch_max((t - l).as_micros() as u32, std::sync::atomic::Ordering::Relaxed); }
         unsafe { LOOKED = Some(t) }
+        // for films: ORDERS=FILE the orders of the sound (from the way in on), TRACE=FILE where everybody is, for every picture of the round
+        if self.state >= 1 {
+            static FILES: std::sync::OnceLock<[Option<std::fs::File>; 2]> = std::sync::OnceLock::new();
+            let f = FILES.get_or_init(|| ["ORDERS", "TRACE"].map(|k| std::env::var(k).ok().map(|n| std::fs::File::create(n).unwrap())));
+            if let Some(mut f) = f[0].as_ref() { f.write_all(&(sound.orders.len() as u32).to_le_bytes()).unwrap(); f.write_all(&sound.orders).unwrap() }
+            if let Some(mut f) = f[1].as_ref().filter(|_| self.state >= 3) { let m = &self.mem; let mut r = vec![m[0x60], m[0x90], m[0x92], m[0x9a], m[0x9d], m[0x71], m[0x72], 0]; r.extend(&m[0xc0..0xc8]); r.extend(&m[0x200..0x230]); f.write_all(&r).unwrap() }
+        }
         sound.orders.clear();
         let mut p = Box::new([0u8; MOST]);
         if self.state < 3 { self.n0(); let on = self.state == 0 && self.via == self.vias; self.held = if on && { self.seed = self.seed.wrapping_add(1); self.seed % 60 < 4 } { 16 } else { 0 }; return self.input() }
@@ -75,6 +82,8 @@ let t = std::time::Instant::now();
         if self.log { println!("@ {} round {} room {} camera {} size {} blocks {:?} figures {}", self.n, m[0x91], m[0x92], m[0x71] as u32 + 256 * m[0x72] as u32, size.0, &m[0xa00..0xa04], m[0x60]) }
         self.sizes = size;
         if let Some(o) = &mut self.out {
+            // with FULL set the old look keeps all its 256 x 192 dots
+            if self.classic && std::env::var_os("FULL").is_some() { o.write_all(&p[..256 * 192]).unwrap(); self.n += 1; self.left -= 1; if self.left == 0 { o.flush().unwrap(); std::process::exit(0) } return self.next_input() }
             let mut f = vec![0u8; 320 * 180];
             if size.0 == 320 { f.copy_from_slice(&p[..320 * 180]) } else { for y in 0..180 { f[y * 320 + 32..y * 320 + 288].copy_from_slice(&p[(y + 6) * 256..(y + 7) * 256]) } }
             o.write_all(&f).unwrap();
@@ -93,14 +102,7 @@ let t = std::time::Instant::now();
             for (k, v) in &self.stat { println!("  {k}: {v}") }
             std::process::exit(0)
         }
-        if self.script.is_empty() {
-            if self.n % 12 == 0 { const C: [u8; 19] = [8, 4, 24, 20, 16, 32, 32, 36, 40, 2, 1, 18, 48, 0, 33, 34, 8, 40, 17]; self.held = C[(self.dice2() as usize) % 19] }
-        } else if self.at.0 < self.script.len() {
-            let (b, n) = self.script[self.at.0];
-            self.held = if self.at.1 + 3 < n || b == 0 { b } else { b & !32 };
-            self.at.1 += 1; if self.at.1 >= n { self.at = (self.at.0 + 1, 0) }
-        } else { self.held = 0 }
-        self.input()
+        self.next_input()
     }
     fn dice(&mut self) -> u8 { self.luck ^= self.luck << 13; self.luck ^= self.luck >> 17; self.luck ^= self.luck << 5; (self.luck >> 8) as u8 & 0x7f }
 }
@@ -112,6 +114,16 @@ impl T {
         for r in 0..104 { for (i, b) in [0, sc as u8, (sc >> 8) as u8, self.cols.iter().find(|c| c.0 == self.place.world && c.1 == room).map_or(0, |c| (c.2 / 16).saturating_sub(1)), 0, y, (x - sc) as u8, room].into_iter().enumerate() { unsafe { (*self.data)[0x2c579 + 8 * r + i] = b } } }
     }
     fn n0(&mut self) {}
+    fn next_input(&mut self) -> Input {
+        if self.script.is_empty() {
+            if self.n % 12 == 0 { const C: [u8; 19] = [8, 4, 24, 20, 16, 32, 32, 36, 40, 2, 1, 18, 48, 0, 33, 34, 8, 40, 17]; self.held = C[(self.dice2() as usize) % 19] }
+        } else if self.at.0 < self.script.len() {
+            let (b, n) = self.script[self.at.0];
+            self.held = if self.at.1 + 3 < n || b == 0 { b } else { b & !32 };
+            self.at.1 += 1; if self.at.1 >= n { self.at = (self.at.0 + 1, 0) }
+        } else { self.held = 0 }
+        self.input()
+    }
     fn dice2(&mut self) -> u32 { self.seed ^= self.seed << 13; self.seed ^= self.seed >> 17; self.seed ^= self.seed << 5; self.seed >> 7 }
     fn input(&self) -> Input { let on = |i: u8| self.held >> i & 1 != 0; Input { up: on(0), down: on(1), left: on(2), right: on(3), one: on(4), two: on(5), pause: false, restart: false } }
 }
