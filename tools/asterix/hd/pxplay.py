@@ -87,18 +87,45 @@ kw.....wk
 """)]
 FLY=[[spr("k.k\n%s\n%s\nk.k"%(c+"k"+c,c+"k"+c)),spr(".k.\n.%s.\n.%s.\n.k."%(c,"k"))] for c in "ypwl"]
 LEAF=[[spr(t.replace("X",a).replace("Y",b).replace("Z",c)) for t in(".XXY.\nXXYYZ\n.ZZ..","..XX\n.XXY\nXXYZ\nZYZ.",".XX\nXXY\nXYZ\nYYZ\n.Z.","XX..\nXXY.\nZXYY\n.ZYY")] for a,b,c in("GgD","gDk","obm","yob","Ggk")]
-def bird(k):
-    "a goose close by, wings at four heights"
-    im=Image.new("P",(54,44),0);d=ImageDraw.Draw(im);P={1:"000000",2:"555555",3:"AAAAAA",4:"FFFFFF",5:"FFAA00"};y=[4,13,30,38][k]
-    up=k<2;f=[(33,21),(31,y+4 if up else y-4),(22,y),(14,y+2 if up else y-2),(17,y+8 if up else y-8),(20,22)]
-    d.polygon([(p+5,q-1) for p,q in f],fill=2,outline=1)
-    d.polygon([(6,24),(12,20),(24,18),(35,19),(39,22),(36,26),(26,28),(14,27)],fill=3,outline=1);d.polygon([(13,25),(24,24),(34,24),(27,27),(16,26)],fill=4);d.polygon([(7,23),(1,19),(2,24),(1,27),(9,26)],fill=4,outline=1)
-    d.line([(37,22),(43,17),(46,15)],fill=1,width=4);d.line([(37,22),(43,17),(46,15)],fill=3,width=2);d.ellipse([44,11,50,17],fill=3,outline=1);d.point((48,13),fill=1);d.polygon([(50,13),(53,15),(50,16)],fill=5,outline=1)
-    d.polygon(f,fill=3,outline=1);d.line([f[2],f[3],f[4]],fill=2,width=2);d.line([f[1],(27,(y+21)//2),f[0]],fill=4)
-    for j in range(3):d.line([(17+j*4,y+(3 if up else -3)),(21+j*3,(y+22)//2)],fill=2)
-    q=np.array(im);a=np.zeros(q.shape+(4,),"u1")
-    for i,c in P.items():a[q==i]=[*H(c),255]
-    return a
+BIRD=[spr(t) for t in("""
+....kk......
+....kuuk....
+kk..kuuuk...
+.kkkkuuukkk.
+..kuuuuuuwko
+...kkwwwwk..
+.....kkkk...
+""","""
+............
+............
+kk...kkk....
+.kkkkuuukkk.
+..kuuuuuuwko
+...kkwwwwk..
+.....kkkk...
+""","""
+............
+............
+kk..........
+.kkkkkkkkkk.
+..kuuuuuuwko
+...kuuuwwk..
+...kuuukk...
+...kuuk.....
+....kk......
+""")]
+BLOOM=[[spr(t.replace("w",w)) for t in("""
+.w.
+wyw
+.w.""","""
+.w.w.
+wwwww
+.wyw.
+wwwww
+.w.w.""")] for w in("w","y","p","r")]
+for z in BLOOM[1]:z[(z[...,:3]==H("FFFF55")).all(2)&(np.indices(z.shape[:2]).sum(0)!=(2 if z.shape[0]==3 else 4))]=[*H("FFFF55"),255]
+for z in BLOOM[1]:z[z.shape[0]//2,z.shape[1]//2]=[*H("AA5500"),255]
+def wind(x,t):return (np.sin(t*.075-x*.050)*.62+np.sin(t*.041-x*.019+1)*.5)*(.72+.28*np.sin(t*.012))+.18
 HEART=spr(""".kk.kk.
 krrkrrk
 krwrrrk
@@ -114,7 +141,7 @@ kwwwwwk
 ..kkk..""")
 class Show:
     def __init__(s,run):
-        s.r=pickle.load(open(Hd+"rec_%s.pkl"%run,"rb"));s.o,s.i=pickle.load(open(Hd+"scene.pkl","rb"));s.top=np.where(s.i["top"]==999,190,s.i["top"]+20);s.birds=[bird(k) for k in range(4)];s.glyphs()
+        s.r=pickle.load(open(Hd+"rec_%s.pkl"%run,"rb"));s.o,s.i=pickle.load(open(Hd+"scene.pkl","rb"));s.top=np.where(s.i["top"]==999,190,s.i["top"]+20);s.glyphs()
         R=random.Random(8);s.g=[(R.uniform(0,420),R.uniform(24,74),R.uniform(.25,.6),R.randint(0,40)) for _ in range(9)];s.bf=[(R.uniform(40,2250),R.uniform(100,128),R.random()*9,R.randint(0,3)) for _ in range(26)]
     def bar(s,r):
         v=np.frombuffer(zlib.decompress(r[1]),"u1");T=tiles(v);nt=v[0x3800:][:1792].view("<u2").reshape(28,32);o=np.zeros((32,256),"u1")
@@ -151,6 +178,20 @@ class Show:
     def panel(s,x,w,y=4,h=16):
         s.f[y:y+h,x+1:x+w-1]=H("000055");s.f[y+1:y+h-1,x:x+w]=H("000055");s.f[y,x+2:x+w-2]=H("FFAA55");s.f[y+h-1,x+2:x+w-2]=H("AA5500");s.f[y+2:y+h-2,x]=H("FFAA55");s.f[y+2:y+h-2,x+w-1]=H("AA5500")
         for a,b in((1,1),(1,w-2),(h-2,1),(h-2,w-2)):s.f[y+a,x+b]=H("FFAA55")
+    def grass(s,t,cam,front):
+        b=s.i["blades"][front];x=b[:,0]-cam;k=(x>-8)&(x<PW+8);b=b[k];x=x[k];q=b[:,2]/b[:,3];xs=x+np.rint(wind(b[:,0],t)*q**1.4*(b[:,3]*.42+.5)).astype(int);ys=b[:,1];k=(xs>=0)&(xs<PW)&(ys>=0)&(ys<PH);s.f[ys[k],xs[k]]=b[k,4:7]
+    def flowers(s,t,cam):
+        for x,y,h,c,big in s.i["flowers"]:
+            if not -10<x-cam<PW+10:continue
+            w=float(wind(x,t));dx=0
+            for k in range(h):
+                dx=int(round(w*(k/h)**1.4*h*.34));X,Y=x-cam+dx,y-1-k
+                if 0<=X<PW and 0<=Y<PH:s.f[Y,X]=H("005500" if k%3 else "55AA00")
+                if k==h//3 and 0<=X-2 and X+2<PW:s.f[Y,X-1]=s.f[Y-1,X-2]=H("55AA00");s.f[Y,X+1]=s.f[Y-1,X+2]=H("005500")
+            a=BLOOM[c][big];s.put(a,x-cam+dx-a.shape[1]//2,y-1-h-a.shape[0]//2)
+    def sway(s,a,x0,base,amp,t,reach):
+        "plants bend with the wind, more at the top than at the root"
+        X=np.arange(PW)+x0;y=np.arange(PH)[:,None];b=np.broadcast_to(base,(a.shape[1],))[np.clip(X,0,a.shape[1]-1)];d=np.rint(wind(X*1.0,t)[None]*np.clip((b[None]-y)/reach,0,1.2)*amp).astype(int);s.put(a[y,np.clip(X[None]-d,0,a.shape[1]-1)],0,0)
     def leaves(s,t,cam,front):
         for j,(tx,ty,tw,fr) in enumerate(s.i["trees"]):
             if fr!=front or not -120<tx-cam<PW+120:continue
@@ -191,7 +232,7 @@ class Show:
                 if yy<gy:s.put(spr("%s"%R.choice("Ggoy")+"g"),x+R.uniform(-1,1)*w+math.sin(u*.07)*4-wx,yy)
         c,u=divmod(t+120,420);z=PW+30-u*1.9
         if z>-30:s.put(BOAR[t//5%2],z,134-abs(math.sin(t*.3))*2)
-        lay("thicket",X(.7));lay("back",cam);s.leaves(t,cam,False);lay("level",cam)
+        lay("stones",X(.7));s.sway(o["plants"],X(.7),s.i["ttop"],1.7,t,24);lay("thicket",X(.7));lay("back",cam);s.leaves(t,cam,False);lay("level",cam);s.flowers(t,cam);s.grass(t,cam,0)
         for bx,by,ph,c in s.bf:
             z=bx+math.sin(t*.014+ph)*15+math.sin(t*.04+ph)*5-cam
             if -5<z<PW+5:s.put(FLY[c][t//4%2],z,by+math.sin(t*.027+ph*2)*8)
@@ -201,11 +242,10 @@ class Show:
             if ix&8191==0x200:me=(x+a.shape[1]/2,y+a.shape[0]/2)
         mk=None
         if me and me[1]<104:Y,X_=np.mgrid[:PH,:PW];mk=(Y>62)|((X_-me[0])**2+(Y-me[1])**2>26**2)|(((X_+Y)%2==0)&((X_-me[0])**2+(Y-me[1])**2>15**2))
-        s.put(o["trees"][:,cam:cam+PW],0,0,mk);s.leaves(t,cam,True);lay("front",int(cam*1.35))
-        for k,(per,of,v,y0,d) in enumerate(((690,640,3.4,36,1),(690,410,3.8,48,-1),(690,180,4.2,26,1))):
-            u=(t+of)%per;z=-60+u*v if d>0 else PW+10-u*v
-            if -60<z<PW+10:
-                b=s.birds[[0,1,2,3,2,1][(t+k*3)//4%6]];s.put(b if d>0 else b[:,::-1],z,y0+math.sin(u*.05)*7)
+        s.put(o["trees"][:,cam:cam+PW],0,0,mk);s.grass(t,cam,1);s.leaves(t,cam,True);s.sway(o["front"],int(cam*1.35),PH,2.4,t,20)
+        for k,(per,of,v,y0,d) in enumerate(((620,560,1.9,40,1),(620,549,1.9,47,1),(620,545,1.9,35,1),(620,200,2.2,58,-1),(620,188,2.2,52,-1))):
+            u=(t+of)%per;z=-20+u*v if d>0 else PW+10-u*v
+            if -20<z<PW+10:g=(t+k*5)//5%4;b=BIRD[[0,1,2,1][g]];s.put(b if d>0 else b[:,::-1],z,y0+math.sin(u*.045+k)*5)
         s.hud(A,t);return s.f
     def hud(s,A,t):
         s.panel(4,44);s.put(s.face,6,4);s.text("%d"%A[0x9d],30,8);s.panel(52,12+10*A[0x9b])

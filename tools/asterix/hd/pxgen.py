@@ -28,9 +28,9 @@ def crownballs(w,h,rng,n=26,rr=(.15,.25)):
     for i in range(n):
         a=rng.uniform(0,2*np.pi);q=rng.uniform(.35,1)**.6;r=s*rng.uniform(*rr);b.append((w/2+np.cos(a)*q*(w/2-r-1),h*.5+np.sin(a)*q*(h/2-r-1),r))
     e=b[1:];e.sort(key=lambda t:t[1]-abs(t[0]-w/2)*.15);return b[:1]+e
-def bark(w,h,rng,flare=7,ramp=("000000","550000","AA5500","AA5500","FFAA55"),branches=True,knots=1):
+def bark(w,h,rng,flare=7,ramp=("000000","550000","AA5500","AA5500","FFAA55"),branches=True,knots=1,fd=6.):
     "trunk w wide with roots; the picture is 2*flare+? wider"
-    W=w+2*flare+16;x0=W/2;Y,X=np.mgrid[:h,:W].astype(float);t=(h-1-Y);half=w/2+flare*np.exp(-t/6.)+ (np.exp(-(Y)/5.)*3 if branches else 0)+.7*np.sin(Y*.23+rng.uniform(0,6))*(w>10)
+    W=w+2*flare+16;x0=W/2;Y,X=np.mgrid[:h,:W].astype(float);t=(h-1-Y);half=w/2+flare*np.exp(-t/fd)+ (np.exp(-(Y)/5.)*3 if branches else 0)+.7*np.sin(Y*.23+rng.uniform(0,6))*(w>10)
     u=(X-x0+.5)/half;m=abs(u)<=1
     g=np.stack(np.meshgrid(np.arange(-1,W/2.6+1),np.arange(-1,h/9.+1)),-1).reshape(-1,2).astype(float);g+=rng.uniform(-.4,.4,g.shape);P=g*[2.6,9];p=np.stack([X.ravel(),Y.ravel()],1);D,i=cKDTree(P*[1/2.6,1/9.]).query(p*[1/2.6,1/9.]);n=rng.uniform(-.24,.24,len(P))[i].reshape(h,W);ed=(((p[:,0]-P[i][:,0])/2.6).reshape(h,W))
     l=np.sqrt(np.clip(1-u*u,0,1))*.52-u*.62-ed*.30+n-.18*np.clip(1-Y/9.,0,1)*3
