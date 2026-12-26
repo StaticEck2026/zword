@@ -21,7 +21,7 @@ pub struct Screen {
     pub bar: u8,
     /// show every figure; the console left out what came after the eighth sprite in a line, and figures flickered
     pub all_figures: bool,
-    /// the new, wide picture (320 x 180), empty where there is none; the two upper bits of a dot say how far away it is
+    /// the new, wide picture of the first level (320 x 180), empty everywhere else
     pub wide: Vec<u8>,
 }
 
@@ -77,18 +77,11 @@ impl Screen {
     /// Draws whichever picture is due and gives its size: 320 x 180 in the first level, else 256 x 192.
     pub fn paint(&self, picture: &mut [u8; MOST]) -> (usize, usize) {
         if !self.wide.is_empty() {
-            for (p, w) in picture.iter_mut().zip(&self.wide) { *p = w & 63 }
+            picture[..self.wide.len()].copy_from_slice(&self.wide);
             return (320, 180);
         }
         self.draw((&mut picture[..WIDTH * HEIGHT]).try_into().unwrap());
         (WIDTH, HEIGHT)
-    }
-
-    /// The same, but the two upper bits of each dot say how far away it is: 0 (sharp) to 3, see `Dof`.
-    pub fn paint_deep(&self, picture: &mut [u8; MOST]) -> (usize, usize) {
-        let size = self.paint(picture);
-        if size.0 == 320 { picture[..self.wide.len()].copy_from_slice(&self.wide) }
-        size
     }
 
     /// Draws the picture: one colour number (0 to 63: two bits each of red, green, blue) per dot.

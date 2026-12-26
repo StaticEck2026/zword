@@ -16,11 +16,11 @@ class Tube {
     static final double CURVE = .055, EDGE = inward(1, 0);
     private static final int ACROSS = 32, DOWN = 18;
     private final float[] net = new float[(ACROSS + 1) * (DOWN + 1) * 2];
-    private final Paint sharp = new Paint(), soft = new Paint(), black = new Paint();
+    private final Paint sharp = new Paint(), black = new Paint();
     private Bitmap shade;
     private int w, h, rows, x0 = -1, y0 = -1;
 
-    Tube() { sharp.setFilterBitmap(false); sharp.setAntiAlias(false); soft.setFilterBitmap(true); black.setColor(Color.BLACK); black.setFilterBitmap(false); }
+    Tube() { sharp.setFilterBitmap(false); sharp.setAntiAlias(false); black.setColor(Color.BLACK); black.setFilterBitmap(false); }
 
     /** Where a point of the flat picture (-1 to 1) is seen: this many times as far from the middle. */
     static double inward(double x, double y) {
@@ -29,8 +29,7 @@ class Tube {
         return f;
     }
 
-    /** `behind`: what is seen through the empty places of the picture, or null */
-    void draw(Canvas c, Bitmap behind, Bitmap picture, Rect to) {
+    void draw(Canvas c, Bitmap picture, Rect to) {
         int pw = to.width(), ph = to.height();
         if (pw < 8 || ph < 8) return;
         if (shade == null || pw != w || ph != h || rows != picture.getHeight()) { w = pw; h = ph; rows = picture.getHeight(); shade = shade(w, h, rows, picture.getWidth() / (double) rows); x0 = -1; }
@@ -43,7 +42,6 @@ class Tube {
                 net[i++] = (float) (y0 + h / 2.0 * (1 + y * f));
             }
         }
-        if (behind != null) c.drawBitmapMesh(behind, ACROSS, DOWN, net, 0, null, 0, soft);
         c.drawBitmapMesh(picture, ACROSS, DOWN, net, 0, null, 0, sharp);
         c.drawBitmap(shade, x0, y0, black);
     }

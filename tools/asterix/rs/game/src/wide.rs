@@ -189,13 +189,11 @@ pub struct Wide {
     objects: Objects, screens: Screens }
 impl Default for Wide { fn default() -> Self { Wide::new() } }
 
-pub fn faded(d: u8, by: u8) -> u8 { [0, 2, 4].iter().fold(d & 0xc0, |c, s| c | (d >> s & 3).saturating_sub(by) << s) }
+pub fn faded(d: u8, by: u8) -> u8 { [0, 2, 4].iter().fold(0, |c, s| c | (d >> s & 3).saturating_sub(by) << s) }
 
 /// Pixels of the picture and nothing else, so that a layer can be read while it is written to.
 pub struct Paper<'a> { pub dots: &'a mut [u8] }
 impl Paper<'_> {
-    /// All that has been drawn so far and has no distance yet is this far away (1 to 3). What is drawn over it later is near again.
-    pub fn far(&mut self, how: u8) { for d in self.dots.iter_mut() { if *d < 64 { *d |= how << 6 } } }
     pub fn dot(&mut self, x: i32, y: i32, c: u8) {
         if (0..WIDE as i32).contains(&x) && (0..TALL as i32).contains(&y) { self.dots[y as usize * WIDE + x as usize] = c }
     }
@@ -377,7 +375,7 @@ impl Wide {
                 let mut lit = vec![NONE; WIDE * TALL];
                 let stage = match &self.land { Some(l) => l.stage(number, camera), None => self.rooms.iter().find(|r| r.number == number).map(|r| r.stage(camera)) };
                 if let Some((shift, left, roots)) = stage { people(&mut Paper { dots: &mut lit }, &figures, shift, left, roots) }
-                for (d, l) in picture.iter_mut().zip(&lit) { if *l == NONE || *d != *l { *d = faded(*d, fade) } }
+                for (d, l) in picture.iter_mut().zip(&lit) { if *d != *l { *d = faded(*d, fade) } }
             }
         } else if let (Some(slide), true) = (slide, self.scene.len() == picture.len()) {
             // through a well: the old room moves away and the other one follows it, 8 dots for each picture
@@ -704,7 +702,6 @@ impl View<'_> {
             }
         }
         p.put(&s[BOAT], rest(286.0 - t * 0.055 - sea, 470.0) - 30.0, 99.0 + if sinf(t * 0.05 + 2.0) > 0.0 { 1.0 } else { 0.0 });
-        p.far(3);
         let near = cam * 0.22;
         for (a, q) in self.room.smoke.iter().enumerate() {
             if !(-40.0..WIDE as f32 + 40.0).contains(&(q[0] - near)) { continue }
@@ -738,7 +735,6 @@ impl View<'_> {
                 p.dot(x + 1, y as i32, rgb(0x55AA00));
             }
         }
-        p.far(2);
         let x = WIDE as f32 + 30.0 - ((self.n + 120) % 900) as f32 * 1.9;
         if x > -30.0 { p.put(&s[BOAR + (self.n / 5 & 1) as usize], x, 134.0 - sinf(t * 0.3).abs_() * 2.0) }
         let near = (cam * 0.7) as i32;
@@ -746,7 +742,6 @@ impl View<'_> {
         let plants = &self.room.plants;
         p.bent(self.layer(4), near, |x| plants[x.min(plants.len() - 1)] as f32, 1.7, 24.0, t);
         p.layer(self.layer(5), near);
-        p.far(1);
         p.layer(self.layer(6), self.cam);
         self.leaves(p, false);
         p.layer(self.layer(7), self.cam);
@@ -762,7 +757,6 @@ impl View<'_> {
             let x = rest(ph + t * v * if k & 1 == 0 { 1.0 } else { -1.0 } - cam * 0.2, 460.0) - 60.0;
             p.put(&s[BAT + [0, 1, 2, 1][((self.n / 4 + k * 3) % 4) as usize]], x, between(k, 13, 46.0, 96.0) + sinf(t * 0.05 + ph) * 9.0 + sinf(t * 0.021 + ph) * 6.0);
         }
-        p.far(3);
         p.layer(self.layer(1), (cam * 0.38) as i32);
         // torches: a warm, unsteady light on the rock behind
         for (k, q) in self.room.torches.iter().enumerate() {
@@ -787,7 +781,6 @@ impl View<'_> {
                 }
             }
         }
-        p.far(2);
         p.layer(self.layer(2), self.cam);
         for (k, q) in self.room.torches.iter().enumerate() {
             let (x, y) = ((q[0] - self.cam) as f32, q[1] as f32);

@@ -31,9 +31,8 @@ public class Main extends Activity {
         FrameLayout all = new FrameLayout(this);
         all.setBackgroundColor(Color.BLACK);
         game = new Game(this);
-        // both are off until one switches them on
+        // off until one switches it on
         game.crt = getSharedPreferences("look", MODE_PRIVATE).getBoolean("tv", false);
-        game.dof = getSharedPreferences("look", MODE_PRIVATE).getBoolean("dof", false);
         pad = new Pad(this, game);
         all.addView(game);
         all.addView(pad);
@@ -82,7 +81,6 @@ public class Main extends Activity {
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_C || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_SELECT) { if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pad.crt(!game.crt); return true; }
-        if (e.getKeyCode() == KeyEvent.KEYCODE_B) { if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pad.dof(!game.dof); return true; }
         int b = button(e.getKeyCode());
         if (b == 0) return super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_DOWN) {

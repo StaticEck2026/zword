@@ -26,7 +26,7 @@ impl Host for T {
         let mut held = 0;
         if self.stage == 0 { self.n += 1; if self.n % 60 < 4 { held = 16 } }
         else {
-            let size = if self.classic { screen.draw((&mut p[..256 * 192]).try_into().unwrap()); (256, 192) } else { if std::env::args().any(|a| a == "deep") { screen.paint_deep(&mut p) } else { screen.paint(&mut p) } };
+            let size = if self.classic { screen.draw((&mut p[..256 * 192]).try_into().unwrap()); (256, 192) } else { screen.paint(&mut p) };
             if (self.state, size.0) != self.last { println!("{}: state {:02x} {}", self.n, self.state, size.0); self.last = (self.state, size.0) }
             if self.n % self.every == 0 {
                 let mut f = vec![0u8; 320 * 180];

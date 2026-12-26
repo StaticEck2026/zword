@@ -10,7 +10,7 @@ html,body{margin:0;height:100%;background:#0c0b14;color:#e9e4f5;font:600 15px/1.
 #all{position:fixed;inset:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 #view{position:relative;line-height:0}
 canvas{display:block;image-rendering:pixelated;background:#000}
-#t{display:none}.gl #t{display:block}.gl #c{display:none}
+#t{display:none}.crt #t{display:block}.crt #c{display:none}
 #go{position:absolute;inset:0;width:100%;border:0;background:rgba(12,11,20,.72);color:#fff;font:700 22px/1.3 system-ui,sans-serif;cursor:pointer}
 #go small{display:block;margin-top:8px;font:500 14px/1.5 system-ui,sans-serif;color:#cfc6e6}
 #pads{display:none;width:100%;max-width:560px;padding:0 18px;justify-content:space-between;align-items:center}
@@ -26,29 +26,27 @@ canvas{display:block;image-rendering:pixelated;background:#000}
 #two{display:flex;gap:16px;align-items:flex-end}#one_{margin-bottom:0}#two .bt:last-child{margin-bottom:30px}
 #pause{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));border:0;border-radius:18px;padding:9px 16px;background:#1b1830;color:#cfc6e6;font:600 14px/1 system-ui,sans-serif;z-index:2}
 body:not(.touch) #pause{display:none}
-#looks{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));z-index:2;display:flex;gap:7px}
-#looks button{border:2px solid #f2ecff88;border-radius:9px;padding:6px 10px;background:#1b1830b0;color:#cfc6e6;font:700 13px/1 system-ui,sans-serif;cursor:pointer}
-#looks button::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
-.crt #crt,.dof #dof{background:#276b4ac0;border-color:#b8ffd6cc;color:#fff}
+#crt{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));border:2px solid #f2ecff88;border-radius:9px;padding:6px 10px;background:#1b1830b0;color:#cfc6e6;font:700 13px/1 system-ui,sans-serif;z-index:2;cursor:pointer}
+#crt::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.crt #crt{background:#276b4ac0;border-color:#b8ffd6cc;color:#fff}
 @media (orientation:portrait){.touch #pads{margin-top:6vh}}
 @media (orientation:landscape){.touch #pads{position:fixed;left:0;right:0;bottom:calc(16vh + env(safe-area-inset-bottom));max-width:none;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}.touch #pads>*{pointer-events:auto;opacity:.66}#two{flex-direction:column-reverse;align-items:flex-end;gap:12px}#two .bt:last-child{margin:0 calc(var(--c)*.42) 0 0}}
 </style>
 </head>
 <body>
 <div id="all">
-  <div id="looks"><button id="dof" title="What is far away is a little out of focus (B)">DOF</button><button id="crt" title="The look of an old television (C)">CRT</button></div>
+  <button id="crt" title="The look of an old television (C)">CRT</button>
   <button id="pause">Pause</button>
   <div id="view"><canvas id="c" width="256" height="192"></canvas><canvas id="t"></canvas>
-    <button id="go">Play<small id="how">Arrow keys move &middot; X jumps &middot; Z hits, and Up + Z throws a potion<br>Enter pauses &middot; F full screen &middot; C old television &middot; B soft distance &middot; controllers work too</small></button></div>
+    <button id="go">Play<small id="how">Arrow keys move &middot; X jumps &middot; Z hits, and Up + Z throws a potion<br>Enter pauses &middot; F full screen &middot; C old television on or off &middot; controllers work too</small></button></div>
   <div id="pads"><div id="cross"><i></i><i></i><b></b></div><div id="two"><button class="bt" id="b1">1</button><button class="bt" id="b2">2</button></div></div>
 </div>
 <script>
 const GAME = "@@WASM@@";
 const $ = i => document.getElementById(i), canvas = $("c"), ctx = canvas.getContext("2d"), kinds = [[256, 192], [320, 180]].map(([w, h]) => { const dots = ctx.createImageData(w, h); return { w, h, dots, px: new Uint32Array(dots.data.buffer) }; });
 let now = kinds[0];
-// a number above 63 is a dot far away; `holes`: empty there, one sees the soft picture behind
-const colours = new Uint32Array(256), holes = new Uint32Array(256);
-for (let c = 0; c < 256; c++) { colours[c] = 0xff000000 | (c >> 4 & 3) * 85 << 16 | (c >> 2 & 3) * 85 << 8 | (c & 3) * 85; if (c < 64) holes[c] = colours[c]; }
+const colours = new Uint32Array(64);
+for (let c = 0; c < 64; c++) colours[c] = 0xff000000 | (c >> 4 & 3) * 85 << 16 | (c >> 2 & 3) * 85 << 8 | (c & 3) * 85;
 const PICTURE = 1000 / 49.7015;
 let x, aside, state = 0, held = 0;            // state: 0 not started, 1 waiting for the next picture, 2 coming back
 const touch = matchMedia("(pointer:coarse)").matches || "ontouchstart" in window;
@@ -67,37 +65,32 @@ function run() {
 function show() {
   const k = kinds[x.width() === 320 ? 1 : 0], p = new Uint8Array(x.memory.buffer, x.picture(), k.w * k.h);
   if (k !== now) { now = k; canvas.width = k.w; canvas.height = k.h; size(); }
-  const at = dof ? x.back() : 0, look = at ? holes : colours;
-  k.back = at ? new Uint8Array(x.memory.buffer, at, k.w * k.h * 4).slice() : null;
-  for (let i = 0; i < p.length; i++) k.px[i] = look[p[i]];
-  if (crt || dof) tube(k); else ctx.putImageData(k.dots, 0, 0);
+  for (let i = 0; i < p.length; i++) k.px[i] = colours[p[i]];
+  if (crt) tube(k); else ctx.putImageData(k.dots, 0, 0);
 }
 
 // ---- the look of an old television: curved glass, dark lines between the rows of dots, shaded corners.
 // The idea and the strength of the curve are those of the CRT mode in github.com/GOROman/famicom-rf-hackrf-decoder (MIT licence).
 const glass = $("t"), gl = glass.getContext("webgl", { alpha: false, antialias: false });
-let crt = false, dof = false, set = null;   // both are off until one switches them on
-try { crt = localStorage.getItem("tv") === "on"; dof = localStorage.getItem("dof") === "on"; } catch (e) {}
+let crt = false, set = null;   // off until one switches it on
+try { crt = !!gl && localStorage.getItem("tv") === "on"; } catch (e) {}
 if (gl) {
   const make = (kind, text) => { const q = gl.createShader(kind); gl.shaderSource(q, text); gl.compileShader(q); return q; };
   const prepare = () => {
     const p = gl.createProgram();
     gl.attachShader(p, make(gl.VERTEX_SHADER, "attribute vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }"));
     gl.attachShader(p, make(gl.FRAGMENT_SHADER, `precision highp float;
-      uniform sampler2D dots, back; uniform vec2 size, view; uniform float crt, dof;
+      uniform sampler2D dots; uniform vec2 size, view;
       void main() {
-        vec2 n = (gl_FragCoord.xy / view * 2. - 1.) * vec2(1., -1.) * mix(1., .95060, crt);
+        vec2 n = (gl_FragCoord.xy / view * 2. - 1.) * vec2(1., -1.) * .95060;
         float r2 = dot(n, n), wide = size.x / size.y;
-        vec2 s = n * (1. + .055 * r2 * crt), at = (s * .5 + .5) * size, z = view / size;
+        vec2 s = n * (1. + .055 * r2), at = (s * .5 + .5) * size, z = view / size;
         // every dot keeps its hard edges
         vec2 f = fract(at), uv = (floor(at) + clamp(f * z, 0., .5) + clamp((f - 1.) * z + .5, 0., .5)) / size;
         vec2 q = max(vec2((abs(s.x) - 1.) * wide, abs(s.y) - 1.) + .07, 0.);
         float inside = clamp(.5 - (length(q) - .07) * view.y * .5, 0., 1.);
         float row = 2. * abs(f.y - .5), deep = .36 * clamp((z.y - 1.) * .5, 0., 1.);
-        vec4 c = texture2D(dots, uv);
-        // through the holes one sees what is far away, without hard edges
-        if (dof > .5) c.rgb += texture2D(back, at / size).rgb * (1. - c.a);
-        gl_FragColor = vec4(c.rgb * mix(1., (1. - deep * row * row) * (1. - .10 * r2 * r2) * inside, crt), 1.);
+        gl_FragColor = vec4(texture2D(dots, uv).rgb * (1. - deep * row * row) * (1. - .10 * r2 * r2) * inside, 1.);
       }`));
     gl.linkProgram(p); gl.useProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
@@ -105,36 +98,27 @@ if (gl) {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.bindAttribLocation(p, 0, "a");
     gl.vertexAttribPointer(gl.getAttribLocation(p, "a"), 2, gl.FLOAT, false, 0, 0);
-    const pictures = [0, 1].map(i => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); 
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return t; });
-    gl.uniform1i(gl.getUniformLocation(p, "dots"), 0); gl.uniform1i(gl.getUniformLocation(p, "back"), 1);
-    return { pictures, crt: gl.getUniformLocation(p, "crt"), dof: gl.getUniformLocation(p, "dof"), size: gl.getUniformLocation(p, "size"), view: gl.getUniformLocation(p, "view") };
+    return { size: gl.getUniformLocation(p, "size"), view: gl.getUniformLocation(p, "view") };
   };
-  set = prepare();
+  set = prepare(); if (!set) crt = false;
   glass.addEventListener("webglcontextlost", e => e.preventDefault());
   glass.addEventListener("webglcontextrestored", () => { set = prepare(); });
 }
 function tube(k) {
   if (!set) return;
   gl.viewport(0, 0, glass.width, glass.height);
-  gl.uniform1f(set.crt, crt ? 1 : 0); gl.uniform1f(set.dof, k.back ? 1 : 0);
-  if (k.back) { gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, k.w, k.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, k.back); }
-  gl.activeTexture(gl.TEXTURE0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, k.w, k.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(k.dots.data.buffer));
   gl.uniform2f(set.size, k.w, k.h); gl.uniform2f(set.view, glass.width, glass.height);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
-if (!set) crt = dof = false;
-function looks() { const l = document.body.classList; l.toggle("crt", crt); l.toggle("dof", dof); l.toggle("gl", crt || dof); }
-function look(c, d) {
-  if (!set) return;
-  crt = c; dof = d; looks();
-  try { localStorage.setItem("tv", crt ? "on" : "off"); localStorage.setItem("dof", dof ? "on" : "off"); } catch (e) {}
-  size(); if (state) show();
+function television(on) {
+  crt = on && !!set; document.body.classList.toggle("crt", crt);
+  try { localStorage.setItem("tv", crt ? "on" : "off"); } catch (e) {}
+  size(); if (crt) tube(now); else ctx.putImageData(now.dots, 0, 0);
 }
-if (!set) $("looks").remove();
-else for (const [id, f] of [["crt", () => look(!crt, dof)], ["dof", () => look(crt, !dof)]]) $(id).addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); f(); });
+if (!set) $("crt").remove(); else $("crt").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); television(!crt); });
 
 // ---- sound
 let ac = null, ring = new Float32Array(32768), wr = 0, rd = 0, part = 0, going = false;
@@ -168,8 +152,7 @@ addEventListener("keydown", e => {
   if (e.repeat) return;
   if (e.code === "Enter" || e.code === "KeyP") { if (state) once |= 64; e.preventDefault(); if (!state) begin(); }
   if (e.code === "KeyR") once |= 128;
-  if (e.code === "KeyC") look(!crt, dof);
-  if (e.code === "KeyB") look(crt, !dof);
+  if (e.code === "KeyC") television(!crt);
   if (e.code === "KeyF") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
 });
 addEventListener("keyup", e => down.delete(e.code));
@@ -211,20 +194,20 @@ for (const [el, what] of [[cross, "cross"], [$("b1"), "b1"], [$("b2"), "b2"]]) {
   for (const v of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(v, e => { T.delete(e.pointerId); fingersNow(); });
 }
 $("pause").addEventListener("pointerdown", e => { e.preventDefault(); if (state) once |= 64; });
-for (const v of ["touchstart", "touchmove", "contextmenu", "gesturestart", "dblclick"]) document.addEventListener(v, e => { if (!(e.target.closest && (e.target.closest("#go") || e.target.closest("#looks")))) e.preventDefault(); }, { passive: false });
+for (const v of ["touchstart", "touchmove", "contextmenu", "gesturestart", "dblclick"]) document.addEventListener(v, e => { if (!(e.target.closest && (e.target.closest("#go") || e.target.closest("#crt")))) e.preventDefault(); }, { passive: false });
 
 function size() {
   const t = document.body.classList.contains("touch"), wide = innerWidth > innerHeight, w = innerWidth, w_ = w, h = innerHeight - (t && !wide ? Math.min(230, w_ * .5) + 40 : 0), d = devicePixelRatio || 1;
   let z = Math.min(w / now.w, h / now.h) * d; if (z > 2 && !crt) z = Math.floor(z);
   const pw = Math.round(now.w * z), ph = Math.round(now.h * z);
   for (const c of [canvas, glass]) { c.style.width = pw / d + "px"; c.style.height = ph / d + "px"; }
-  if (glass.width !== pw || glass.height !== ph) { glass.width = pw; glass.height = ph; if (crt || dof) tube(now); }
+  if (glass.width !== pw || glass.height !== ph) { glass.width = pw; glass.height = ph; if (crt) tube(now); }
   // the two buttons in the corner: beside the picture where there is room, else below the row of figures
-  const b = $("view").getBoundingClientRect(), covers = b.right > innerWidth - 150 && b.top < 36, top = covers ? b.top + ph / d * .15 : 6;
-  if ($("looks")) $("looks").style.top = covers ? top + "px" : "";
+  const b = $("view").getBoundingClientRect(), covers = b.right > innerWidth - 90 && b.top < 36, top = covers ? b.top + ph / d * .15 : 6;
+  if ($("crt")) $("crt").style.top = covers ? top + "px" : "";
   $("pause").style.top = `calc(${top + 40}px + ${covers ? "0px" : "env(safe-area-inset-top)"})`;
 }
-addEventListener("resize", size); looks(); size();
+addEventListener("resize", size); document.body.classList.toggle("crt", crt); size();
 
 // ---- 49.7 pictures a second, whatever the screen does
 let last = 0, owed = 0;
