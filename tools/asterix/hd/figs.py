@@ -14,7 +14,7 @@ def figs(rec):
         an=m[2]|m[3]<<8
         if not an:continue
         q=an+4*m[5]+2*m[8];
-        if q<0x8000 or q>=0xc000:continue
+        if q>=0xc000:continue
         L=g(q)|g(q+1)<<8;n=g(L)
         if not n or n>40:continue
         P=[]

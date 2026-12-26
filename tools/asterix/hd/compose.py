@@ -55,8 +55,10 @@ class Show:
             for y in range(4):
                 for x in range(3):
                     e=int(nt[y,x]);g=T[e&511];g=g[:,::-1] if e&512 else g;g=g[::-1] if e&1024 else g;o[y*8:y*8+8,x*8:x*8+8]=g+(16 if e&0x800 else 0)
-            s.bar_im=o;s.head=1;PP=pal(r[2]);h=o[0:16,8:24].copy();b=np.bincount(h.ravel()).argmax();import scipy.ndimage as nd
-            lab,_=nd.label(np.isin(h,[q for q in range(32) if PP[q].sum()==0]));edge=set(lab[0])|set(lab[-1])|set(lab[:,0])|set(lab[:,-1]);h[np.isin(lab,[e for e in edge if e])]=255;s.head=skia.Image.fromarray(np.ascontiguousarray(np.clip(figure(h,PP,2.4,5),0,255).round().astype("u1")))
+            s.bar_im=o;s.head=1;PP=pal(r[2]);import scipy.ndimage as nd
+            def icon(h,k):
+                lab,_=nd.label(np.isin(h,[q for q in range(32) if PP[q].sum()==0]));edge=set(lab[0])|set(lab[-1])|set(lab[:,0])|set(lab[:,-1]);h[np.isin(lab,[e for e in edge if e])]=255;return skia.Image.fromarray(np.ascontiguousarray(np.clip(figure(h,PP,2.4,k),0,255).round().astype("u1")))
+            s.head=icon(o[0:16,8:24].copy(),5);s.bone=icon(o[16:32,8:24].copy(),4)
         def box(x,w,y=22,h=84):q=skia.Path().addRoundRect(skia.Rect.MakeLTRB(x,y,x+w,y+h),26,26);c.drawPath(q,fill("1E2A44",165));c.drawPath(q,line("F4D27A",4.5));return q
         box(30,196);c.drawImage(s.head,38,12);s.text(136,82,"x%d"%A[0x9d],s.big)
         box(250,64+62*A[0x9b])
@@ -64,6 +66,7 @@ class Show:
             x=312+62*k;y=64;b=1+.05*math.sin(i*.12+k);q=skia.Path();q.moveTo(x,y+23*b);q.cubicTo(x-40*b,y-4,x-22*b,y-32*b,x,y-11);q.cubicTo(x+22*b,y-32*b,x+40*b,y-4,x,y+23*b);on=k<A[0x9a];c.drawPath(q,fill("E8313A" if on else "4A5470"));
             if on:c.drawPath(circle(x-11,y-9,6,5),fill("FFB3AE"))
             c.drawPath(q,line(INK,5))
+        x=250+64+62*A[0x9b]+22;box(x,196);c.drawImage(s.bone,x+18,24);s.text(x+100,82,"x%02d"%A[0x9f],s.big)
         sc="".join(str(v&15) for v in A[0xc0:0xc7][::-1]);w=s.big.measureText(sc);box(VW/2-150,300);s.text(VW/2-w/2,82,sc,s.big,"FFE27A")
         box(VW-262,232);x,y=VW-214,64;c.drawPath(circle(x,y,25),fill("FBF6E6"));c.drawPath(circle(x,y,25),line(INK,5));a=i*.02;c.drawLine(x,y,x+17*math.sin(a),y-17*math.cos(a),line(INK,4.5));c.drawLine(x,y,x+10,y+5,line(INK,4.5));s.text(VW-172,82,"%x%02x"%(A[0xa3]&15,A[0xa2]),s.big)
         for k in range(2):box(VW-262-104*(k+1),84)

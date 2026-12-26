@@ -3,11 +3,11 @@ from hdcommon import *
 import pickle
 from PIL import Image,ImageDraw,ImageFont
 s=boot();b=s.save();O=[];F=ImageFont.truetype("../hd/LuckiestGuy.ttf",44)
-for run,at in(("run0_2",170),("run1_1",300)):
+for run,at in(("run0_2",176),("run1_1",300)):
     s.load(b);pl,h,x=pickle.load(open("../hd/%s.pkl"%run,"rb"));restore(s);enter(s,0,1,0x30,0x80,pl);s.fast(30,0);t=0
     for a,n in h:
         for k in range(n):
-            if t==at+1:s.l.runframe(1);o=s.img()
+            if t==at+2:s.l.runframe(1);o=s.img()
             s.fast(1,a if k<n-3 else a&~B2);t+=1
         if t>at+30:break
     O.append((o.resize((1440,1080),0),Image.open("../hd/still_%s_%d.png"%(run,at)).convert("RGB")))
