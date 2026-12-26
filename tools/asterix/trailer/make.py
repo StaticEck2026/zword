@@ -5,7 +5,7 @@ os.environ["ROOMS"]="rooms.bin"
 P=np.array([[(i&3)*85,(i>>2&3)*85,(i>>4&3)*85] for i in range(256)],"u1")
 def run(q,classic=False):
     "one run through a room, in colours: the new look with its soft distance, or the old one laid so that both fit on each other"
-    key="c_%s_%s_%x_%d.npy"%(q["r"],q["x"],abs(hash_(q["s"])),classic)
+    key="c_%s_%s_%s_%x_%d.npy"%(q["r"],q["p"],q["x"],abs(hash_(q["s"])),classic)
     if not os.path.exists(key):
         n=str(q.get("n",420));f=key+"r";t=key+"t";x=["classic"] if classic else ["deep"]
         subprocess.run(["./ht2",q["r"],str(q["x"]),str(q["y"]),str(q["p"]),n,f,q["s"],"free","lives:3",*x],stdout=subprocess.DEVNULL,env=dict(os.environ,TRACE=t,**(dict(FULL="1") if classic else {})))
