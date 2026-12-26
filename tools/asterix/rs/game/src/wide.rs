@@ -11,7 +11,6 @@ pub const TALL: usize = 180;
 static SCENERY: &[u8] = include_bytes!("../data/hd.dat");
 pub const NONE: u8 = 255;
 const MAP: usize = 0x0a00;
-const PLAYER: usize = 0x200;
 /// the colours of the level when nothing is faded
 const COLOURS: [u8; 16] = [0x00, 0x3f, 0x07, 0x15, 0x2a, 0x39, 0x30, 0x0e, 0x05, 0x09, 0x04, 0x00, 0x01, 0x06, 0x0a, 0x1b];
 // places in the list of small pictures (tools/pack.py)
@@ -402,7 +401,6 @@ impl Wide {
         // left edge of the picture, counted from the left edge of the room
         let left = from - room.pad;
         let cells = Cells { map, left, small: &self.small, room };
-        let me = figures.iter().find(|f| f.object == PLAYER as u16).map(|f| (f.x + shift + f.dots.w / 2, f.y + f.dots.h / 2));
         let v = View { t: self.time as f32, n: self.time, cam: left + room.pad, small: &self.small, sky: &self.sky, room };
         if room.cave { v.behind_cave(&mut p) } else { v.behind_forest(&mut p) }
         if let Some((x, y)) = door {
@@ -416,6 +414,7 @@ impl Wide {
                 }
             }
         }
+        v.crowns(&mut p);
         cells.draw(&mut p, false);
         if room.cave { v.drips(&mut p); v.bats(&mut p) }
         v.flowers(&mut p, false);
@@ -424,7 +423,7 @@ impl Wide {
         // what carries people lies behind them, its grass grows in front of their feet
         people(&mut p, figures, shift, from, roots);
         cells.draw(&mut p, true);
-        v.in_front(&mut p, me);
+        v.in_front(&mut p);
     }
 
     /// The room above or below: in the first world the two halves of a pair, later on the next room is above, the one before below.
@@ -604,7 +603,7 @@ fn off_the_board(s: &Small) -> Small {
 fn screen_colour(figures: &[u8; 16], scenery: &[u8; 16], c: usize, how: u8) -> u8 { if c == 0 { 0 } else if how & 8 != 0 { figures[c] } else { scenery[c] } }
 
 /// A figure of the moment; x is counted from the left edge of the console's picture.
-pub struct Figure { pub object: u16, pub x: i32, pub y: i32, pub dots: Small, pub front: Option<Small> }
+pub struct Figure { pub x: i32, pub y: i32, pub dots: Small, pub front: Option<Small> }
 /// Every figure of the moment, the first is in front.
 fn figures(moment: &Moment, data: &[u8; 0x80000], screen: &Screen, colours: &[u8; 16], objects: &Objects, time: usize) -> Vec<Figure> {
     let get = |a: usize| if a >= 0x8000 { data[7 * 0x4000 + (a & 0x3fff)] } else { data[a] };
@@ -629,7 +628,7 @@ fn figures(moment: &Moment, data: &[u8; 0x80000], screen: &Screen, colours: &[u8
         let kind = m[0] as u16 | if i < 0x340 { 0x100 } else { 0 };
         if i >= 0x240 {
             if let Some((s, dx, dy, front)) = objects.find(moment.memory[0x90] as usize, kind, list as u16, time + i / 32 * 5) {
-                o.push(Figure { object: ix & 0x1fff, x: x + dx, y: y + dy, dots: s.clone(), front: front.cloned() });
+                o.push(Figure { x: x + dx, y: y + dy, dots: s.clone(), front: front.cloned() });
                 continue;
             }
         }
@@ -643,7 +642,7 @@ fn figures(moment: &Moment, data: &[u8; 0x80000], screen: &Screen, colours: &[u8
                 }
             }
         }
-        o.push(Figure { object: ix & 0x1fff, x, y, dots: Small { w, h, dots }, front: None });
+        o.push(Figure { x, y, dots: Small { w, h, dots }, front: None });
     }
     o
 }
@@ -940,25 +939,9 @@ impl View<'_> {
         }
     }
 
-    fn in_front(&self, p: &mut Paper, me: Option<(i32, i32)>) {
-        if !self.room.cave {
-            // the crowns become see-through around the player
-            let l = self.layer(8);
-            let me = me.filter(|m| m.1 < 104);
-            for y in 0..TALL {
-                for i in 0..WIDE {
-                    let q = self.cam as usize + i;
-                    if q >= l.w { break }
-                    let c = l.dots[y * l.w + q];
-                    if c == NONE { continue }
-                    if let (Some((mx, my)), true) = (me, y <= 62) {
-                        let d = (i as i32 - mx).pow(2) + (y as i32 - my).pow(2);
-                        if d <= 15 * 15 || d <= 26 * 26 && (i + y) & 1 != 0 { continue }
-                    }
-                    p.dots[y * WIDE + i] = c;
-                }
-            }
-        }
+    /// the crowns of the trees: behind people and blocks, so that nobody is ever lost in the leaves
+    fn crowns(&self, p: &mut Paper) { if !self.room.cave { p.layer(self.layer(8), self.cam) } }
+    fn in_front(&self, p: &mut Paper) {
         self.flowers(p, true);
         self.grass(p, 1);
         if !self.room.cave { self.leaves(p, true) }
