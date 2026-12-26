@@ -174,7 +174,7 @@ impl Style {
 struct Item { what: usize, x: i32, y: i32, a: i32, b: i32, c: i32 }
 struct Blade { x: i32, y: i32, k: f32, h: f32, soft: f32, colour: u8 }
 pub struct Place {
-    pub number: usize, style: usize, w: i32, pad: i32, backs: Vec<usize>, level: Vec<u8>, wall: Vec<u8>, zone: Vec<u8>, hang: Option<Sheet>, front: Option<Sheet>,
+    pub number: usize, style: usize, w: i32, pad: i32, backs: Vec<usize>, level: Vec<u8>, wall: Vec<u8>, zone: Vec<u8>, hang: Option<Sheet>,
     items: Vec<Item>, movers: Vec<Mover>, swarms: Vec<Swarm>, doors: Vec<(i32, i32, Small)>, /// parts of the room that belong together (first, last dot): between them there is nothing
     spans: Vec<(i32, i32)>, blades: [Vec<Blade>; 2], roots: Roots, pub map: Vec<u8>,
 }
@@ -219,7 +219,7 @@ impl Place {
         let size = w as usize * TALL;
         let (level, wall, zone) = (r.take(size), r.take(size), r.take(size));
         let hang = if r.u8() != 0 { Some(Sheet::read(&mut r)) } else { None };
-        let front = if r.u8() != 0 { Some(Sheet::read(&mut r)) } else { None };
+        if r.u8() != 0 { Sheet::read(&mut r); }   // plants nearer to us than the game; no longer shown
         let items = list(&mut r, |r| Item { what: r.u8(), x: r.i16(), y: r.i16(), a: r.i16(), b: r.i16(), c: r.i16() });
         let movers = list(&mut r, Mover::read);
         let swarms = list(&mut r, Swarm::read);
@@ -247,7 +247,7 @@ impl Place {
         }
         let n = r.u16();
         let map = r.take(n);
-        Some(Place { number, style, w, pad, backs, level, wall, zone, hang, front, items, movers, swarms, doors, spans, blades, roots: Roots::new(w as usize, lines.into_iter()), map })
+        Some(Place { number, style, w, pad, backs, level, wall, zone, hang, items, movers, swarms, doors, spans, blades, roots: Roots::new(w as usize, lines.into_iter()), map })
     }
     fn left(&self, camera: i32) -> i32 {
         let middle = camera + self.pad + 128;
@@ -395,7 +395,6 @@ impl Land {
         if let Some(b) = before { v.sink(&mut p, &b, figures, shift); v.surfaces(&mut p) }
         v.movers(&mut p, 2);
         for m in room.swarms.iter().filter(|m| m.slot == 2) { m.draw(&mut p, s, n, left as f32) }
-        if let Some(f) = &room.front { f.draw(&mut p, (left as f32 * f.x) as i32, t, 1.0) }
         let mut dark = core::mem::take(&mut self.dark);
         self.darkness(&mut p, &mut dark, number, map, left);
         self.dark = dark;

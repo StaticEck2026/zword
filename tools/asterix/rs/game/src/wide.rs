@@ -945,8 +945,6 @@ impl View<'_> {
         self.flowers(p, true);
         self.grass(p, 1);
         if !self.room.cave { self.leaves(p, true) }
-        let last = self.room.layers.len() - 1;
-        p.bent(self.layer(last), (self.cam as f32 * 1.35) as i32, |_| TALL as f32, if self.room.cave { 1.2 } else { 2.4 }, 20.0, self.t);
         if self.room.cave { return }
         for (k, (of, v, y, right)) in [(560, 1.9, 40.0, true), (549, 1.9, 47.0, true), (545, 1.9, 35.0, true), (200, 2.2, 58.0, false), (188, 2.2, 52.0, false)].into_iter().enumerate() {
             let k = k as i32;
