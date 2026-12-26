@@ -1,14 +1,14 @@
 //! The first level as a wide picture (320 x 180) with new scenery: layers that move at different speeds, plants that
 //! bend in the wind, leaves, birds and ships that go their own way. The rules of the game know nothing of this; it
 //! only looks at the game's variables and draws the figures from the tiles the game has put on the screen.
-use crate::screen::Screen;
+use crate::{land::Land, screen::Screen};
 use alloc::{boxed::Box, vec, vec::Vec};
 use libm::{floorf, powf, rintf, sinf};
 
 pub const WIDE: usize = 320;
 pub const TALL: usize = 180;
 static SCENERY: &[u8] = include_bytes!("../data/hd.dat");
-const NONE: u8 = 255;
+pub const NONE: u8 = 255;
 const MAP: usize = 0x0a00;
 const PLAYER: usize = 0x200;
 /// the colours of the level when nothing is faded
@@ -41,22 +41,23 @@ const FLOATING: usize = 83;
 const CARRIER: usize = 0x97c9;
 /// the tile with which the game covers a room when one enters or leaves it
 const COVER: u16 = 0x1bf;
-const DARK_DOOR: u16 = 0x100;
-const fn rgb(v: u32) -> u8 { ((v >> 22 & 3) | (v >> 14 & 3) << 2 | (v >> 6 & 3) << 4) as u8 }
+pub const DARK_DOOR: u16 = 0x100;
+pub const fn rgb(v: u32) -> u8 { ((v >> 22 & 3) | (v >> 14 & 3) << 2 | (v >> 6 & 3) << 4) as u8 }
 
-struct Reader { b: Vec<u8>, at: usize }
+pub struct Reader { pub b: Vec<u8>, pub at: usize }
 impl Reader {
-    fn u8(&mut self) -> usize { self.at += 1; self.b[self.at - 1] as usize }
-    fn u16(&mut self) -> usize { self.u8() | self.u8() << 8 }
-    fn i16(&mut self) -> i32 { self.u16() as u16 as i16 as i32 }
-    fn take(&mut self, n: usize) -> Vec<u8> { self.at += n; self.b[self.at - n..self.at].to_vec() }
+    pub fn u8(&mut self) -> usize { self.at += 1; self.b[self.at - 1] as usize }
+    pub fn u16(&mut self) -> usize { self.u8() | self.u8() << 8 }
+    pub fn i16(&mut self) -> i32 { self.u16() as u16 as i16 as i32 }
+    pub fn take(&mut self, n: usize) -> Vec<u8> { self.at += n; self.b[self.at - n..self.at].to_vec() }
+    pub fn f32(&mut self) -> f32 { f32::from_bits((self.u16() | self.u16() << 16) as u32) }
     fn part(n: usize) -> Reader {
         let w = |i: usize| u32::from_le_bytes([SCENERY[i], SCENERY[i + 1], SCENERY[i + 2], SCENERY[i + 3]]) as usize;
         let (a, l) = (w(4 + 8 * n), w(8 + 8 * n));
         Reader { b: miniz_oxide::inflate::decompress_to_vec_zlib(&SCENERY[a..a + l]).unwrap_or_default(), at: 0 }
     }
 }
-struct Small { w: i32, h: i32, dots: Vec<u8> }
+pub struct Small { pub w: i32, pub h: i32, pub dots: Vec<u8> }
 struct Layer { w: usize, dots: Vec<u8> }
 struct Blade { x: i32, y: i32, k: f32, h: f32, colour: u8 }
 struct Flower { x: i32, y: i32, h: i32, colour: usize, big: usize, front: bool }
@@ -103,7 +104,7 @@ impl Room {
 }
 
 /// always the same number between 0 and 1 for the same two numbers
-fn luck(a: i32, b: i32) -> f32 {
+pub fn luck(a: i32, b: i32) -> f32 {
     let mut v = (a as u32).wrapping_mul(0x9e37_79b1) ^ (b as u32).wrapping_mul(0x85eb_ca77) ^ 0x1234_5679;
     v ^= v >> 15;
     v = v.wrapping_mul(0x2c1b_3c6d);
@@ -111,11 +112,11 @@ fn luck(a: i32, b: i32) -> f32 {
     v = v.wrapping_mul(0x297a_2d39);
     (v ^ v >> 15) as f32 / 4_294_967_296.0
 }
-fn between(a: i32, b: i32, low: f32, high: f32) -> f32 { low + luck(a, b) * (high - low) }
-fn wind(x: f32, t: f32) -> f32 {
+pub fn between(a: i32, b: i32, low: f32, high: f32) -> f32 { low + luck(a, b) * (high - low) }
+pub fn wind(x: f32, t: f32) -> f32 {
     (sinf(t * 0.075 - x * 0.050) * 0.62 + sinf(t * 0.041 - x * 0.019 + 1.0) * 0.5) * (0.72 + 0.28 * sinf(t * 0.012)) + 0.18
 }
-fn rest(v: f32, n: f32) -> f32 { v - floorf(v / n) * n }
+pub fn rest(v: f32, n: f32) -> f32 { v - floorf(v / n) * n }
 
 /// What the game showed: it is drawn one picture later, when the tiles for it have arrived.
 #[derive(Clone)]
@@ -132,21 +133,29 @@ pub struct Wide {
     /// how far the door at the end is open, in dots
     door: i32,
     number: usize,
+    /// the other worlds
+    land: Option<Box<Land>>,
+    /// the colours of the scenery when nothing is faded
+    colours: [u8; 16],
     figure_colours: [u8; 16], /// from the status bar: face, bone, the two things he carries; kept for when the game has covered them
     icons: [Small; 4],
     /// how many of the tiles on the screen were those of the map, in percent (for the checks)
     pub same: u32,
+    /// the console's list of figures in the last picture, as one number
+    list: u32,
+    /// the map of the room in that picture
+    left_map: Vec<u8>,
 }
 impl Default for Wide { fn default() -> Self { Wide::new() } }
 
 /// Pixels of the picture and nothing else, so that a layer can be read while it is written to.
-struct Paper<'a> { dots: &'a mut [u8] }
+pub struct Paper<'a> { pub dots: &'a mut [u8] }
 impl Paper<'_> {
-    fn dot(&mut self, x: i32, y: i32, c: u8) {
+    pub fn dot(&mut self, x: i32, y: i32, c: u8) {
         if (0..WIDE as i32).contains(&x) && (0..TALL as i32).contains(&y) { self.dots[y as usize * WIDE + x as usize] = c }
     }
-    fn put(&mut self, s: &Small, x: f32, y: f32) { self.put_turned(s, x, y, false) }
-    fn put_turned(&mut self, s: &Small, x: f32, y: f32, turned: bool) {
+    pub fn put(&mut self, s: &Small, x: f32, y: f32) { self.put_turned(s, x, y, false) }
+    pub fn put_turned(&mut self, s: &Small, x: f32, y: f32, turned: bool) {
         let (x, y) = (floorf(x) as i32, floorf(y) as i32);
         if x >= WIDE as i32 || x + s.w <= 0 || y >= TALL as i32 || y + s.h <= 0 { return }
         for j in 0..s.h {
@@ -201,25 +210,59 @@ impl Wide {
         let small = (0..n).map(|_| { let w = r.u8(); let h = r.u8(); Small { w: w as i32, h: h as i32, dots: r.take(w * h) } }).collect();
         let sky = r.take(WIDE * TALL);
         let blocks = (0..512).map(|_| r.u16() as u16).collect();
-        Wide { picture: Vec::new(), figures: Vec::new(), small, sky, blocks, rooms: Vec::new(), scene: Vec::new(), before: None, time: 0, shown: false, door: 0, number: 99, figure_colours: [0; 16], icons: core::array::from_fn(|_| Small { w: 0, h: 0, dots: Vec::new() }), same: 0 }
+        Wide { picture: Vec::new(), figures: Vec::new(), small, sky, blocks, rooms: Vec::new(), scene: Vec::new(), before: None, time: 0, shown: false, door: 0, number: 99, land: None, colours: COLOURS, figure_colours: [0; 16], icons: core::array::from_fn(|_| Small { w: 0, h: 0, dots: Vec::new() }), same: 0, list: 0, left_map: Vec::new() }
     }
 
     /// Called when the screen shows a picture. Leaves `picture` empty where the level is not on the screen.
     pub fn show(&mut self, memory: &[u8; 0x2000], data: &[u8; 0x80000], screen: &Screen) {
-        // while the game stands still (pause, a door that opens), no figures are drawn anew: they stay where they were
+        // while the game stands still (pause, a door that opens), no figures are drawn anew: they stay where they were.
+        // The same when there is nobody to be seen at all; then the console's own list of figures has changed.
         let new = !self.figures.is_empty();
-        let now = Moment { memory: Box::new(*memory), figures: core::mem::take(&mut self.figures) };
-        let Some(m) = self.before.take() else { self.before = Some(now); self.picture.clear(); return };
+        let list = (screen.settings[5] as usize & 0x7e) << 7;
+        let list = screen.memory[list..list + 64].iter().take_while(|&&y| y != 208).chain(&screen.memory[list + 128..list + 192]).fold(1u32, |h, &b| (h ^ b as u32).wrapping_mul(16777619));
+        let mut now = Moment { memory: Box::new(*memory), figures: core::mem::take(&mut self.figures) };
+        let same_list = list == self.list;
+        self.list = list;
+        let Some(mut m) = self.before.take() else { self.before = Some(now); self.picture.clear(); return };
         let paused = matches!(memory[0x60], 14 | 15);
-        let on = self.draw(&m, data, screen, !paused);
-        self.before = Some(if new { now } else { m });
+        // the number of the next room comes a moment before its map
+        let same_world = self.land.as_ref().map_or(0, |l| l.world) == m.memory[0x90] as usize;
+        if self.shown && same_world && m.memory[0x92] != self.number as u8 && !self.is_map_of(m.memory[0x92] as usize, &m.memory[MAP..MAP + 1440]) && self.is_map_of(self.number, &m.memory[MAP..MAP + 1440]) { m.memory[0x92] = self.number as u8 }
+        let on = self.draw(&m, data, screen, !paused, !new && memory[0x60] == 3);
+        if !new {
+            let running = memory[0x60] == 3;
+            if same_list || !running { now.figures = m.figures }
+            if !running { now.memory = m.memory }
+        }
+        self.before = Some(now);
         if !on { self.picture.clear() }
         self.shown = on;
     }
 
+    /// Are these the rooms for which there is new scenery? Fetches it if it is not there yet.
+    fn fetch(&mut self, m: &[u8; 0x2000]) {
+        let (world, room) = (m[0x90] as usize, m[0x92] as usize);
+        if world == 0 { self.land = None; self.colours = COLOURS; return }
+        if self.land.as_ref().map_or(true, |l| l.world != world) { self.rooms.clear(); self.land = Land::new(world).map(Box::new) }
+        if let Some(l) = &mut self.land {
+            l.enter(room);
+            if let Some(s) = l.style() { self.colours = s.colours }
+        }
+    }
+    fn knows(&self, m: &[u8; 0x2000]) -> bool {
+        match &self.land { None => m[0x90] == 0 && m[0x92] < 6, Some(l) => l.world == m[0x90] as usize && l.room(m[0x92] as usize).is_some() }
+    }
+    /// Is this the map of that room (but for the few blocks that change while one plays)?
+    fn is_map_of(&self, number: usize, map: &[u8]) -> bool {
+        let room = match &self.land { None => self.rooms.iter().find(|r| r.number == number).map(|r| &r.map[..]), Some(l) => l.room(number).map(|r| &r.map[..]) };
+        room.is_some_and(|r| r.iter().zip(map).filter(|(a, b)| (**a ^ **b) & 127 != 0).count() * 8 < r.len())
+    }
+    fn blocks(&self) -> &[u16] { self.land.as_ref().and_then(|l| l.style()).map_or(&self.blocks, |s| &s.blocks) }
+
     /// Is the level on the screen? Compares the tiles with what the map of the room says.
     fn is_level(&self, m: &[u8; 0x2000], screen: &Screen) -> u32 {
-        if m[0x90] != 0 || m[0x92] > 5 { return 0 }
+        if !self.knows(m) { return 0 }
+        let blocks = self.blocks();
         let camera = m[0x71] as usize | (m[0x72] as usize) << 8;
         let (mut all, mut good, mut covered) = (0, 0, 0);
         for cy in 1..10 {
@@ -232,14 +275,14 @@ impl Wide {
                 let tile = screen.memory[e] as u16 | (screen.memory[e + 1] as u16) << 8;
                 all += 1;
                 if tile & 0x1ff == COVER { covered += 1; continue }
-                if tile & 0x7ff == self.blocks[b * 4] & 0x7ff { good += 1 }
+                if tile & 0x7ff == blocks[b * 4] & 0x7ff { good += 1 }
             }
         }
         if good == 0 && !self.shown { return 0 }
         (good + covered) * 100 / all
     }
 
-    fn draw(&mut self, moment: &Moment, data: &[u8; 0x80000], screen: &Screen, moving: bool) -> bool {
+    fn draw(&mut self, moment: &Moment, data: &[u8; 0x80000], screen: &Screen, moving: bool, still: bool) -> bool {
         let m = &*moment.memory;
         let dark = screen.settings[1] & 0x40 == 0 || screen.colours[..16].iter().all(|&c| c == 0);
         if dark {
@@ -247,41 +290,51 @@ impl Wide {
             if self.shown { self.picture.clear(); self.picture.resize(WIDE * TALL, 0) }
             return self.shown;
         }
+        if matches!(m[0x60], 2 | 3 | 6 | 14 | 15) { self.fetch(m) }
         self.same = self.is_level(m, screen);
-        let mut slide = 0;
-        if self.same < 60 {
+        let mut slide = None;
+        if self.same < 60 || still {
             slide = self.slide(m, screen);
-            if slide == 0 { return false }
+            if slide.is_none() && self.same < 60 { return false }
         }
         let number = m[0x92] as usize;
-        if number != self.number { self.number = number; self.door = 0 }
+        if number != self.number && slide.is_none() { self.number = number; self.door = 0 }
         // the rooms one can reach from here are unpacked at once, while the screen is still covered
+        let world = self.land.is_some();
         let near: &[usize] = match number { 0 | 1 | 4 => &[1, 0, 4], _ => &[3, 2, 5] };
-        if self.rooms.iter().all(|r| r.number != number) { self.rooms.clear(); self.rooms = near.iter().map(|&n| Box::new(Room::load(n))).collect() }
-        let door = self.watch_door(m, screen);
+        if !world && self.rooms.iter().all(|r| r.number != number) { self.rooms.clear(); self.rooms = near.iter().map(|&n| Box::new(Room::load(n))).collect() }
+        let door = if world { self.watch_doors(m, screen); None } else { self.watch_door(m, screen) };
         if moving { self.time = self.time.wrapping_add(1) & 0x3f_ffff }
         // fading: the console takes the same amount from every colour
+        // (some rooms also let single colours change to and fro: what most of the colours say counts)
+        let fits = |f: u8| screen.colours[1..16].iter().zip(&self.colours[1..]).flat_map(|(&now, &full)| [0, 2, 4].map(|s| (now >> s & 3, full >> s & 3))).filter(|&(now, full)| full > 0 && full.saturating_sub(f) == now).count();
         let mut fade = 0;
-        for (&now, &full) in screen.colours[1..16].iter().zip(&COLOURS[1..]) {
-            for s in [0, 2, 4] { fade = fade.max((full >> s & 3).saturating_sub(now >> s & 3)) }
-        }
+        for f in 1..4 { if fits(f) > fits(fade) { fade = f } }
         if fade == 0 || self.figure_colours[1..].iter().all(|&c| c == 0) { self.figure_colours.copy_from_slice(&screen.colours[16..]) }
 
         let mut picture = core::mem::take(&mut self.picture);
         picture.resize(WIDE * TALL, 0);
         let camera = m[0x71] as i32 | (m[0x72] as i32) << 8;
-        if slide == 0 {
+        if slide.is_none() {
             let figures = figures(moment, data, screen, &self.figure_colours);
-            self.scene(&mut picture, number, &m[MAP..MAP + 1440], camera, &figures, door);
+            if let Some(l) = &mut self.land { l.scene(&mut picture, number, &m[MAP..MAP + 1440], camera, &figures, self.time) }
+            else { self.scene(&mut picture, number, &m[MAP..MAP + 1440], camera, &figures, door) }
             self.scene.clear();
             self.scene.extend_from_slice(&picture);
-        } else if self.scene.len() == picture.len() {
+            self.left_map.clear();
+            self.left_map.extend_from_slice(&m[MAP..MAP + 1440]);
+        } else if let (Some(slide), true) = (slide, self.scene.len() == picture.len()) {
             // through a well: the old room moves away and the other one follows it, 8 dots for each picture
-            let other = number ^ 1;
-            let map = self.rooms.iter().find(|r| r.number == other).map(|r| r.map.clone()).unwrap_or_default();
-            self.scene(&mut picture, other, &map, camera, &[], None);
+            let other = if number != self.number { number } else { self.beside(number, slide) };
+            if let Some(l) = &mut self.land {
+                let map = if number != self.number { m[MAP..MAP + 1440].to_vec() } else { l.room(other).map(|r| r.map.clone()).unwrap_or_default() };
+                l.scene(&mut picture, other, &map, camera, &[], self.time);
+            } else {
+                let map = self.rooms.iter().find(|r| r.number == other).map(|r| r.map.clone()).unwrap_or_default();
+                self.scene(&mut picture, other, &map, camera, &[], None);
+            }
             let (from, by) = (20 * WIDE, slide.unsigned_abs() as usize * 8 * WIDE);
-            if slide > 0 {
+            if slide >= 0 {
                 let end = picture.len();
                 picture.copy_within(from..from + by, end - by);
                 picture[..end - by].copy_from_slice(&self.scene[by..]);
@@ -292,7 +345,7 @@ impl Wide {
             }
         }
         let mut p = Paper { dots: &mut picture };
-        self.bar(&mut p, m, screen, slide == 0 && fade == 0);
+        self.bar(&mut p, m, screen, slide.is_none() && fade == 0);
         self.curtain(&mut p, screen);
         if fade > 0 {
             for d in picture.iter_mut() {
@@ -340,15 +393,44 @@ impl Wide {
         v.in_front(&mut p, me);
     }
 
+    /// The room above or below: in the first world the two halves of a pair, later on the next room is above, the one before below.
+    fn beside(&self, number: usize, slide: i32) -> usize { if self.land.is_none() { number ^ 1 } else if slide > 0 { number.wrapping_sub(1) } else { number + 1 } }
+
+    fn watch_doors(&mut self, m: &[u8; 0x2000], screen: &Screen) {
+        let camera = m[0x71] as i32 | (m[0x72] as i32) << 8;
+        let tile = |x: i32, y: i32| -> Option<u16> {
+            let sx = x * 8 - camera;
+            if !(8..240).contains(&sx) || !(0..20).contains(&y) { return None }
+            let column = ((sx as u8).wrapping_sub(screen.settings[8]) >> 3) as usize;
+            let e = 0x3800 + (4 + y as usize) * 64 + (column & 31) * 2;
+            let t = screen.memory[e] as u16 | (screen.memory[e + 1] as u16 & 1) << 8;
+            if t == COVER { None } else { Some(t) }
+        };
+        if let Some(l) = &mut self.land { l.watch(&tile) }
+    }
+
     /// Down or up a well: how many rows of tiles the picture has moved towards the other room (down: more than 0).
-    fn slide(&self, m: &[u8; 0x2000], screen: &Screen) -> i32 {
-        if !self.shown || m[0x90] != 0 || m[0x92] != self.number as u8 || self.number > 3 { return 0 }
-        let Some(other) = self.rooms.iter().find(|r| r.number == self.number ^ 1) else { return 0 };
+    /// The number of the room and its map are those of the room left behind or already those of the next one.
+    fn slide(&self, m: &[u8; 0x2000], screen: &Screen) -> Option<i32> {
+        if !self.shown || !self.knows(m) || self.land.is_none() && m[0x92] > 3 { return None }
+        let number = m[0x92] as usize;
+        let arrived = number != self.number;
+        let there = |s: i32| -> Option<(&[u8], &[u16])> {
+            let other = self.beside(number, s);
+            // the room left behind is as the player has left it
+            if arrived { return if other == self.number { Some((&self.left_map[..], match &self.land { None => &self.blocks[..], Some(l) => &l.style_of(other)?.blocks[..] })) } else { None } }
+            match &self.land {
+                None => self.rooms.iter().find(|r| r.number == other).map(|r| (&r.map[..], &self.blocks[..])),
+                Some(l) => Some((&l.room(other)?.map[..], &l.style_of(other)?.blocks[..])),
+            }
+        };
+        let own = self.blocks();
         let camera = m[0x71] as usize | (m[0x72] as usize) << 8;
-        let block = |map: &[u8], cell: usize, row: usize| self.blocks[(map[(cell * 10 + row / 2).min(map.len() - 1)] as usize & 127) * 4 + (row & 1) * 2] & 0x7ff;
+        let block = |map: &[u8], blocks: &[u16], cell: usize, row: usize| blocks[(map.get(cell * 10 + row / 2).copied().unwrap_or(0) as usize & 127) * 4 + (row & 1) * 2] & 0x7ff;
         let mut best = (0, 0);
-        for s in (-20..=20i32).filter(|&s| s != 0) {
+        for s in (0..=20i32).flat_map(|s| [s, -s]) {
             let mut good = 0;
+            let Some((map, blocks)) = (if s == 0 { Some((&m[MAP..MAP + 1440], own)) } else { there(s) }) else { continue };
             for row in 0..20i32 {
                 for cx in 1..15 {
                     let cell = (camera >> 4) + cx;
@@ -356,13 +438,14 @@ impl Wide {
                     let e = 0x3800 + (4 + row as usize) * 64 + (column as usize & 31) * 2;
                     let tile = screen.memory[e] as u16 | (screen.memory[e + 1] as u16) << 8;
                     let from = row + s;
-                    let want = if (0..20).contains(&from) { block(&m[MAP..MAP + 1440], cell, from as usize) } else { block(&other.map, cell, from.rem_euclid(20) as usize) };
+                    let want = if (0..20).contains(&from) { block(&m[MAP..MAP + 1440], own, cell, from as usize) } else { block(map, blocks, cell, from.rem_euclid(20) as usize) };
                     if tile & 0x7ff == want { good += 1 }
                 }
             }
             if good > best.0 { best = (good, s) }
         }
-        if best.0 >= 220 { best.1 } else { 0 }
+        if best.0 < if arrived { 170 } else { 220 } { return None }
+        match best.1 { 0 => None, s if !arrived => Some(s), s if s < 0 => Some(s + 20), s => Some(s - 20) }
     }
 
     /// The game covers a room with a paper that bears the player's name and opens it from the middle.
@@ -403,7 +486,8 @@ let there = (8..248).contains(&sx) && is_covered(((sx as u8).wrapping_sub(screen
     /// The status bar: the game's own digits and faces on small plates.
     fn bar(&mut self, p: &mut Paper, m: &[u8; 0x2000], screen: &Screen, whole: bool) {
         let bright = self.figure_colours;
-        let colour = |c: usize, how: u8| screen_colour(&bright, c, how);
+        let scenery = self.colours;
+        let colour = |c: usize, how: u8| screen_colour(&bright, &scenery, c, how);
         let entry = |x: usize, y: usize| { let e = 0x3800 + y * 64 + x * 2; (screen.memory[e] as usize | (screen.memory[e + 1] as usize & 1) << 8, screen.memory[e + 1]) };
         let dot = |x: usize, y: usize| {
             let (tile, how) = entry(x >> 3, y >> 3);
@@ -473,10 +557,10 @@ let there = (8..248).contains(&sx) && is_covered(((sx as u8).wrapping_sub(screen
 }
 
 /// The bar uses the background's colours; the figures' colours are the second half.
-fn screen_colour(figures: &[u8; 16], c: usize, how: u8) -> u8 { if c == 0 { 0 } else if how & 8 != 0 { figures[c] } else { COLOURS[c] } }
+fn screen_colour(figures: &[u8; 16], scenery: &[u8; 16], c: usize, how: u8) -> u8 { if c == 0 { 0 } else if how & 8 != 0 { figures[c] } else { scenery[c] } }
 
 /// A figure of the moment; x is counted from the left edge of the console's picture.
-struct Figure { object: u16, x: i32, y: i32, dots: Small, carrier: bool }
+pub struct Figure { pub object: u16, pub x: i32, pub y: i32, pub dots: Small, pub carrier: bool }
 /// Every figure of the moment, the first is in front.
 fn figures(moment: &Moment, data: &[u8; 0x80000], screen: &Screen, colours: &[u8; 16]) -> Vec<Figure> {
     let get = |a: usize| if a >= 0x8000 { data[7 * 0x4000 + (a & 0x3fff)] } else { data[a] };
