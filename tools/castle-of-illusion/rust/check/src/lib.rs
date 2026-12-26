@@ -17,7 +17,7 @@ static mut G: Option<Box<Game>> = None;
 struct H;
 #[allow(static_mut_refs)]
 unsafe fn g() -> &'static mut Game {
-    if G.is_none() { PATCHED = *DATA; G = Some(Box::new(Game::new(Box::new(H)))); G.as_mut().unwrap().data = &PATCHED }
+    if G.is_none() { PATCHED = *DATA; G = Some(Box::new(Game::new(Box::new(H)))); let g = G.as_mut().unwrap(); g.data = &PATCHED; g.fixes = std::env::var("FIXES").is_ok() }
     // the test starts rooms at any place by changing the table of starting places
     if std::env::var("WHOLE").is_ok() { PATCHED = grom; return G.as_mut().unwrap() }
     for i in 0x2000..0x3000 { PATCHED[i] = if grom[i] != orig[i] { grom[i] } else { DATA[i] } }

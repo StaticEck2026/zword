@@ -380,6 +380,14 @@ pub fn detect_tv_system(g: &mut Game) {
     g.set(0xc002, g.a);
 }
 """
+# where rust/game/src/fixes.rs steps in: routine -> (line before, lines)
+FIX={"mickey_51_slope_carrying_standing_1":(None,["if g.fixes && fixes::stand_on_slope_with_item(g) {","    return;","}"]),
+ "sub_03643":(None,["if g.fixes && fixes::choose_item(g) {","    return;","}"]),
+ "sub_0717e":("    g.set16(0xc116, g.ix);",["fixes::remember_item(g);"])}
+def fixed(e,o):
+    if nm(e) not in FIX:return o
+    after,new=FIX.pop(nm(e));k=1 if after is None else o.index(after)+1
+    return o[:k]+["    "+x for x in new]+o[k:]
 NUM=[]
 SEC=[(0,0x4000,"main_code","Starting up, game states, screens, levels, Mickey."),(0x4000,0x8000,"game_code","Blocks, objects, castle scenes, text, collisions."),(0x8000,0xc000,"music","Music and sound effects: which note when."),(0x38000,0x3c000,"objects","Enemies, bosses and other objects."),(0x3c000,0x40000,"slopes","Helper for slopes.")]
 if __name__=="__main__":
@@ -395,7 +403,7 @@ if __name__=="__main__":
         for e in E_:
             if lo<=e<hi:
                 NUM.append(e)
-                by=sorted(nm(x) for x in cal[e]);R_=rust(e)
+                by=sorted(nm(x) for x in cal[e]);R_=fixed(e,rust(e))
                 if by:o.append("/// Used by "+", ".join(by[:4])+(" and %d more"%(len(by)-4) if len(by)>4 else "")+".")
                 if e in DEAD:o.append("/// Nothing in the game uses this.")
                 o+=R_+[""]
@@ -406,6 +414,7 @@ if __name__=="__main__":
     o+=["        _ => g.unknown_place(place),","    }","}"]
     open(OUT+"/table_jumps.rs","w").write("\n".join(o)+"\n")
     open(OUT+"/names.rs","w").write("//! Names for places in the game's memory, as far as I worked them out.\n\n// in an object (32 bytes each, from 0xc300; Mickey is at 0xc200)\n"+"".join("pub const %s: u16 = 0x%02x;\n"%(v,k) for k,v in FIELD.items())+"\n// fixed places\n"+"".join("pub const %s: u16 = 0x%04x;\n"%(v,k) for k,v in PLACE.items()))
+    assert not FIX,FIX
     print("routines",len(E_),"with labelled blocks",GOTO)
     if os.path.isdir("rust/check/src"):
         open("rust/check/src/list.rs","w").write("pub static LIST: [fn(&mut Game); %d] = [%s];\n"%(len(E_),", ".join(nm(e) for e in E_)))

@@ -2,10 +2,12 @@
 //!
 //! * `main_code`, `game_code`, `objects`, `slopes`, `music`: the rules of the game, one Rust function per routine
 //! * `state`: the variables these functions work on
+//! * `fixes`: mistakes of the original that are put right
 //! * `screen`: draws the picture
 //! * `sound`: makes the sound
 #![allow(clippy::all, unused_variables)]
 mod code;
+mod fixes;
 mod game_code;
 mod main_code;
 mod music;
@@ -23,6 +25,7 @@ pub use state::{Game, Host, Input};
 /// Runs the game. Only comes back if the host never asks for another picture.
 pub fn play(host: Box<dyn Host>) {
     let mut g = Game::new(host);
+    g.fixes = true;
     main_code::reset(&mut g);
 }
 

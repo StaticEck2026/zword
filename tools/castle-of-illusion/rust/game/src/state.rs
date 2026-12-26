@@ -55,6 +55,10 @@ pub struct Game {
     /// which part of the data is seen at 0x8000
     pub bank: u8,
     unused: u8,
+    /// put the original's mistakes right (see fixes.rs)
+    pub fixes: bool,
+    /// the last thing Mickey touched that he can carry
+    pub last_item: u16,
     pub screen: Screen,
     pub sound: Sound,
     pub input: Input,
@@ -68,7 +72,7 @@ impl Game {
             zero: false, carry: false, minus: false,
             other: [0; 3], other_result: (0, false, false, false),
             stop_callers: 0, saved: Vec::new(),
-            memory: [0; 0x2000], data: DATA, bank: 2, unused: 0,
+            memory: [0; 0x2000], data: DATA, bank: 2, unused: 0, fixes: false, last_item: 0,
             screen: Screen::new(), sound: Sound::new(), input: Input::default(), host,
         }
     }

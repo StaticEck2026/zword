@@ -40,6 +40,7 @@ After the steps above:
 
 - `gen_rs.py`: writes the routines as Rust; jumps that do not fit `if` and `loop` become labelled blocks
 - `mkdata.py`: levels, pictures and tunes without the program (it keeps the places the game also reads as numbers)
+- `rust/game/src/fixes.rs`: two mistakes of the original that the game puts right; `python3 fixcheck.py` shows them, `FIXES=1 python3 fixcheck.py` shows them gone. The comparisons run without the fixes unless `FIXES=1` is set
 - `rust/game`: state, screen and sound; `rust/desktop`: SDL2 window; `rust/web`: the page; `rust/check`: ties the routines to `cmpr.c`
 
 `FZ=1` tests with made-up values; set `WHOLE=1` with it, since those also read the program's own bytes.
