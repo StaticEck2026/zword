@@ -1,0 +1,8 @@
+[package]
+name = "asterix_game"
+version = "1.0.0"
+edition = "2021"
+description = "Asterix as native Rust code: the game itself, its screen and its sound"
+
+[lib]
+path = "src/lib.rs"

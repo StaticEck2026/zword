@@ -1,0 +1,57 @@
+//! The game for the browser: page.html calls these and shows what they leave in memory.
+use asterix_game::{Host, Input, Screen, Sound, Synth, HEIGHT, WIDTH};
+#[link(wasm_import_module = "page")]
+extern "C" {
+    /// Goes back to the page until the next picture is due; gives the buttons held then.
+    fn next() -> u32;
+}
+static mut PICTURE: [u8; WIDTH * HEIGHT] = [0; WIDTH * HEIGHT];
+static mut SAMPLES: [f32; 4096] = [0.0; 4096];
+static mut SYNTH: Option<Synth> = None;
+static mut LUCK: u32 = 1;
+struct Page;
+impl Host for Page {
+    fn show(&mut self, screen: &mut Screen, sound: &mut Sound) -> Input {
+        let b = unsafe {
+            screen.draw(&mut *std::ptr::addr_of_mut!(PICTURE));
+            if let Some(s) = &mut *std::ptr::addr_of_mut!(SYNTH) { for v in sound.orders.drain(..) { s.order(v) } }
+            next()
+        };
+        let on = |i: u32| b >> i & 1 != 0;
+        Input { up: on(0), down: on(1), left: on(2), right: on(3), one: on(4), two: on(5), pause: on(6), restart: on(7) }
+    }
+    fn dice(&mut self) -> u8 {
+        unsafe {
+            LUCK ^= LUCK << 13;
+            LUCK ^= LUCK >> 17;
+            LUCK ^= LUCK << 5;
+            (LUCK >> 8) as u8 & 0x7f
+        }
+    }
+}
+#[no_mangle]
+pub extern "C" fn start(rate: f64, luck: u32) { unsafe { SYNTH = Some(Synth::new(rate)); LUCK = luck | 1 } }
+#[no_mangle]
+pub extern "C" fn play() { asterix_game::play(Box::new(Page)) }
+#[no_mangle]
+pub extern "C" fn picture() -> *const u8 { std::ptr::addr_of!(PICTURE) as *const u8 }
+/// Makes the next n samples (at most 4096).
+#[no_mangle]
+pub extern "C" fn samples(n: usize) -> *const f32 {
+    unsafe {
+        let o = &mut *std::ptr::addr_of_mut!(SAMPLES);
+        if let Some(s) = &mut *std::ptr::addr_of_mut!(SYNTH) { for x in o.iter_mut().take(n) { *x = s.sample() } }
+        o.as_ptr()
+    }
+}
+/// Room for the browser build to put the stack aside while the page shows a picture.
+static mut ASIDE: [u32; 65536] = [0; 65536];
+#[no_mangle]
+pub extern "C" fn aside() -> *mut u32 {
+    unsafe {
+        let p = std::ptr::addr_of_mut!(ASIDE) as *mut u32;
+        *p = p.add(2) as u32;
+        *p.add(1) = p.add(65536) as u32;
+        p
+    }
+}
