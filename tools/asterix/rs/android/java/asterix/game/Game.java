@@ -27,6 +27,8 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     volatile int keys, stick, fingers;
     /** the look of an old television */
     volatile boolean crt;
+    /** the game waits while one looks at the settings */
+    private boolean still, again;
     private final Tube tube = new Tube();
     private int once;
     private final Object lock = new Object();
@@ -47,16 +49,18 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
 
     native void play(ByteBuffer dots, ShortBuffer samples, int room, int rate, int luck, boolean blueFirst);
 
-    /** Draws a button of wood or bronze: 0 and 1 the switch for the television look, off and on, 2 pause. */
+    /** Draws one of the things to touch; which is which stands in plates.rs. */
     private static native int button(int which, ByteBuffer dots);
+    /** What is at this dot of the board with the settings: 1 to 3 touch controls of wood, basic, off; 4, 5 television look on, off; 6 done. */
+    static native int choice(int x, int y);
     private static Bitmap[] buttons;
     /** The pictures of the buttons, made once, before the game itself uses the library. */
     static synchronized Bitmap[] buttons() {
         if (buttons == null) {
             System.loadLibrary("asterix");
-            Bitmap[] all = new Bitmap[3];
-            ByteBuffer dots = ByteBuffer.allocateDirect(4096 * 4).order(ByteOrder.nativeOrder());
-            for (int i = 0; i < 3; i++) {
+            Bitmap[] all = new Bitmap[16];
+            ByteBuffer dots = ByteBuffer.allocateDirect(16384 * 4).order(ByteOrder.nativeOrder());
+            for (int i = 0; i < all.length; i++) {
                 int size = button(i, dots), w = size & 0xffff, h = size >> 16;
                 int[] colours = new int[w * h];
                 dots.asIntBuffer().get(colours);
@@ -94,6 +98,10 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         to.set(x, y, x + pw, y + ph);
     }
 
+    void still(boolean on) { synchronized (lock) { still = on; due = 0; owed = 0; fingers = 0; } }
+    /** Shows the same picture once more, with another look. */
+    void again() { synchronized (lock) { again = true; lock.notifyAll(); } }
+
     void once(int b) { synchronized (lock) { once |= b; } }
 
     void resume() {
@@ -126,6 +134,7 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         synchronized (lock) {
             double d = now - last;
             last = now;
+            if (still) return;
             if (d > 2e8) d = PICTURE;                       // the first one, or after a break
             if (Math.abs(d - PICTURE) < 1.2e6) d = PICTURE; // a 50 Hz screen: exactly one each
             owed += d;
@@ -146,8 +155,16 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         if (s != null) s.add(samples, n);
         if (draw) draw();
         int b;
+        while (true) {
+            synchronized (lock) {
+                while ((!running || due == 0) && !again) { try { lock.wait(); } catch (InterruptedException e) { /* keep waiting */ } }
+                if (!again) break;
+                again = false;
+                draw = surface;
+            }
+            if (draw) draw();
+        }
         synchronized (lock) {
-            while (!running || due == 0) { try { lock.wait(); } catch (InterruptedException e) { /* keep waiting */ } }
             due--;
             b = keys | stick | fingers | once;
             once = 0;

@@ -24,22 +24,35 @@ canvas{display:block;image-rendering:pixelated;background:#000}
 .bt{border:3px solid #f2ecff88;border-radius:50%;background:#7a2f4d;color:#ffe9f1;font:700 28px/1 system-ui,sans-serif;width:calc(var(--c)*.5);height:calc(var(--c)*.5)}
 .bt.on{background:#c24c79}
 #two{display:flex;gap:16px;align-items:flex-end}#one_{margin-bottom:0}#two .bt:last-child{margin-bottom:30px}
-#pause,#crt{position:absolute;border:0;padding:0;font-size:0;z-index:2;cursor:pointer;background:center/100% 100% no-repeat;image-rendering:pixelated}
-#pause{right:calc(14px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:63px;height:63px;background-image:var(--pause)}
-body:not(.touch) #pause{display:none}
-#crt{right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:72px;height:34px;background-image:var(--off)}
-.crt #crt{background-image:var(--on)}
+#pause,#crt,#set{position:absolute;border:0;padding:0;font-size:0;z-index:2;cursor:pointer;background:center/100% 100% no-repeat;image-rendering:pixelated}
+#pause{right:calc(14px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:63px;height:63px;background-image:var(--b2)}
+#set{right:calc(86px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:38px;height:34px;background-image:var(--b3)}
+body:not(.touch) #pause,body:not(.touch) #set{display:none}
+/* the touch controls of wood and bronze; .basic: the plain ones; .off: none; .away: somebody plays with a controller */
+body:not(.basic) #cross{background:var(--b4) center/100% 100% no-repeat;box-shadow:none;border-radius:0;image-rendering:pixelated}
+body:not(.basic) #cross i{display:none}
+body:not(.basic) #cross b{left:36%;top:36%;width:28%;height:28%;border-radius:0;background:var(--b5) center/100% 100% no-repeat;image-rendering:pixelated}
+body:not(.basic) .bt{border:0;border-radius:0;font-size:0;background:var(--b6) center/100% 100% no-repeat;image-rendering:pixelated;width:calc(var(--c)*.5625);height:calc(var(--c)*.5625)}
+body:not(.basic) #b1.on{background-image:var(--b7)}body:not(.basic) #b2{background-image:var(--b8)}body:not(.basic) #b2.on{background-image:var(--b9)}
+.off #pads,.away #pads,.away #pause,.away #set,.away #crt{visibility:hidden}
+#shade{display:none;position:fixed;inset:0;background:#0009;z-index:3;align-items:center;justify-content:center}
+#shade.open{display:flex}
+#board{background:none}
+#crt{right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:72px;height:34px;background-image:var(--b0)}
+.crt #crt{background-image:var(--b1)}
 @media (orientation:portrait){.touch #pads{margin-top:6vh}}
-@media (orientation:landscape){.touch #pads{position:fixed;left:0;right:0;bottom:calc(16vh + env(safe-area-inset-bottom));max-width:none;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}.touch #pads>*{pointer-events:auto;opacity:.66}#two{flex-direction:column-reverse;align-items:flex-end;gap:12px}#two .bt:last-child{margin:0 calc(var(--c)*.42) 0 0}}
+@media (orientation:landscape){.touch #pads{position:fixed;left:0;right:0;bottom:calc(16vh + env(safe-area-inset-bottom));max-width:none;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}.touch #pads>*{pointer-events:auto;opacity:.8}.basic #pads>*{opacity:.66}#two{flex-direction:column-reverse;align-items:flex-end;gap:12px}#two .bt:last-child{margin:0 calc(var(--c)*.42) 0 0}}
 </style>
 </head>
 <body>
 <div id="all">
   <button id="crt" title="The look of an old television (C)">CRT</button>
+  <button id="set" title="Settings">Settings</button>
   <button id="pause">Pause</button>
   <div id="view"><canvas id="c" width="256" height="192"></canvas><canvas id="t"></canvas>
     <button id="go">Play<small id="how">Arrow keys move &middot; X jumps &middot; Z hits, and Up + Z throws a potion<br>Enter pauses &middot; F full screen &middot; C old television on or off &middot; controllers work too</small></button></div>
   <div id="pads"><div id="cross"><i></i><i></i><b></b></div><div id="two"><button class="bt" id="b1">1</button><button class="bt" id="b2">2</button></div></div>
+  <div id="shade"><canvas id="board" width="168" height="96"></canvas></div>
 </div>
 <script>
 const GAME = "@@WASM@@";
@@ -148,7 +161,8 @@ function sound() {
 const KEYS = { ArrowUp: 1, KeyW: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 4, KeyA: 4, ArrowRight: 8, KeyD: 8, KeyZ: 16, KeyY: 16, KeyJ: 16, KeyX: 32, KeyK: 32, Space: 32 };
 const down = new Set(); let fingers = 0, once = 0, startWas = false;
 addEventListener("keydown", e => {
-  if (KEYS[e.code]) { down.add(e.code); e.preventDefault(); }
+  if (e.code === "Escape" && still) settings(false);
+  if (KEYS[e.code]) { down.add(e.code); e.preventDefault(); if (touch) away(true); }
   if (e.repeat) return;
   if (e.code === "Enter" || e.code === "KeyP") { if (state) once |= 64; e.preventDefault(); if (!state) begin(); }
   if (e.code === "KeyR") once |= 128;
@@ -162,11 +176,13 @@ function buttons() {
   for (const k of down) b |= KEYS[k];
   let st = false;
   let list = []; try { list = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) {}
+  const own = b;
   for (const g of list) if (g && g.connected) {
     const on = i => g.buttons[i] && g.buttons[i].pressed, a = i => g.axes[i] || 0;
     if (on(12) || a(1) < -.45) b |= 1; if (on(13) || a(1) > .45) b |= 2; if (on(14) || a(0) < -.45) b |= 4; if (on(15) || a(0) > .45) b |= 8;
     if (on(1) || on(2)) b |= 16; if (on(0) || on(3)) b |= 32; if (on(9)) st = true;
   }
+  if (b !== own || st) away(true);
   if (st && !startWas) b |= 64; startWas = st;
   if ((b & 3) === 3) b &= ~3; if ((b & 12) === 12) b &= ~12;
   return b;
@@ -193,8 +209,33 @@ for (const [el, what] of [[cross, "cross"], [$("b1"), "b1"], [$("b2"), "b2"]]) {
   });
   for (const v of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(v, e => { T.delete(e.pointerId); fingersNow(); });
 }
+// ---- the settings: how the touch controls look (0 wood and bronze, 1 basic, 2 off), and the television look
+let controls = 0, still = false; const boards = [];
+try { controls = +localStorage.getItem("touch") || 0; } catch (e) {}
+function dress() { document.body.classList.toggle("basic", controls === 1); document.body.classList.toggle("off", controls === 2); }
+function settings(open) {
+  still = open; $("shade").classList.toggle("open", open); T.clear(); fingersNow();
+  if (!open) return;
+  const b = $("board"), z = Math.max(1, Math.floor(Math.min(innerWidth * .94 / 168, innerHeight * .9 / 96, 5) * 2) / 2);
+  b.style.width = 168 * z + "px"; b.style.height = 96 * z + "px";
+  b.getContext("2d").putImageData(boards[2 * controls + (crt ? 1 : 0)], 0, 0);
+}
+$("set").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (x) settings(true); });
+$("shade").addEventListener("pointerdown", e => {
+  e.preventDefault(); e.stopPropagation();
+  const r = $("board").getBoundingClientRect(), k = 168 / r.width, c = x.choice(Math.floor((e.clientX - r.left) * k), Math.floor((e.clientY - r.top) * k));
+  if (c >= 1 && c <= 3) { controls = c - 1; try { localStorage.setItem("touch", controls); } catch (_) {} dress(); size(); }
+  if (c === 4 || c === 5) television(c === 4);
+  settings(c !== 6 && e.target.id === "board");
+});
+dress();
+// with a controller or a keyboard nothing on the screen is needed; a touch, or the controller going away, brings it back
+function away(on) { if (on === document.body.classList.contains("away")) return; document.body.classList.toggle("away", on); if (on) settings(false); }
+addEventListener("gamepadconnected", () => away(true));
+addEventListener("gamepaddisconnected", () => { let any = false; try { any = [...navigator.getGamepads()].some(g => g && g.connected); } catch (e) {} if (!any) away(false); });
+addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" && document.body.classList.contains("away")) { away(false); e.preventDefault(); e.stopPropagation(); } }, true);
 $("pause").addEventListener("pointerdown", e => { e.preventDefault(); if (state) once |= 64; });
-for (const v of ["touchstart", "touchmove", "contextmenu", "gesturestart", "dblclick"]) document.addEventListener(v, e => { if (!(e.target.closest && (e.target.closest("#go") || e.target.closest("#crt")))) e.preventDefault(); }, { passive: false });
+for (const v of ["touchstart", "touchmove", "contextmenu", "gesturestart", "dblclick"]) document.addEventListener(v, e => { if (!(e.target.closest && (e.target.closest("#go") || e.target.closest("#crt") || e.target.closest("#set")))) e.preventDefault(); }, { passive: false });
 
 function size() {
   const t = document.body.classList.contains("touch"), wide = innerWidth > innerHeight, w = innerWidth, w_ = w, h = innerHeight - (t && !wide ? Math.min(230, w_ * .5) + 40 : 0), d = devicePixelRatio || 1;
@@ -203,8 +244,8 @@ function size() {
   for (const c of [canvas, glass]) { c.style.width = pw / d + "px"; c.style.height = ph / d + "px"; }
   if (glass.width !== pw || glass.height !== ph) { glass.width = pw; glass.height = ph; if (crt) tube(now); }
   // the two buttons in the corner: beside the picture where there is room, else below the row of figures
-  const b = $("view").getBoundingClientRect(), covers = b.right > innerWidth - 90 && b.top < 42, top = covers ? b.top + ph / d * .17 : 6;
-  if ($("crt")) $("crt").style.top = covers ? top + "px" : "";
+  const b = $("view").getBoundingClientRect(), covers = b.right > innerWidth - (t ? 130 : 90) && b.top < 42, top = covers ? b.top + ph / d * .17 : 6;
+  for (const i of ["crt", "set"]) if ($(i)) $(i).style.top = covers ? top + "px" : "";
   $("pause").style.top = `calc(${top + 42}px + ${covers ? "0px" : "env(safe-area-inset-top)"})`;
 }
 addEventListener("resize", size); document.body.classList.toggle("crt", crt); size();
@@ -214,6 +255,7 @@ let last = 0, owed = 0;
 function frame(t) {
   requestAnimationFrame(frame);
   let d = t - last; last = t;
+  if (still) return;
   if (d > 200) d = PICTURE;                    // was in the background
   if (Math.abs(d - PICTURE) < 1.2) d = PICTURE; // a 50 Hz screen: exactly one each
   owed += d; let n = 0;
@@ -236,11 +278,13 @@ document.addEventListener("visibilitychange", () => { if (ac) document.hidden ? 
   const s = atob(GAME), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
   x = (await WebAssembly.instantiate(b, { page })).instance.exports; aside = x.aside();
   // the buttons in the corner are drawn by the game, of the same wood and bronze as its row of figures
-  ["off", "on", "pause"].forEach((name, i) => {
+  for (let i = 0; i < 16; i++) {
     const at = x.button(i), n = x.button_size(), c = document.createElement("canvas"); c.width = n & 65535; c.height = n >> 16;
-    c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(x.memory.buffer.slice(at, at + c.width * c.height * 4)), c.width, c.height), 0, 0);
-    document.documentElement.style.setProperty("--" + name, `url(${c.toDataURL()})`);
-  });
+    const dots = new ImageData(new Uint8ClampedArray(x.memory.buffer.slice(at, at + c.width * c.height * 4)), c.width, c.height);
+    if (i > 9) { boards.push(dots); continue; }
+    c.getContext("2d").putImageData(dots, 0, 0);
+    document.documentElement.style.setProperty("--b" + i, `url(${c.toDataURL()})`);
+  }
   window.game = { x, run, show, get state() { return state; } };
 })();
 </script>

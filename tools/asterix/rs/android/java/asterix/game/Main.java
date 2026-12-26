@@ -3,6 +3,7 @@ package asterix.game;
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
+import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.InputDevice;
@@ -15,7 +16,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 /** The one screen of the app: the picture, with the touch buttons on top of it. */
-public class Main extends Activity {
+public class Main extends Activity implements InputManager.InputDeviceListener {
     Game game;
     Pad pad;
     private long back;
@@ -49,8 +50,30 @@ public class Main extends Activity {
         super.onWindowFocusChanged(has);
         if (has) wholeScreen(); else { game.keys = 0; game.stick = 0; pad.letGo(); }
     }
-    @Override protected void onResume() { super.onResume(); game.resume(); }
-    @Override protected void onPause() { game.pause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); game.resume(); devices().registerInputDeviceListener(this, null); look(); }
+    @Override protected void onPause() { devices().unregisterInputDeviceListener(this); game.pause(); super.onPause(); }
+
+    // ---- while a controller is connected, nothing to touch is on the screen
+    private boolean connected;
+    private InputManager devices() { return (InputManager) getSystemService(INPUT_SERVICE); }
+    /** A real controller: it has a stick or a cross, and buttons. Some tablets call their fingerprint reader a controller; that has neither. */
+    static boolean controller(InputDevice d) {
+        if (d == null || d.isVirtual() || (d.getSources() & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD) return false;
+        return d.getMotionRange(MotionEvent.AXIS_X) != null || d.getMotionRange(MotionEvent.AXIS_HAT_X) != null;
+    }
+    private void look() {
+        boolean any = false;
+        for (int i : InputDevice.getDeviceIds()) any |= controller(InputDevice.getDevice(i));
+        connected(any);
+    }
+    void connected(boolean now) {
+        if (now && !connected) pad.hide();
+        if (!now && connected) { game.keys = game.stick = 0; pad.show(); }
+        connected = now;
+    }
+    @Override public void onInputDeviceAdded(int id) { look(); }
+    @Override public void onInputDeviceRemoved(int id) { look(); }
+    @Override public void onInputDeviceChanged(int id) { look(); }
     @Override protected void onDestroy() {
         super.onDestroy();
         // the game's own loop has no end, so the program ends with its screen
@@ -59,6 +82,7 @@ public class Main extends Activity {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
+        if (pad.open) { pad.open(false); return; }
         long now = System.currentTimeMillis();
         if (now - back < 2500) { finish(); return; }
         back = now;

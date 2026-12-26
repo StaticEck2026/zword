@@ -106,6 +106,40 @@ public class AppTest {
         m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C)); assertTrue(m.game.crt);
         long t = System.nanoTime(); Tube.shade(2560, 1440, 180, 16 / 9.0); System.out.println("shade made in " + (System.nanoTime() - t) / 1000000 + " ms");
     }
+    private boolean shows(int x, int y) { Bitmap b = Bitmap.createBitmap(m.pad.getWidth(), m.pad.getHeight(), Bitmap.Config.ARGB_8888); m.pad.draw(new Canvas(b)); return Color.alpha(b.getPixel(x, y)) != 0; }
+    private void choose(int x, int y) { Pad p = m.pad; float z = p.board.width() / 168; float a = p.board.left + x * z, b = p.board.top + y * z; finger(MotionEvent.ACTION_DOWN, a, b); finger(MotionEvent.ACTION_UP, a, b); }
+    /** The settings: the game waits; wood, basic, off; remembered. */
+    @Test public void settings() throws Exception {
+        Pad p = m.pad; assertEquals(Pad.WOOD, p.touch);
+        for (int i = 0; i < 1400; i++) { m.game.keys = i % 60 < 3 ? Game.ONE : 0; step(); }
+        for (int[] s : new int[][]{{2560, 1600}, {1600, 2560}, {1920, 1080}, {2400, 1080}, {1080, 2400}, {1024, 600}}) {
+            lay(s[0], s[1]); String at = s[0] + "x" + s[1];
+            assertTrue(at, p.setX - p.setW > 0 && p.setX + p.setW < p.crtX - p.crtW && p.board.left >= 0 && p.board.top >= 0 && p.board.right <= s[0] && p.board.bottom <= s[1]);
+            boolean tv = m.game.crt;
+            finger(MotionEvent.ACTION_DOWN, p.setX, p.crtY); finger(MotionEvent.ACTION_UP, p.setX, p.crtY); assertTrue(at, p.open); assertEquals(tv, m.game.crt);
+            Thread.sleep(30); int n = m.game.shown; for (int i = 0; i < 20; i++) { now += (long) Game.PICTURE; m.game.doFrame(now); } Thread.sleep(50); assertEquals(n, m.game.shown);
+            choose(80, 45); assertEquals(Pad.BASIC, p.touch); choose(130, 45); assertEquals(Pad.OFF, p.touch); choose(30, 45); assertEquals(Pad.WOOD, p.touch);
+            choose(30, 78); assertTrue(m.game.crt); choose(80, 78); assertFalse(m.game.crt); assertTrue(p.open); assertEquals(0, m.game.fingers);
+            choose(130, 78); assertFalse(p.open); for (int i = 0; i < 5; i++) step(); assertTrue(m.game.shown >= n + 5);
+        }
+        p.open(true); photo("settings-tablet", 2560, 1600); photo("settings-upright", 1080, 2400); m.onBackPressed(); assertFalse(p.open);
+        p.touch(Pad.BASIC); photo("basic-tablet", 2560, 1600); assertTrue(shows((int) p.oneX, (int) p.oneY));
+        p.touch(Pad.OFF); photo("off-tablet", 2560, 1600); assertFalse(shows((int) p.oneX, (int) p.oneY)); assertFalse(shows((int) p.crossX, (int) p.crossY)); assertTrue(shows((int) p.setX, (int) p.crtY)); assertTrue(shows((int) p.pauseX, (int) p.pauseY));
+        finger(MotionEvent.ACTION_DOWN, p.oneX, p.oneY); assertEquals(0, m.game.fingers);
+        Main again = Robolectric.buildActivity(Main.class).create().get(); assertEquals(Pad.OFF, again.pad.touch);
+        p.touch(Pad.WOOD); finger(MotionEvent.ACTION_DOWN, p.oneX, p.oneY); assertEquals(Game.ONE, m.game.fingers); photo("pressed-tablet", 2560, 1600);
+    }
+    /** A controller: nothing to touch is shown as long as it is there; a touch brings it back, its buttons hide it again. */
+    @Test public void controller() throws Exception {
+        Pad p = m.pad; lay(2560, 1600); int x = (int) p.oneX, y = (int) p.oneY;
+        assertTrue(shows(x, y)); m.connected(true); assertFalse(shows(x, y)); assertFalse(shows((int) p.crtX, (int) p.crtY)); photo("controller-tablet", 2560, 1600);
+        finger(MotionEvent.ACTION_DOWN, 900, 900); finger(MotionEvent.ACTION_UP, 900, 900); assertTrue(shows(x, y)); assertEquals(0, m.game.fingers);
+        m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A)); assertFalse(shows(x, y)); assertEquals(Game.TWO, m.game.keys);
+        m.connected(false); assertTrue(shows(x, y)); assertEquals(0, m.game.keys);
+        p.open(true); m.connected(true); assertFalse(p.open); assertFalse(shows(x, y)); int n = m.game.shown; step(); assertEquals(n + 1, m.game.shown);
+        // the system says so itself when one is plugged in, and a thing that only calls itself a controller is none
+        assertFalse(Main.controller(null));
+    }
     @Test public void keysAndPads() throws Exception {
         int[][] k = {{KeyEvent.KEYCODE_DPAD_LEFT, Game.LEFT}, {KeyEvent.KEYCODE_BUTTON_A, Game.TWO}, {KeyEvent.KEYCODE_BUTTON_X, Game.ONE}, {KeyEvent.KEYCODE_SPACE, Game.TWO}};
         for (int[] q : k) { m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, q[0])); assertEquals(q[1], m.game.keys); m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, q[0])); assertEquals(0, m.game.keys); }

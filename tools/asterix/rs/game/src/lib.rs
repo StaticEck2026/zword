@@ -29,7 +29,7 @@ mod objects;
 mod plates;
 mod screens;
 mod wide;
-pub use plates::button_colours;
+pub use plates::{button_colours, panel_at, BUTTONS, PANEL};
 pub use screen::{Screen, HEIGHT, MOST, WIDTH};
 pub use sound::{Sound, Synth};
 pub use state::{Game, Host, Input};

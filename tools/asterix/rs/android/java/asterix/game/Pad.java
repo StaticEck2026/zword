@@ -10,7 +10,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** The touch buttons: a cross on the left, 1 and 2 on the right, pause and the switch for the television look in the corner. */
+/** The touch buttons: a cross on the left, 1 and 2 on the right; in the corner pause, the settings and the switch for the television look. */
 public class Pad extends View {
     private final Game game;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -18,19 +18,26 @@ public class Pad extends View {
     private final android.graphics.Bitmap[] buttons = Game.buttons();
     private final RectF r = new RectF();
     private final Rect picture = new Rect();
-    float crossX, crossY, crossR, oneX, oneY, twoX, twoY, buttonR, pauseX, pauseY, pauseR, crtX, crtY, crtW, crtH;
+    float crossX, crossY, crossR, oneX, oneY, twoX, twoY, buttonR, pauseX, pauseY, pauseR, crtX, crtY, crtW, crtH, setX, setW;
+    /** how the touch controls look: of wood and bronze, plain, or not there at all */
+    static final int WOOD = 0, BASIC = 1, OFF = 2;
+    int touch;
+    /** the board with the settings, while it is open */
+    boolean open;
+    final RectF board = new RectF();
     private float knobX, knobY;
-    private boolean hidden;
+    boolean hidden;
     private int before;
 
-    public Pad(Context c, Game g) { super(c); game = g; p.setTextAlign(Paint.Align.CENTER); p.setTypeface(Typeface.DEFAULT_BOLD); dots.setFilterBitmap(false); dots.setAntiAlias(false); }
+    public Pad(Context c, Game g) { super(c); game = g; p.setTextAlign(Paint.Align.CENTER); p.setTypeface(Typeface.DEFAULT_BOLD); dots.setFilterBitmap(false); dots.setAntiAlias(false);
+        touch = c.getSharedPreferences("look", Context.MODE_PRIVATE).getInt("touch", WOOD); }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         float dp = getResources().getDisplayMetrics().density, small = Math.min(w, h);
         // thumb size: as wide as a thumb can roll, on a tablet and on a phone alike; it may lie on the picture, one can see through it
-        crossR = Math.min(124 * dp, small * .25f);
+        crossR = 32 * Math.max(1, Math.round(Math.min(124 * dp, small * .25f) / 32));
         Game.fit(w, h, 320, 180, true, picture);
-        buttonR = crossR * .56f;
+        buttonR = crossR * 18 / 32;
         pauseR = 10.5f * Math.max(1, Math.round(Math.max(24 * dp, crossR * .24f) / 10.5f));
         float side = Math.min(26 * dp, w * .02f);
         crossX = side + crossR;
@@ -45,7 +52,10 @@ public class Pad extends View {
         float dot = Math.max(1, Math.round(2 * dp));
         crtW = 18 * dot; crtH = 8.5f * dot;
         crtX = w - 8 * dp - crtW;
-        boolean covers = w >= h && picture.right - picture.width() * .03f > crtX - crtW && picture.top < 34 * dp;
+        setW = 9.5f * dot; setX = crtX - crtW - 5 * dp - setW;
+        float z = Math.max(1, (float) Math.floor(Math.min(Math.min(w * .94f / 168, h * .9f / 96), Math.max(3, small / 180))));
+        board.set((int) (w / 2f - 84 * z), (int) (h / 2f - 48 * z), (int) (w / 2f - 84 * z) + 168 * z, (int) (h / 2f - 48 * z) + 96 * z);
+        boolean covers = w >= h && picture.right - picture.width() * .03f > setX - setW && picture.top < 34 * dp;
         crtY = covers ? picture.top + picture.height() * .17f + crtH : 6 * dp + crtH;
         pauseX = w - 12 * dp - pauseR;
         pauseY = Math.max(crtY + crtH + 10 * dp + pauseR, w >= h && picture.right > pauseX - pauseR ? picture.top + picture.height() * .17f + pauseR : 0);
@@ -55,12 +65,23 @@ public class Pad extends View {
     void crt(boolean on) {
         game.crt = on;
         getContext().getSharedPreferences("look", Context.MODE_PRIVATE).edit().putBoolean("tv", on).apply();
+        game.again();
         invalidate();
     }
+    void touch(int how) {
+        touch = how; letGo();
+        getContext().getSharedPreferences("look", Context.MODE_PRIVATE).edit().putInt("touch", how).apply();
+    }
+    /** Opens or closes the board with the settings; the game waits as long. */
+    void open(boolean on) { open = on; game.still(on); letGo(); }
 
-    void hide() { if (!hidden) { hidden = true; letGo(); } }
+    /** Somebody plays with a controller or a keyboard: nothing on the screen is needed. A touch, or the controller going away, brings it back. */
+    void hide() { if (!hidden) { if (open) open(false); hidden = true; letGo(); } }
+    void show() { if (hidden) { hidden = false; invalidate(); } }
     void letGo() { game.fingers = 0; before = 0; knobX = knobY = 0; invalidate(); }
 
+    private boolean onCrt(float x, float y) { return Math.abs(x - crtX) < crtW * 1.05f && Math.abs(y - crtY) < crtH * 1.4f; }
+    private boolean onSettings(float x, float y) { return Math.abs(x - setX) < setW * 1.15f && Math.abs(y - crtY) < crtH * 1.4f; }
     /** What a finger at this place presses. */
     int at(float x, float y, boolean first) {
         float dx = x - crossX, dy = y - crossY, d = (float) Math.hypot(dx, dy);
@@ -77,6 +98,7 @@ public class Pad extends View {
             if (w < -38 && w > -142) b |= Game.UP;
             return b;
         }
+        if (onCrt(x, y) || onSettings(x, y) || Math.hypot(x - pauseX, y - pauseY) < pauseR * 1.15f) return 0;   // those are no buttons of the game
         double one = Math.hypot(x - oneX, y - oneY), two = Math.hypot(x - twoX, y - twoY);
         if (Math.min(one, two) > buttonR * 1.6f) return 0;
         // between the two: both
@@ -87,18 +109,33 @@ public class Pad extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         int what = e.getActionMasked(), which = e.getActionIndex();
         if (hidden) { hidden = false; invalidate(); return true; }
+        if (open) {
+            if (what != MotionEvent.ACTION_DOWN) return true;
+            float z = board.width() / 168;
+            int c = Game.choice((int) Math.floor((e.getX() - board.left) / z), (int) Math.floor((e.getY() - board.top) / z));
+            if (c >= 1 && c <= 3) touch(c - 1);
+            if (c == 4 || c == 5) crt(c == 4);
+            if (c == 6 || !board.contains(e.getX(), e.getY())) open(false);
+            if (c != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            return true;
+        }
         boolean press = what == MotionEvent.ACTION_DOWN || what == MotionEvent.ACTION_POINTER_DOWN;
         if (press && Math.hypot(e.getX(which) - pauseX, e.getY(which) - pauseY) < pauseR * 1.5f) {
             game.once(Game.PAUSE);
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         }
-        if (press && Math.abs(e.getX(which) - crtX) < crtW * 1.25f && Math.abs(e.getY(which) - crtY) < crtH * 1.4f) {
+        if (press && onCrt(e.getX(which), e.getY(which))) {
             crt(!game.crt);
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         }
+        if (press && onSettings(e.getX(which), e.getY(which))) {
+            open(true);
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            return true;
+        }
         int b = 0;
         knobX = knobY = 0;
-        if (what != MotionEvent.ACTION_UP && what != MotionEvent.ACTION_CANCEL)
+        if (touch != OFF && what != MotionEvent.ACTION_UP && what != MotionEvent.ACTION_CANCEL)
             for (int i = 0; i < e.getPointerCount(); i++)
                 if (what != MotionEvent.ACTION_POINTER_UP || i != which) b |= at(e.getX(i), e.getY(i), press && i == which);
         if ((b & ~before & (Game.ONE | Game.TWO)) != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -110,6 +147,31 @@ public class Pad extends View {
 
     @Override protected void onDraw(Canvas c) {
         if (hidden) return;
+        if (touch == BASIC) basic(c);
+        if (touch == WOOD) {
+            dots.setAlpha(205);   // one can still see what is behind
+            put(c, 4, crossX, crossY, crossR, crossR);
+            put(c, 5, crossX + knobX, crossY + knobY, crossR * 9 / 32, crossR * 9 / 32);
+            put(c, (before & Game.ONE) != 0 ? 7 : 6, oneX, oneY, buttonR, buttonR);
+            put(c, (before & Game.TWO) != 0 ? 9 : 8, twoX, twoY, buttonR, buttonR);
+            dots.setAlpha(255);
+        }
+        // those in the corner are made of the same wood and bronze as the row of figures
+        put(c, game.crt ? 1 : 0, crtX, crtY, crtW, crtH);
+        put(c, 3, setX, crtY, setW, crtH);
+        put(c, 2, pauseX, pauseY, pauseR, pauseR);
+        if (open) {
+            c.drawColor(0x90000000);
+            c.drawBitmap(buttons[10 + 2 * touch + (game.crt ? 1 : 0)], null, board, dots);
+        }
+    }
+    private void put(Canvas c, int which, float x, float y, float w, float h) {
+        r.set(Math.round(x - w), Math.round(y - h), Math.round(x - w) + 2 * w, Math.round(y - h) + 2 * h);
+        c.drawBitmap(buttons[which], null, r, dots);
+    }
+
+    /** The plain look: circles one can see through. */
+    private void basic(Canvas c) {
         p.setStyle(Paint.Style.FILL);
         p.setColor(0x401b1830);
         c.drawCircle(crossX, crossY, crossR, p);
@@ -125,11 +187,6 @@ public class Pad extends View {
         rim(c, crossX, crossY, crossR);
         rim(c, oneX, oneY, buttonR);
         rim(c, twoX, twoY, buttonR);
-        // the two in the corner are made of the same wood and bronze as the row of figures
-        r.set(crtX - crtW, crtY - crtH, crtX + crtW, crtY + crtH);
-        c.drawBitmap(buttons[game.crt ? 1 : 0], null, r, dots);
-        r.set(pauseX - pauseR, pauseY - pauseR, pauseX + pauseR, pauseY + pauseR);
-        c.drawBitmap(buttons[2], null, r, dots);
     }
     private void round(Canvas c, float x, float y, String s, boolean on) {
         p.setColor(on ? 0xd0d8557f : 0x788c3558);

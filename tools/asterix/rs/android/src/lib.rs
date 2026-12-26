@@ -73,6 +73,10 @@ pub unsafe extern "C" fn Java_asterix_game_Game_button(env: Env, _class: Object,
     (w | h << 16) as i32
 }
 
+/// What is at this dot of the board with the settings. Needs no memory, so it may be asked at any time.
+#[no_mangle]
+pub extern "C" fn Java_asterix_game_Game_choice(_env: Env, _class: Object, x: i32, y: i32) -> i32 { asterix_game::panel_at(x, y) as i32 }
+
 /// `dots`: room for 320 x 192 pixels; `samples`: 16 bit samples; both direct buffers.
 #[no_mangle]
 pub unsafe extern "C" fn Java_asterix_game_Game_play(env: Env, game: Object, dots: Object, samples: Object, room: i32, rate: i32, luck: i32, blue_first: u8) {

@@ -13,6 +13,8 @@ const GOLD: u8 = rgb(0xFFAA00);
 const SHINE: u8 = rgb(0xFFFF55);
 const WHITE: u8 = rgb(0xFFFFFF);
 
+const BLUE: [u8; 3] = [rgb(0x55AAFF), rgb(0x0055AA), rgb(0x0000AA)];
+
 fn hash(a: i32, b: i32, c: i32) -> f32 {
     let mut h = (a.wrapping_mul(0x9E37_79B1u32 as i32) ^ b.wrapping_mul(0x85EB_CA77u32 as i32) ^ c.wrapping_mul(0xC2B2_AE3Du32 as i32)) as u32;
     h ^= h >> 15; h = h.wrapping_mul(0x2C1B_3C6D); h ^= h >> 12; h = h.wrapping_mul(0x297A_2D39); h ^= h >> 15;
@@ -47,9 +49,10 @@ impl Plates {
     }
 }
 
-struct Board { dots: Vec<u8> }
+struct Board { w: i32, h: i32, dots: Vec<u8> }
 impl Board {
-    fn dot(&mut self, x: i32, y: i32, c: u8) { if (0..WIDE as i32).contains(&x) && (0..HIGH).contains(&y) { self.dots[(y * WIDE as i32 + x) as usize] = c } }
+    fn new(w: i32, h: i32) -> Board { Board { w, h, dots: vec![NONE; (w * h) as usize] } }
+    fn dot(&mut self, x: i32, y: i32, c: u8) { if (0..self.w).contains(&x) && (0..self.h).contains(&y) { self.dots[(y * self.w + x) as usize] = c } }
     /// a small picture of letters
     fn stamp(&mut self, x: i32, y: i32, rows: &[&str], colours: &[(char, u8)]) {
         for (j, r) in rows.iter().enumerate() { for (i, l) in r.chars().enumerate() { if let Some(c) = colours.iter().find(|c| c.0 == l) { self.dot(x + i as i32, y + j as i32, c.1) } } }
@@ -59,7 +62,7 @@ impl Board {
     }
     /// a plank, sawn by hand: no edge is straight
     fn plank(&mut self, x: i32, w: i32, y: i32, h: i32) {
-        let seed = x + w * 7;
+        let seed = x + w * 7 + (y - 3) * 31;
         for i in 0..w {
             let top = (along(i as f32 / 5.0, 0, seed) * 2.0) as i32;
             let low = (along(i as f32 / 6.0, 1, seed) * 2.0) as i32;
@@ -113,8 +116,9 @@ impl Board {
         for i in -2..w + 2 { self.dot(x + i, 2, if (i + 2) % 13 < 4 { WHITE } else { SHINE }); self.dot(x + i, 3, GOLD); self.dot(x + i, 4, WOOD) }
         for e in [x - 4, x + w + 1] { self.stamp(e, 1, &[".oo.", "owyo", "oyyo", "dood", ".dd."], &[('o', GOLD), ('w', WHITE), ('y', SHINE), ('d', WOOD)]) }
     }
-    fn shield(&mut self, cx: f32, cy: f32, r: f32) {
-        for y in 0..HIGH { for x in 0..40 {
+    /// field: its colour from the light side to the dark one
+    fn shield(&mut self, cx: f32, cy: f32, r: f32, field: [u8; 3]) {
+        for y in 0..self.h { for x in 0..self.w.min((cx + r) as i32 + 2) {
             let (dx, dy) = (x as f32 - cx, y as f32 - cy);
             let d = sqrtf(dx * dx + dy * dy);
             if d > r { continue }
@@ -122,7 +126,7 @@ impl Board {
             let c = if d > r - 0.9 { if light > 0.55 { GOLD } else { DARK } }
                 else if d > r - 2.8 { if light > 0.75 { WHITE } else if light > 0.2 { SHINE } else if light > -0.4 { GOLD } else { WOOD } }
                 else if d > r - 3.6 { DARK }
-                else { let s = -dx * 0.5 + dy + (hash(x, y, 2) - 0.5) * 3.0; if s > 3.5 { rgb(0x55AAFF) } else if s > -3.5 { rgb(0x0055AA) } else { rgb(0x0000AA) } };
+                else { let s = -dx * 0.5 + dy + (hash(x, y, 2) - 0.5) * 3.0; if s > r * 0.302 { field[0] } else if s > r * -0.302 { field[1] } else { field[2] } };
             self.dot(x, y, c);
         } }
         // rivets on the rim
@@ -140,7 +144,7 @@ impl Board {
 }
 
 fn paint(p: Places) -> Vec<u8> {
-    let mut b = Board { dots: vec![NONE; WIDE * HIGH as usize] };
+    let mut b = Board::new(WIDE as i32, HIGH);
     // the signs: hero, hearts, bones, time; each is (left, width)
     let signs = [(12, p.lives - 12), (p.hearts, 10 + p.step * p.most), (p.bones, 42), (CLOCK, 46)];
     for (k, &(x, w)) in signs.iter().enumerate() {
@@ -153,7 +157,7 @@ fn paint(p: Places) -> Vec<u8> {
     b.banner(p.score, 62);
     let hung: Vec<(i32, i32)> = signs.iter().skip(1).copied().chain([(26, p.lives - 26), (SLOTS[0], 19), (SLOTS[1], 19)]).collect();
     for (k, &(x, w)) in hung.iter().enumerate() { dress(&mut b, p.world, x, w, k as i32) }
-    b.shield(12.5, 11.5, 11.6);
+    b.shield(12.5, 11.5, 11.6, BLUE);
     b.dots
 }
 
@@ -231,26 +235,145 @@ pub fn hourglass(left: u32, time: i32) -> Small {
     Small { w: 9, h: 13, dots }
 }
 
-/// The buttons beside the picture, for the hosts to draw: 0 and 1 the switch for the television look, off and on (36 x 17), 2 pause (21 x 21).
+/// The things one can touch, for the hosts to draw. 0 and 1: the switch for the television look, off and on (36 x 17). 2: pause (21 x 21).
+/// 3: the settings (19 x 17). 4: the cross (64 x 64) and 5: the boss that follows the thumb (18 x 18). 6 to 9: button 1, let go and pressed, button 2, the same (36 x 36).
+/// 10 to 15: the board with the settings; 10 + 2 * touch controls (0 wood, 1 basic, 2 off) + 1 with the television look.
+pub const BUTTONS: u32 = 16;
 pub fn button(which: u32) -> Small {
-    let mut b = Board { dots: vec![NONE; WIDE * HIGH as usize] };
-    let (w, h) = if which < 2 { (36, 17) } else { (21, 21) };
-    if which < 2 {
-        let on = which == 1;
-        b.plank(0, w, 0, h);
-        const LETTERS: [[&str; 9]; 3] = [[".xxx.", "xx.xx", "xx...", "xx...", "xx...", "xx...", "xx...", "xx.xx", ".xxx."], ["xxxx.", "xx.xx", "xx.xx", "xx.xx", "xxxx.", "xxxx.", "xx.xx", "xx.xx", "xx.xx"], ["xxxxx", "xxxxx", "..x..", "..x..", "..x..", "..x..", "..x..", "..x..", "..x.."]];
-        for pass in 0..2 { for (n, l) in LETTERS.iter().enumerate() { for (j, r) in l.iter().enumerate() { for (i, _) in r.bytes().enumerate().filter(|q| q.1 == b'x') {
-            let (x, y) = (12 + n as i32 * 7 + i as i32, 4 + j as i32);
-            if pass == 0 { for d in 0..9 { b.dot(x + d % 3 - 1, y + d / 3 - 1, DARK) } } else { b.dot(x, y, match (on, j < 5) { (true, true) => WHITE, (true, false) => SHINE, (false, true) => CREAM, _ => PALE }) }
-        } } } }
-        // a small lamp
-        let lit = if on { [WHITE, rgb(0xAAFF55), rgb(0x55FF00), rgb(0x00AA00)] } else { [rgb(0xAAAAAA), rgb(0x555555), rgb(0x555500), DARK] };
-        b.stamp(3, 5, &[".ooo.", "owlgo", "olggo", "oggdo", ".ooo."], &[('o', if on { GOLD } else { DARK }), ('w', lit[0]), ('l', lit[1]), ('g', lit[2]), ('d', lit[3])]);
-    } else {
-        b.shield(10.0, 10.0, 10.4);
-        for x in [6, 11] { for j in 0..9 { for i in 0..4 { b.dot(x + i, 6 + j, if i == 3 || j == 8 { DARK } else if j < 4 { WHITE } else { CREAM }) } } }
+    let mut b = match which { 0 | 1 => Board::new(36, 17), 2 => Board::new(21, 21), 3 => Board::new(19, 17), 4 => Board::new(64, 64), 5 => Board::new(18, 18), 6..=9 => Board::new(36, 36), _ => Board::new(PANEL.0, PANEL.1) };
+    match which {
+        0 | 1 => {
+            let on = which == 1;
+            b.plank(0, 36, 0, 17);
+            const LETTERS: [[&str; 9]; 3] = [[".xxx.", "xx.xx", "xx...", "xx...", "xx...", "xx...", "xx...", "xx.xx", ".xxx."], ["xxxx.", "xx.xx", "xx.xx", "xx.xx", "xxxx.", "xxxx.", "xx.xx", "xx.xx", "xx.xx"], ["xxxxx", "xxxxx", "..x..", "..x..", "..x..", "..x..", "..x..", "..x..", "..x.."]];
+            for (n, l) in LETTERS.iter().enumerate() { b.carve(12 + n as i32 * 7, 4, l, 1, if on { (WHITE, SHINE) } else { (CREAM, PALE) }) }
+            b.lamp(3, 5, on);
+        }
+        2 => {
+            b.shield(10.0, 10.0, 10.4, BLUE);
+            for x in [6, 11] { for j in 0..9 { for i in 0..4 { b.dot(x + i, 6 + j, if i == 3 || j == 8 { DARK } else if j < 4 { WHITE } else { CREAM }) } } }
+        }
+        3 => { // a wheel with teeth
+            b.plank(0, 19, 0, 17);
+            b.carve(4, 3, &["....xxx....", ".xx.xxx.xx.", ".xxxxxxxxx.", "..xxxxxxx..", "xxxx...xxxx", "xxx.....xxx", "xxxx...xxxx", "..xxxxxxx..", ".xxxxxxxxx.", ".xx.xxx.xx.", "....xxx...."], 1, (SHINE, GOLD));
+        }
+        4 => { // two planks nailed crosswise inside a ring of rope
+            for y in 0..64 { for x in 0..64 {
+                let (dx, dy) = (x as f32 - 31.5, y as f32 - 31.5);
+                let d = sqrtf(dx * dx + dy * dy);
+                if d > 31.9 || d < 28.6 { continue }
+                let turn = libm::atan2f(dy, dx) * 16.0 + (d - 30.0) * 0.9;
+                b.dot(x, y, if d > 31.2 || d < 29.3 { DARK } else if sinf(turn) > 0.45 { CREAM } else if sinf(turn) > -0.55 { PALE } else { WOOD });
+            } }
+            let mut upright = Board::new(64, 64);
+            upright.plank(5, 54, 21, 22);
+            for y in 0..64 { for x in 0..64 { let c = upright.dots[(x * 64 + y) as usize]; if c != NONE { b.dot(x, y, c) } } }
+            b.plank(5, 54, 21, 22);
+            for k in 0..4 { for i in -1..8 { for j in -9..10i32 {
+                // an arrow, carved into the end of each arm
+                let inside = i >= 0 && i < 7 && j.abs() <= i; let near = j.abs() <= i + 1;
+                if !near { continue }
+                let c = if !inside { DARK } else if k == 1 || i < 3 { CREAM } else { WHITE };
+                let (x, y) = match k { 0 => (31 + j, 9 + i), 1 => (31 + j, 54 - i), 2 => (9 + i, 31 + j), _ => (54 - i, 31 + j) };
+                b.dot(x, y, c);
+            } } }
+            for (x, y) in [(23, 23), (39, 23), (23, 39), (39, 39)] { b.nail(x, y) }
+        }
+        5 => {
+            for y in 0..18 { for x in 0..18 {
+                let (dx, dy) = (x as f32 - 8.5, y as f32 - 8.5);
+                let d = sqrtf(dx * dx + dy * dy);
+                if d > 8.9 { continue }
+                let light = -(dx + dy * 1.2) / 9.0 + (hash(x, y, 3) - 0.5) * 0.22 - if d > 6.2 && d < 7.2 { 0.5 } else { 0.0 };
+                b.dot(x, y, if d > 8.0 { DARK } else if light > 0.62 { WHITE } else if light > 0.2 { SHINE } else if light > -0.45 { GOLD } else { WOOD });
+            } }
+        }
+        6..=9 => {
+            let on = which & 1 == 1;
+            let field = match (which < 8, on) { (true, false) => [rgb(0xFF0000), rgb(0xAA0000), DARK], (true, true) => [rgb(0xFFAAAA), rgb(0xFF5555), rgb(0xFF0000)], (false, false) => BLUE, _ => [rgb(0xAAFFFF), rgb(0x55AAFF), rgb(0x0055AA)] };
+            b.shield(17.5, 17.5, 17.9, field);
+            const ONE: [&str; 9] = ["..xx.", ".xxx.", "xxxx.", "..xx.", "..xx.", "..xx.", "..xx.", "xxxxx", "xxxxx"];
+            const TWO: [&str; 9] = [".xxx.", "xxxxx", "xx.xx", "...xx", "..xx.", ".xx..", "xx...", "xxxxx", "xxxxx"];
+            b.carve(13, 9, if which < 8 { &ONE } else { &TWO }, 2, (WHITE, if on { SHINE } else { CREAM }));
+        }
+        _ => {
+            let (touch, tv) = ((which - 10) / 2, (which - 10) & 1);
+            // the board: planks side by side, held by two bars
+            for k in 0..5 { b.plank(0, PANEL.0, k * 19, 20) }
+            for (x, y) in [(5, 6), (161, 6), (5, 25), (161, 25), (5, 63), (161, 63), (5, 82), (161, 82)] { b.nail(x, y) }
+            b.write((PANEL.0 - 8 * 12) / 2 + 1, 6, "SETTINGS", 2, (SHINE, GOLD));
+            b.write(12, 27, "TOUCH CONTROLS", 1, (WHITE, CREAM));
+            b.write(12, 60, "CRT", 1, (WHITE, CREAM));
+            for (n, &(x, y, w, name)) in CHOICES.iter().enumerate() {
+                let on = match n { 0..=2 => n as u32 == touch, 3 => tv == 1, 4 => tv == 0, _ => false };
+                if n == 5 { b.cloth(x, y, w) } else { b.tablet(x, y, w, on); b.lamp(x + 3, y + 6, on) }
+                let long = name.len() as i32 * 6 - 1;
+                b.write(if n == 5 { x + (w - long) / 2 } else { x + 10 + (w - 12 - long) / 2 }, y + 5, name, 1, if n == 5 { (SHINE, GOLD) } else { (DARK, DARK) });
+            }
+        }
     }
-    Small { w, h, dots: (0..w * h).map(|i| b.dots[(i / w * WIDE as i32 + i % w) as usize]).collect() }
+    Small { w: b.w, h: b.h, dots: b.dots }
+}
+/// The board with the settings: its size, and what one can choose on it (left, top, width, name; all 17 high).
+pub const PANEL: (i32, i32) = (168, 96);
+const CHOICES: [(i32, i32, i32, &str); 6] = [(12, 37, 46, "WOOD"), (61, 37, 46, "BASIC"), (110, 37, 46, "OFF"), (12, 70, 46, "ON"), (61, 70, 46, "OFF"), (112, 70, 42, "DONE")];
+/// What is at this dot of the board: 1 to 3 touch controls of wood, basic, off; 4, 5 television look on, off; 6 done; 0 nothing.
+pub fn panel_at(x: i32, y: i32) -> u32 { CHOICES.iter().position(|c| (c.0 - 1..c.0 + c.2 + 2).contains(&x) && (c.1 - 2..c.1 + 20).contains(&y)).map_or(0, |n| n as u32 + 1) }
+
+impl Board {
+    /// letters with a dark edge; every dot of them `size` dots wide, the upper half in the first colour
+    fn carve(&mut self, x: i32, y: i32, rows: &[&str], size: i32, colour: (u8, u8)) {
+        for pass in 0..2 { for (j, r) in rows.iter().enumerate() { for (i, _) in r.bytes().enumerate().filter(|q| q.1 == b'x') { for k in 0..size * size {
+            let (px, py) = (x + i as i32 * size + k % size, y + j as i32 * size + k / size);
+            if pass == 1 { self.dot(px, py, if j * 2 <= rows.len() { colour.0 } else { colour.1 }) } else if colour.0 != DARK { for d in 0..9 { self.dot(px + d % 3 - 1, py + d / 3 - 1, DARK) } }
+        } } } }
+    }
+    fn write(&mut self, x: i32, y: i32, text: &str, size: i32, colour: (u8, u8)) { for (n, l) in text.chars().enumerate() { self.carve(x + n as i32 * 6 * size, y, &letter(l), size, colour) } }
+    /// a small lamp
+    fn lamp(&mut self, x: i32, y: i32, on: bool) {
+        let c = if on { [GOLD, WHITE, rgb(0xAAFF55), rgb(0x55FF00), rgb(0x00AA00)] } else { [DARK, rgb(0xAAAAAA), rgb(0x555555), rgb(0x555500), DARK] };
+        self.stamp(x, y, &[".ooo.", "owlgo", "olggo", "oggdo", ".ooo."], &[('o', c[0]), ('w', c[1]), ('l', c[2]), ('g', c[3]), ('d', c[4])]);
+    }
+    /// a piece of parchment to choose from; the chosen one is bright and has a golden edge
+    fn tablet(&mut self, x: i32, y: i32, w: i32, on: bool) {
+        for j in 0..17 { for i in 0..w {
+            let edge = i == 0 || j == 0 || i == w - 1 || j == 16; let second = i == 1 || j == 1 || i == w - 2 || j == 15;
+            if (i < 2 || i > w - 3) && (j == 0 || j == 16) || (i == 0 || i == w - 1) && (j == 1 || j == 15) { continue }
+            let c = if edge { DARK } else if second && on { if j == 1 || i == 1 { SHINE } else { GOLD } } else if on { if hash(i, j, x) < 0.05 { PALE } else { CREAM } } else if second { WOOD } else if hash(i / 3, j, x) < 0.06 { rgb(0xFFFFAA) } else { PALE };
+            self.dot(x + i, y + j, c);
+        } }
+    }
+    fn cloth(&mut self, x: i32, y: i32, w: i32) {
+        for i in 0..w { for j in 0..16 {
+            let f = sinf(i as f32 * 0.42 + 0.5) - if j < 3 { 0.6 } else { 0.0 };
+            self.dot(x + i, y + j, if i == 0 || i == w - 1 { DARK } else if j == 15 { if i % 3 == 0 { SHINE } else { GOLD } } else if f > 0.9 { rgb(0xFF0000) } else if f > -0.95 { rgb(0xAA0000) } else { DARK });
+        } if i % 3 != 2 { self.dot(x + i, y + 16, GOLD) } }
+        for i in -2..w + 2 { self.dot(x + i, y - 1, SHINE); self.dot(x + i, y, WOOD) }
+    }
+}
+/// the letters the board needs
+fn letter(l: char) -> [&'static str; 7] {
+    match l {
+        'A' => [".xxx.", "x...x", "x...x", "xxxxx", "x...x", "x...x", "x...x"],
+        'B' => ["xxxx.", "x...x", "x...x", "xxxx.", "x...x", "x...x", "xxxx."],
+        'C' => [".xxxx", "x....", "x....", "x....", "x....", "x....", ".xxxx"],
+        'D' => ["xxxx.", "x...x", "x...x", "x...x", "x...x", "x...x", "xxxx."],
+        'E' => ["xxxxx", "x....", "x....", "xxxx.", "x....", "x....", "xxxxx"],
+        'F' => ["xxxxx", "x....", "x....", "xxxx.", "x....", "x....", "x...."],
+        'G' => [".xxxx", "x....", "x....", "x..xx", "x...x", "x...x", ".xxxx"],
+        'H' => ["x...x", "x...x", "x...x", "xxxxx", "x...x", "x...x", "x...x"],
+        'I' => ["xxxxx", "..x..", "..x..", "..x..", "..x..", "..x..", "xxxxx"],
+        'L' => ["x....", "x....", "x....", "x....", "x....", "x....", "xxxxx"],
+        'N' => ["x...x", "xx..x", "xx..x", "x.x.x", "x..xx", "x..xx", "x...x"],
+        'O' => [".xxx.", "x...x", "x...x", "x...x", "x...x", "x...x", ".xxx."],
+        'R' => ["xxxx.", "x...x", "x...x", "xxxx.", "x.x..", "x..x.", "x...x"],
+        'S' => [".xxxx", "x....", "x....", ".xxx.", "....x", "....x", "xxxx."],
+        'T' => ["xxxxx", "..x..", "..x..", "..x..", "..x..", "..x..", "..x.."],
+        'U' => ["x...x", "x...x", "x...x", "x...x", "x...x", "x...x", ".xxx."],
+        'V' => ["x...x", "x...x", "x...x", "x...x", "x...x", ".x.x.", "..x.."],
+        'W' => ["x...x", "x...x", "x...x", "x.x.x", "x.x.x", "xx.xx", "x...x"],
+        _ => ["....."; 7],
+    }
 }
 /// The same in red, green, blue and how solid it is, 0 to 255 each.
 pub fn button_colours(which: u32) -> (usize, usize, Vec<[u8; 4]>) {
