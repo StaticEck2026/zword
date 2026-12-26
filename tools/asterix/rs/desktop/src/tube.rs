@@ -1,4 +1,4 @@
-//! The look of an old television: a curved picture tube, dark lines between the rows of dots, shaded corners, and the button that switches it.
+//! The look of an old television: a curved picture tube, dark lines between the rows of dots, shaded corners, and the buttons that switch this and the soft distance.
 //! The idea and the strength of the curve are those of the CRT mode in github.com/GOROman/famicom-rf-hackrf-decoder (MIT licence).
 use sdl2::{pixels::{Color, PixelFormatEnum}, rect::Rect, render::{BlendMode, Canvas, Texture, TextureCreator}, sys, video::{Window, WindowContext}};
 
@@ -44,7 +44,8 @@ impl<'a> Tube<'a> {
         for y in 0..DOWN { for x in 0..ACROSS { let i = (y * (ACROSS + 1) + x) as i32; let n = ACROSS as i32 + 1; corners.extend([i, i + 1, i + n, i + 1, i + n + 1, i + n]) } }
         Tube { maker, dark: None, size: (0, 0, 0), corners, darkness: Vec::new(), from: Vec::new(), by_hand }
     }
-    pub fn draw(&mut self, canvas: &mut Canvas<Window>, picture: &Texture, dots: &[u8], wide: usize, high: usize, to: Rect) -> Result<(), String> {
+    /// `behind`: what is seen through the empty places of the picture; `dot`: both together, dot by dot
+    pub fn draw(&mut self, canvas: &mut Canvas<Window>, behind: Option<&Texture>, picture: &Texture, dot: &dyn Fn(usize) -> u32, wide: usize, high: usize, to: Rect) -> Result<(), String> {
         let (w, h) = to.size();
         if self.size != (w, h, high) || self.dark.is_none() {
             self.dark = None;
@@ -63,16 +64,14 @@ impl<'a> Tube<'a> {
         }
         if self.by_hand {
             let (w, dark, from) = (w as usize, &self.darkness, &self.from);
-            // the four strengths of each colour in every darkness
-            let mut light = [[0u8; 4]; 256];
-            for (v, l) in light.iter_mut().enumerate() { for (c, l) in l.iter_mut().enumerate() { *l = (c * 85 * (255 - v) / 255) as u8 } }
+            let dots: Vec<u32> = (0..wide * high).map(dot).collect();
             let t = self.dark.as_mut().unwrap();
             t.with_lock(None, |out, pitch| {
                 for ((line, dark), from) in out.chunks_mut(pitch).zip(dark.chunks(w)).zip(from.chunks(w)) {
                     for ((o, &v), &i) in line.chunks_exact_mut(4).zip(dark).zip(from) {
-                        let (c, l) = (dots[i as usize], &light[v as usize]);
-                        let part = |n: u32| l[(c >> n & 3) as usize] as u32;
-                        o.copy_from_slice(&(0xff00_0000 | part(0) << 16 | part(2) << 8 | part(4)).to_ne_bytes());
+                        // red and blue at once, green by itself; 256 is all the light
+                        let (c, l) = (dots[i as usize], 256 - v as u32 - (v as u32 >> 7));
+                        o.copy_from_slice(&(0xff00_0000 | (c & 0xff00ff) * l >> 8 & 0xff00ff | (c & 0xff00) * l >> 8 & 0xff00).to_ne_bytes());
                     }
                 }
             })?;
@@ -92,21 +91,24 @@ impl<'a> Tube<'a> {
             }
         }
         // the lists live until the call is over, and every number in `corners` is below net.len()
-        let bad = unsafe { sys::SDL_RenderGeometry(canvas.raw(), picture.raw(), net.as_ptr(), net.len() as i32, self.corners.as_ptr(), self.corners.len() as i32) };
-        if bad != 0 { return Err(sdl2::get_error()) }
+        for t in behind.into_iter().chain([picture]) {
+            let bad = unsafe { sys::SDL_RenderGeometry(canvas.raw(), t.raw(), net.as_ptr(), net.len() as i32, self.corners.as_ptr(), self.corners.len() as i32) };
+            if bad != 0 { return Err(sdl2::get_error()) }
+        }
         if let Some(t) = &self.dark { canvas.copy(t, None, to)? }
         Ok(())
     }
 }
 
-/// Where the button is: in the corner beside the picture, or below the row of figures if it would cover them.
-pub fn button(w: u32, h: u32, picture: Rect) -> Rect {
+/// Where the buttons CRT and DOF are: in the corner beside the picture, or below the row of figures if they would cover them.
+pub fn buttons(w: u32, h: u32, picture: Rect) -> [Rect; 2] {
     let z = (h / 360).max(1) as i32;
     let (bw, bh) = (38 * z, 17 * z);
-    let covers = picture.right() > w as i32 - bw - 8 * z && picture.top() < bh + 6 * z;
-    Rect::new(w as i32 - bw - 5 * z, if covers { picture.top() + picture.height() as i32 * 15 / 100 } else { 4 * z }, bw as u32, bh as u32)
+    let covers = picture.right() > w as i32 - 2 * bw - 12 * z && picture.top() < bh + 6 * z;
+    let y = if covers { picture.top() + picture.height() as i32 * 15 / 100 } else { 4 * z };
+    [0, 1].map(|k| Rect::new(w as i32 - bw - 5 * z - k * (bw + 4 * z), y, bw as u32, bh as u32))
 }
-pub fn draw_button(canvas: &mut Canvas<Window>, at: Rect, on: bool) -> Result<(), String> {
+pub fn draw_button(canvas: &mut Canvas<Window>, at: Rect, which: usize, on: bool) -> Result<(), String> {
     let z = at.height() / 17;
     let ink = if on { Color::RGB(184, 255, 214) } else { Color::RGB(200, 194, 220) };
     canvas.set_draw_color(ink);
@@ -114,8 +116,8 @@ pub fn draw_button(canvas: &mut Canvas<Window>, at: Rect, on: bool) -> Result<()
     canvas.set_draw_color(if on { Color::RGB(39, 107, 74) } else { Color::RGB(27, 24, 48) });
     canvas.fill_rect(Rect::new(at.x() + z as i32, at.y() + z as i32, at.width() - 2 * z, at.height() - 2 * z))?;
     canvas.set_draw_color(ink);
-    const LETTERS: [[u8; 9]; 3] = [[0b01110, 0b11011, 0b11000, 0b11000, 0b11000, 0b11000, 0b11000, 0b11011, 0b01110], [0b11110, 0b11011, 0b11011, 0b11011, 0b11110, 0b11110, 0b11011, 0b11011, 0b11011], [0b11111, 0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100]];
-    for (n, l) in LETTERS.iter().enumerate() {
+    const LETTERS: [[u8; 9]; 6] = [[0b11110, 0b11011, 0b11011, 0b11011, 0b11011, 0b11011, 0b11011, 0b11011, 0b11110], [0b01110, 0b11011, 0b11011, 0b11011, 0b11011, 0b11011, 0b11011, 0b11011, 0b01110], [0b11111, 0b11000, 0b11000, 0b11000, 0b11110, 0b11000, 0b11000, 0b11000, 0b11000], [0b01110, 0b11011, 0b11000, 0b11000, 0b11000, 0b11000, 0b11000, 0b11011, 0b01110], [0b11110, 0b11011, 0b11011, 0b11011, 0b11110, 0b11110, 0b11011, 0b11011, 0b11011], [0b11111, 0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100]];
+    for (n, l) in [[3, 4, 5], [0, 1, 2]][which].map(|l| &LETTERS[l]).into_iter().enumerate() {
         for (y, row) in l.iter().enumerate() {
             for x in 0..5 { if row >> (4 - x) & 1 != 0 { canvas.fill_rect(Rect::new(at.x() + (13 + n as i32 * 7 + x) * z as i32, at.y() + (4 + y as i32) * z as i32, z, z))? } }
         }

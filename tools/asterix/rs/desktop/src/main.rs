@@ -1,7 +1,7 @@
 //! Window, loudspeaker, keyboard and controllers for Windows and Linux.
 #![windows_subsystem = "windows"]
 mod tube;
-use asterix_game::{Host, Input, Screen, Sound, Synth, MOST};
+use asterix_game::{Dof, Host, Input, Screen, Sound, Synth, MOST};
 use sdl2::audio::{AudioCallback, AudioSpecDesired};
 use sdl2::controller::{Axis, Button, GameController};
 use sdl2::event::Event;
@@ -22,7 +22,7 @@ struct Line { out: SyncSender<(Box<[u8; MOST]>, (usize, usize))>, buttons: Recei
 impl Host for Line {
     fn show(&mut self, screen: &mut Screen, sound: &mut Sound) -> Input {
         let mut picture = Box::new([0; MOST]);
-        let size = screen.paint(&mut picture);
+        let size = screen.paint_deep(&mut picture);
         self.speaker.lock().unwrap().push_back(std::mem::take(&mut sound.orders));
         if self.out.send((picture, size)).is_ok() {
             if let Ok(i) = self.buttons.recv() { return i }
@@ -66,7 +66,7 @@ fn main() -> Result<(), String> {
     // and writes the seconds it took to the file "seconds". A second file gets the whole window as it looks. For checking a build.
     let args: Vec<String> = std::env::args().collect();
     let test = args.iter().position(|a| a == "--test").map(|i| (args[i + 1].parse::<u32>().unwrap(), args[i + 2].clone()));
-    let window_photo = args.iter().position(|a| a == "--test").and_then(|i| args.get(i + 3).cloned());
+    let window_photo = args.iter().position(|a| a == "--test").and_then(|i| args.get(i + 3).cloned()).filter(|a| !a.starts_with("--"));
 
     sdl2::hint::set("SDL_RENDER_SCALE_QUALITY", "0");
     let sdl = sdl2::init()?;
@@ -76,11 +76,20 @@ fn main() -> Result<(), String> {
     let maker = canvas.texture_creator();
     // the first level is wider than the rest of the game
     let mut both = Vec::new();
-    for size in [(256, 192), (320, 180)] { both.push((size, maker.create_texture_streaming(PixelFormatEnum::RGB24, size.0 as u32, size.1 as u32).map_err(|e| e.to_string())?)) }
+    for size in [(256, 192), (320, 180)] { both.push((size, maker.create_texture_streaming(PixelFormatEnum::ARGB8888, size.0 as u32, size.1 as u32).map_err(|e| e.to_string())?)) }
+    for t in &mut both { t.1.set_blend_mode(sdl2::render::BlendMode::Blend) }
+    // what is far away, a little out of focus: it lies behind the picture, which is empty where one sees through to it. This one is drawn without hard edges.
+    sdl2::hint::set("SDL_RENDER_SCALE_QUALITY", "1");
+    let mut far = maker.create_texture_streaming(PixelFormatEnum::ARGB8888, 320, 180).map_err(|e| e.to_string())?;
+    sdl2::hint::set("SDL_RENDER_SCALE_QUALITY", "0");
+    let (mut dof, mut soft) = (Dof::new(), vec![0u32; MOST]);
     sdl.mouse().show_cursor(false);
-    // the look of an old television: on at first; what one chose last is remembered in a small file
-    let note = sdl2::filesystem::pref_path("asterix", "asterix").ok().map(|p| std::path::Path::new(&p).join("television"));
-    let mut crt = note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).map_or(true, |t| t.trim() != "off");
+    // the look of an old television and the soft distance: both off at first; what one chose last is remembered in a small file
+    let note = sdl2::filesystem::pref_path("asterix", "asterix").ok().map(|p| std::path::Path::new(&p).join("looks"));
+    let kept = note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).unwrap_or_default();
+    let (mut crt, mut blurred) = (kept.contains("tv"), kept.contains("dof"));
+    // for checking a build: these win over what is kept
+    if let Some(i) = args.iter().position(|a| a == "--look") { (crt, blurred) = (args[i + 1].contains("tv"), args[i + 1].contains("dof")) }
     let mut glass = tube::Tube::new(&maker, canvas.info().flags & sdl2::sys::SDL_RendererFlags::SDL_RENDERER_SOFTWARE as u32 != 0);
     let mut moved: Option<Instant> = Some(Instant::now());   // the mouse pointer shows for a while after the mouse has moved
 
@@ -108,14 +117,17 @@ fn main() -> Result<(), String> {
     loop {
         let (picture, (wide, high)) = match pictures.recv() { Ok(p) => p, Err(_) => return Ok(()) };
         let texture = &mut both.iter_mut().find(|t| t.0 == (wide, high)).unwrap().1;
-        texture.with_lock(None, |to, pitch| {
-            for y in 0..high {
-                for x in 0..wide {
-                    let c = picture[y * wide + x];
-                    for i in 0..3 { to[y * pitch + x * 3 + i] = (c >> (2 * i) & 3) * 85 }
-                }
-            }
-        })?;
+        let dots = &picture[..wide * high];
+        let see_far = blurred && dof.blur(dots, wide, &mut soft, 16);
+        let colour = |c: u8| 0xff00_0000 | (c as u32 & 3) * 85 << 16 | (c as u32 >> 2 & 3) * 85 << 8 | (c as u32 >> 4 & 3) * 85;
+        let fill = |t: &mut sdl2::render::Texture, dot: &dyn Fn(usize) -> u32| t.with_lock(None, |to, pitch| {
+            for (y, row) in to.chunks_mut(pitch).take(high).enumerate() { for (x, o) in row.chunks_exact_mut(4).take(wide).enumerate() { o.copy_from_slice(&dot(y * wide + x).to_ne_bytes()) } }
+        });
+        fill(texture, &|i| if see_far && dots[i] > 63 { 0 } else { colour(dots[i]) })?;
+        if see_far { fill(&mut far, &|i| soft[i])? }
+        let far = see_far.then_some(&far);
+        // for a computer without a graphics chip
+        let all = |i: usize| if see_far && dots[i] > 63 { soft[i] } else { colour(dots[i]) };
         let (w, h) = canvas.output_size()?;
         let zoom = (w as f32 / wide as f32).min(h as f32 / high as f32);
         // whole dots where there is room for them
@@ -125,11 +137,12 @@ fn main() -> Result<(), String> {
         canvas.clear();
         let to = sdl2::rect::Rect::new((w as i32 - tw as i32) / 2, (h as i32 - th as i32) / 2, tw, th);
         // a graphics driver that cannot do it: the plain picture
-        if crt && glass.draw(&mut canvas, texture, &picture[..], wide, high, to).is_err() { crt = false }
-        if !crt { canvas.copy(texture, None, to)? }
-        let place = tube::button(w, h, to);
+        if crt && glass.draw(&mut canvas, far, texture, &all, wide, high, to).is_err() { crt = false }
+        if !crt { if let Some(f) = far { canvas.copy(f, None, to)? } canvas.copy(texture, None, to)? }
+        let [crt_at, dof_at] = tube::buttons(w, h, to);
         if moved.is_some_and(|m| m.elapsed() > Duration::from_secs(3)) { moved = None; sdl.mouse().show_cursor(false) }
-        tube::draw_button(&mut canvas, place, crt)?;
+        tube::draw_button(&mut canvas, crt_at, 0, crt)?;
+        tube::draw_button(&mut canvas, dof_at, 1, blurred)?;
         if let Some((file, _)) = window_photo.as_ref().zip(test.as_ref()).filter(|(_, t)| count + 1 == t.0) {
             let p = canvas.read_pixels(None, PixelFormatEnum::RGB24)?;
             let mut o = format!("P6 {w} {h} 255\n").into_bytes(); o.extend(p); std::fs::write(file, o).map_err(|e| e.to_string())?;
@@ -153,7 +166,7 @@ fn main() -> Result<(), String> {
         }
         // the buttons are read last, so that they count for the very next picture
         let mut input = Input::default();
-        let was = crt;
+        let was = (crt, blurred);
         for e in events.poll_iter() {
             match e {
                 Event::Quit { .. } => return Ok(()),
@@ -165,6 +178,7 @@ fn main() -> Result<(), String> {
                     Keycode::Return | Keycode::P => input.pause = true,
                     Keycode::R => input.restart = true,
                     Keycode::C => crt = !crt,
+                    Keycode::B => blurred = !blurred,
                     _ => {}
                 },
                 Event::ControllerDeviceAdded { which, .. } => if let Ok(c) = pads.open(which) { open.push(c) },
@@ -176,13 +190,14 @@ fn main() -> Result<(), String> {
                     // the window may count in larger steps than the picture on it
                     let (ww, wh) = canvas.window().size();
                     let at = (x * w as i32 / ww.max(1) as i32, y * h as i32 / wh.max(1) as i32);
-                    if place.contains_point(at) { crt = !crt }
+                    if crt_at.contains_point(at) { crt = !crt }
+                    if dof_at.contains_point(at) { blurred = !blurred }
                     moved = Some(Instant::now());
                 }
                 _ => {}
             }
         }
-        if crt != was { if let Some(n) = &note { let _ = std::fs::write(n, if crt { "on" } else { "off" }); } }
+        if (crt, blurred) != was { if let Some(n) = &note { let _ = std::fs::write(n, format!("{} {}", if crt { "tv" } else { "-" }, if blurred { "dof" } else { "-" })); } }
         let k = events.keyboard_state();
         let key = |s: &[Scancode]| s.iter().any(|&s| k.is_scancode_pressed(s));
         let pad = |b: Button| open.iter().any(|c| c.button(b));

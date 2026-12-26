@@ -21,6 +21,8 @@ pub struct Sheet { x: f32, drift: f32, around: bool, y0: usize, w: usize, dots: 
 impl Sheet {
     /// where it stands by itself
     pub fn show(&self, p: &mut Paper, n: i32) { self.draw(p, (n as f32 * self.drift) as i32, n as f32, 1.0) }
+    /// does it reach down to the lower edge, all along it?
+    pub fn is_ground(&self) -> bool { self.w > 0 && self.y0 + self.dots.len() / self.w >= TALL && self.dots[self.dots.len() - self.w..].iter().filter(|&&d| d == NONE).count() * 7 < self.w }
     pub fn read(r: &mut Reader) -> Sheet {
         let (x, drift, around, y0, h, w) = (r.f32(), r.f32(), r.u8() != 0, r.u8(), r.u8(), r.u16());
         let dots = r.take(w * h);
@@ -156,6 +158,9 @@ impl Back {
             if k > 0 { let s = &self.sheets[k - 1]; s.draw(p, (cam as f32 * s.x + t * s.drift) as i32, t, 1.0) }
             for m in self.movers.iter().filter(|m| m.slot as usize == k) { m.draw(p, small, n, cam as f32) }
             for m in self.swarms.iter().filter(|m| m.slot as usize == k) { m.draw(p, small, n, cam as f32) }
+            // what hardly moves along is far away
+            let x = if k > 0 { self.sheets[k - 1].x } else { 0.0 };
+            p.far(if x < 0.16 { 3 } else if x < 0.5 { 2 } else { 1 });
         }
     }
 }
@@ -337,10 +342,12 @@ impl Land {
         let mut p = Paper { dots: picture };
         let v = Eye { room, left, n, t, small: s };
         v.movers(&mut p, 3);
+        p.far(2);
         v.sheet(&mut p, &room.wall);
         v.lights(&mut p);
         v.movers(&mut p, 0);
         for m in room.swarms.iter().filter(|m| m.slot == 0) { m.draw(&mut p, s, n, left as f32) }
+        p.far(1);
         for (k, (x, y, leaf)) in room.doors.iter().enumerate() {
             // the door slides up behind its arch
             let open = if number == self.now { self.open.get(k).copied().unwrap_or(0) } else { 0 };
@@ -369,7 +376,7 @@ impl Land {
             }
         }
         v.sheet(&mut p, &room.level);
-        for (x, y, _, under) in &changed { for j in 0..16 { for i in 0..16 { let c = under[(j * 16 + i) as usize]; if c != NONE { p.dot(x + i, y + j, c) } } } }
+        for (x, y, _, under) in &changed { for j in 0..16 { for i in 0..16 { p.dot(x + i, y + j, under[(j * 16 + i) as usize]) } } }
         for cx in ((left - room.pad).max(0) >> 4)..=(left - room.pad + WIDE as i32) >> 4 {
             for cy in 0..10 {
                 let Some(&b) = map.get((cx * 10 + cy) as usize) else { continue };
@@ -419,7 +426,7 @@ impl Land {
                 let d = &mut p.dots[y as usize * WIDE + x as usize];
                 let q = k as f32 / 8.0 * 1.25 - 0.1;
                 let steps = floorf(q * 3.0 + mixed(x + left, y) * 0.9) as u8;
-                let mut c = 0;
+                let mut c = *d & 0xc0;
                 for s in [0, 2, 4] { c |= (*d >> s & 3).saturating_sub(steps) << s }
                 *d = c;
             }
@@ -615,7 +622,7 @@ impl Eye<'_> {
                         let k = y as usize * WIDE + sx as usize;
                         let c = p.dots[k];
                         if !clear { p.dots[k] = before[k] }
-                        else if c != before[k] { p.dots[k] = (c & 3).saturating_sub(1) | (c >> 2 & 3).max(1) << 2 | ((c >> 4 & 3) + 1).min(3) << 4 }
+                        else if (c ^ before[k]) & 63 != 0 { p.dots[k] = (c & 3).saturating_sub(1) | (c >> 2 & 3).max(1) << 2 | ((c >> 4 & 3) + 1).min(3) << 4 }
                     }
                 }
             }

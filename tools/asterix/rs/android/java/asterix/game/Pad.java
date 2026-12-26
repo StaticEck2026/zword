@@ -10,13 +10,13 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** The touch buttons: a cross on the left, 1 and 2 on the right, pause and the switch for the television look in the corner. */
+/** The touch buttons: a cross on the left, 1 and 2 on the right, pause and the switches for the television look and for the soft distance in the corner. */
 public class Pad extends View {
     private final Game game;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Rect picture = new Rect();
-    float crossX, crossY, crossR, oneX, oneY, twoX, twoY, buttonR, pauseX, pauseY, pauseR, crtX, crtY, crtW, crtH;
+    float crossX, crossY, crossR, oneX, oneY, twoX, twoY, buttonR, pauseX, pauseY, pauseR, crtX, dofX, crtY, crtW, crtH;
     private float knobX, knobY;
     private boolean hidden;
     private int before;
@@ -38,9 +38,10 @@ public class Pad extends View {
         twoY = crossY - crossR * .46f;
         oneX = twoX - buttonR * 2.1f;
         oneY = crossY + crossR * .40f;
-        // the switch for the television look: in the corner, where the screen has room beside the picture, else below the row of figures, so that it hides none of them
+        // the switches: in the corner, where the screen has room beside the picture, else below the row of figures, so that it hides none of them
         crtW = 32 * dp; crtH = 15 * dp;
         crtX = w - 8 * dp - crtW;
+        dofX = crtX - 2 * crtW - 8 * dp;
         boolean covers = w >= h && picture.right - picture.width() * .03f > crtX - crtW && picture.top < 34 * dp;
         crtY = covers ? picture.top + picture.height() * .15f + crtH : 6 * dp + crtH;
         pauseX = w - 12 * dp - pauseR;
@@ -50,7 +51,15 @@ public class Pad extends View {
     /** Switches the look of an old television on or off and remembers it. */
     void crt(boolean on) {
         game.crt = on;
-        getContext().getSharedPreferences("look", Context.MODE_PRIVATE).edit().putBoolean("crt", on).apply();
+        keep("tv", on);
+    }
+    /** The same for what is far away: a little out of focus or not. */
+    void dof(boolean on) {
+        game.dof = on;
+        keep("dof", on);
+    }
+    private void keep(String name, boolean on) {
+        getContext().getSharedPreferences("look", Context.MODE_PRIVATE).edit().putBoolean(name, on).apply();
         invalidate();
     }
 
@@ -88,8 +97,9 @@ public class Pad extends View {
             game.once(Game.PAUSE);
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         }
-        if (press && Math.abs(e.getX(which) - crtX) < crtW * 1.25f && Math.abs(e.getY(which) - crtY) < crtH * 1.4f) {
-            crt(!game.crt);
+        float x = e.getX(which);
+        if (press && x > dofX - crtW * 1.2f && x < crtX + crtW * 1.3f && Math.abs(e.getY(which) - crtY) < crtH * 1.4f) {
+            if (x > (crtX + dofX) / 2) crt(!game.crt); else dof(!game.dof);
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         }
         int b = 0;
@@ -120,16 +130,8 @@ public class Pad extends View {
         round(c, twoX, twoY, "2", (before & Game.TWO) != 0);
         p.setColor(0x7a1b1830);
         c.drawCircle(pauseX, pauseY, pauseR, p);
-        // the switch: a small screen with its name, lit when it is on
-        r.set(crtX - crtW, crtY - crtH, crtX + crtW, crtY + crtH);
-        p.setColor(game.crt ? 0xb0276b4a : 0x8a1b1830);
-        c.drawRoundRect(r, crtH * .55f, crtH * .55f, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2, crtH * .1f)); p.setColor(game.crt ? 0xd0b8ffd6 : 0x90f2ecff);
-        c.drawRoundRect(r, crtH * .55f, crtH * .55f, p);
-        p.setStyle(Paint.Style.FILL);
-        c.drawCircle(crtX - crtW * .66f, crtY, crtH * .28f, p);
-        p.setColor(game.crt ? 0xffffffff : 0xc0e9e4f5); p.setTextSize(crtH * 1.05f);
-        c.drawText("CRT", crtX + crtW * .16f, crtY + crtH * .37f, p);
+        toggle(c, crtX, "CRT", game.crt);
+        toggle(c, dofX, "DOF", game.dof);
         rim(c, crossX, crossY, crossR);
         rim(c, oneX, oneY, buttonR);
         rim(c, twoX, twoY, buttonR);
@@ -145,6 +147,19 @@ public class Pad extends View {
         p.setColor(0xe0ffe9f1);
         p.setTextSize(buttonR * .8f);
         c.drawText(s, x, y + buttonR * .28f, p);
+    }
+
+    /** a switch: a small plate with its name, lit when it is on */
+    private void toggle(Canvas c, float x, String name, boolean on) {
+        r.set(x - crtW, crtY - crtH, x + crtW, crtY + crtH);
+        p.setColor(on ? 0xb0276b4a : 0x8a1b1830);
+        c.drawRoundRect(r, crtH * .55f, crtH * .55f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2, crtH * .1f)); p.setColor(on ? 0xd0b8ffd6 : 0x90f2ecff);
+        c.drawRoundRect(r, crtH * .55f, crtH * .55f, p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(x - crtW * .66f, crtY, crtH * .28f, p);
+        p.setColor(on ? 0xffffffff : 0xc0e9e4f5); p.setTextSize(crtH * 1.05f);
+        c.drawText(name, x + crtW * .16f, crtY + crtH * .37f, p);
     }
 
     /** a light edge, so that one finds the buttons on every kind of scenery */

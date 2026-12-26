@@ -19,7 +19,7 @@ import java.nio.ShortBuffer;
 
 /** Shows the pictures and plays the sound of the game, which runs in the Rust library on a thread of its own. */
 public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreographer.FrameCallback {
-    static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, ONE = 16, TWO = 32, PAUSE = 64, RESTART = 128;
+    static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, ONE = 16, TWO = 32, PAUSE = 64, RESTART = 128, SOFT = 256;
     static final int ROOM = 4096;
     /** One picture takes this many nanoseconds: 49.70 per second, as on the European console. */
     static final double PICTURE = 1e9 / 49.7015;
@@ -27,15 +27,20 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     volatile int keys, stick, fingers;
     /** the look of an old television */
     volatile boolean crt;
+    /** what is far away is a little out of focus */
+    volatile boolean dof;
     private final Tube tube = new Tube();
     private int once;
     private final Object lock = new Object();
-    private final ByteBuffer dots = ByteBuffer.allocateDirect(320 * 192 * 4).order(ByteOrder.nativeOrder());
+    private final ByteBuffer dots = ByteBuffer.allocateDirect(320 * 192 * 4 * 2).order(ByteOrder.nativeOrder());
     private final ShortBuffer samples = ByteBuffer.allocateDirect(ROOM * 2).order(ByteOrder.nativeOrder()).asShortBuffer();
     /** The picture of most of the game, and the wide one of the first level. */
     private final Bitmap usual = Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888), wide = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
+    /** what lies behind the wide one when that is empty in places */
+    private final Bitmap far = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
+    private boolean seesFar;
     Bitmap picture = usual;
-    private final Paint sharp = new Paint();
+    private final Paint sharp = new Paint(), soft = new Paint();
     private final Rect place = new Rect();
     private boolean running, surface, started;
     volatile int shown;      // pictures so far
@@ -51,6 +56,7 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         super(c);
         sharp.setFilterBitmap(false);
         sharp.setAntiAlias(false);
+        soft.setFilterBitmap(true);
         int r = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC);
         rate = r >= 22050 && r <= 96000 ? r : 48000;
         getHolder().addCallback(this);
@@ -118,7 +124,8 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     /** The library calls this when a picture and its sound are ready. Waits until it is time for the next one and gives the buttons held then. */
     int show(int what) {
         int n = what & 0xffff;
-        picture = what >> 16 != 0 ? wide : usual;
+        picture = (what >> 16 & 1) != 0 ? wide : usual;
+        seesFar = (what >> 17 & 1) != 0;
         shown++;
         Speaker s;
         boolean draw;
@@ -135,15 +142,20 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         }
         if ((b & (UP | DOWN)) == (UP | DOWN)) b &= ~(UP | DOWN);
         if ((b & (LEFT | RIGHT)) == (LEFT | RIGHT)) b &= ~(LEFT | RIGHT);
+        if (dof) b |= SOFT;
         return b | (s == null ? rate / 50 : s.wanted()) << 16;
     }
 
     void paint(Canvas c) {
         dots.position(0);
         picture.copyPixelsFromBuffer(dots);
+        Bitmap behind = null;
+        if (seesFar) { dots.position(320 * 192 * 4); far.copyPixelsFromBuffer(dots); behind = far; }
         c.drawColor(Color.BLACK);
         fit(c.getWidth(), c.getHeight(), picture.getWidth(), picture.getHeight(), crt, place);
-        if (crt) tube.draw(c, picture, place); else c.drawBitmap(picture, null, place, sharp);
+        if (crt) { tube.draw(c, behind, picture, place); return; }
+        if (behind != null) c.drawBitmap(behind, null, place, soft);
+        c.drawBitmap(picture, null, place, sharp);
     }
     private void draw() {
         SurfaceHolder h = getHolder();

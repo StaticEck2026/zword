@@ -50,7 +50,7 @@ let t = std::time::Instant::now();
         sound.orders.clear();
         let mut p = Box::new([0u8; MOST]);
         if self.state < 3 { self.n0(); let on = self.state == 0 && self.via == self.vias; self.held = if on && { self.seed = self.seed.wrapping_add(1); self.seed % 60 < 4 } { 16 } else { 0 }; return self.input() }
-        let size = if self.classic { screen.draw((&mut p[..256 * 192]).try_into().unwrap()); (256, 192) } else { screen.paint(&mut p) };
+        let size = if self.classic { screen.draw((&mut p[..256 * 192]).try_into().unwrap()); (256, 192) } else { if std::env::args().any(|a| a == "deep") { screen.paint_deep(&mut p) } else { screen.paint(&mut p) } };
         let m = &self.mem;
         let _ = self.place.cols;
         if self.survey.on && m[0x60] == 3 && m[0x92] == self.room && m[0x90] == self.place.world {

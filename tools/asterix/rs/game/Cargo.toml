@@ -11,5 +11,3 @@ path = "src/lib.rs"
 # no operating system needed by either
 libm = "0.2"
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
-
-[features]

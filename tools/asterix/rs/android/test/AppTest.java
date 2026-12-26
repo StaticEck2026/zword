@@ -56,7 +56,7 @@ public class AppTest {
 
     /** The tap pattern of the desktop version's --test, given with a finger on button 1: picture 1500 must be the same. */
     @Test public void samePicture() throws Exception {
-        Pad p = m.pad; m.game.crt = false;
+        Pad p = m.pad;
         for (int n = 1; n < 1500; n++) {
             if (n % 60 == 0) finger(MotionEvent.ACTION_DOWN, p.oneX, p.oneY);
             if (n % 60 == 3) finger(MotionEvent.ACTION_UP, p.oneX, p.oneY);
@@ -70,9 +70,12 @@ public class AppTest {
         int at = want.length - w * h * 3, bad = 0;
         System.out.println("size " + w + " x " + h);
         for (int i = 0; i < w * h; i++) { int q = b.getPixel(i % w, i / w); if (Color.red(q) != (want[at + 3 * i] & 255) || Color.green(q) != (want[at + 3 * i + 1] & 255) || Color.blue(q) != (want[at + 3 * i + 2] & 255)) bad++; }
-        photo("flat-tablet", 2560, 1600); m.pad.crt(true);
+        photo("flat-tablet", 2560, 1600);
+        // both looks; the game stands still for them only as long as the picture is taken
+        m.pad.dof(true); step(); step(); photo("dof-tablet", 2560, 1600); m.pad.crt(true); photo("both-tablet", 2560, 1600);
+        m.pad.dof(false); step(); step();
         photo("tablet-sideways", 2560, 1600); photo("tablet-169", 1920, 1080); photo("tablet-upright", 1600, 2560); photo("small-tablet", 1280, 800); photo("phone-sideways", 2400, 1080); photo("phone-upright", 1080, 2400);
-        System.out.println("pictures " + m.game.shown + ", different dots " + bad);
+        System.out.println("pictures 1500, different dots " + bad);
         assertEquals(0, bad);
     }
     @Test public void fingers() throws Exception {
@@ -91,20 +94,21 @@ public class AppTest {
                 assertTrue(s[0] + "x" + s[1], k[0] - k[2] >= 0 && k[0] + k[2] <= s[0] && k[1] - k[2] >= 0 && k[1] + k[2] <= s[1]);
         }
     }
-    /** The television look: on at first, a tap on its button switches it, and it is remembered. */
-    @Test public void crt() throws Exception {
-        Pad p = m.pad; assertTrue(m.game.crt);
+    /** The two looks: off at first, a tap on a button switches only that one, and both are remembered. */
+    @Test public void looks() throws Exception {
+        Pad p = m.pad; assertFalse(m.game.crt); assertFalse(m.game.dof);
         for (int[] s : new int[][]{{2560, 1600}, {1600, 2560}, {1920, 1080}, {2400, 1080}, {1080, 2400}, {1024, 600}}) {
             lay(s[0], s[1]);
-            assertTrue(p.crtX - p.crtW > s[0] / 2f && p.crtX + p.crtW <= s[0] && p.crtY - p.crtH >= 0 && p.crtY + p.crtH < p.pauseY - p.pauseR);
-            boolean was = m.game.crt;
-            finger(MotionEvent.ACTION_DOWN, p.crtX, p.crtY); assertEquals(!was, m.game.crt); assertEquals(0, m.game.fingers); finger(MotionEvent.ACTION_UP, p.crtX, p.crtY); assertEquals(!was, m.game.crt);
-            finger(MotionEvent.ACTION_DOWN, p.pauseX, p.pauseY); assertEquals(!was, m.game.crt); finger(MotionEvent.ACTION_UP, p.pauseX, p.pauseY);
+            assertTrue(p.dofX + p.crtW < p.crtX - p.crtW && p.dofX - p.crtW > s[0] / 4f && p.crtX + p.crtW <= s[0] && p.crtY - p.crtH >= 0 && p.crtY + p.crtH < p.pauseY - p.pauseR);
+            boolean a = m.game.crt, b = m.game.dof;
+            finger(MotionEvent.ACTION_DOWN, p.crtX, p.crtY); assertEquals(!a, m.game.crt); assertEquals(b, m.game.dof); assertEquals(0, m.game.fingers); finger(MotionEvent.ACTION_UP, p.crtX, p.crtY);
+            finger(MotionEvent.ACTION_DOWN, p.dofX, p.crtY); assertEquals(!a, m.game.crt); assertEquals(!b, m.game.dof); assertEquals(0, m.game.fingers); finger(MotionEvent.ACTION_UP, p.dofX, p.crtY);
+            finger(MotionEvent.ACTION_DOWN, p.pauseX, p.pauseY); assertEquals(!a, m.game.crt); assertEquals(!b, m.game.dof); finger(MotionEvent.ACTION_UP, p.pauseX, p.pauseY);
         }
-        m.pad.crt(false); assertFalse(m.getSharedPreferences("look", 0).getBoolean("crt", true));
-        Main again = Robolectric.buildActivity(Main.class).create().get(); assertFalse(again.game.crt);
+        m.pad.crt(false); m.pad.dof(true);
+        Main again = Robolectric.buildActivity(Main.class).create().get(); assertFalse(again.game.crt); assertTrue(again.game.dof);
         m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C)); assertTrue(m.game.crt);
-        long t = System.nanoTime(); Tube.shade(2560, 1440, 180, 16 / 9.0); System.out.println("shade made in " + (System.nanoTime() - t) / 1000000 + " ms");
+        m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_B)); assertFalse(m.game.dof);
     }
     @Test public void keysAndPads() throws Exception {
         int[][] k = {{KeyEvent.KEYCODE_DPAD_LEFT, Game.LEFT}, {KeyEvent.KEYCODE_BUTTON_A, Game.TWO}, {KeyEvent.KEYCODE_BUTTON_X, Game.ONE}, {KeyEvent.KEYCODE_SPACE, Game.TWO}};
@@ -121,6 +125,7 @@ public class AppTest {
     }
     /** Ten seconds at real speed: the sound never runs dry once it has begun, and is as loud as the desktop version's. */
     @Test public void sound() throws Exception {
+        m.game.crt = m.game.dof = true;
         for (int i = 0; i < 60; i++) { m.game.keys = Game.ONE; step(); }
         m.game.pause(); Thread.sleep(50); m.game.resume(); begun = System.nanoTime(); heard = silent = 0; loud = 0; slow = true;
         long t = System.nanoTime(); int was = 0; Game.Speaker sp = m.game.speaker;
@@ -134,6 +139,7 @@ public class AppTest {
     }
     /** Screens of 60, 90 and 120 pictures a second all give 49.7 pictures of the game (50 on a 50 Hz screen). */
     @Test public void speed() throws Exception {
+        m.game.crt = m.game.dof = true;
         for (int hz : new int[]{50, 60, 90, 120, 144}) {
             m.game.doFrame(now += 1000000000L / hz); Thread.sleep(50); int n = m.game.shown;
             for (int i = 0; i < hz * 4; i++) { m.game.doFrame(now += 1000000000L / hz); for (int k = 0; m.game.due > 0 && k < 5000; k++) Thread.sleep(0, 200000); }

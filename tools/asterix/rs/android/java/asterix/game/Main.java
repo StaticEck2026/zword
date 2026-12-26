@@ -31,8 +31,9 @@ public class Main extends Activity {
         FrameLayout all = new FrameLayout(this);
         all.setBackgroundColor(Color.BLACK);
         game = new Game(this);
-        // on from the start; very old devices draw without help from their graphics chip and would get slow, there one switches it on by hand
-        game.crt = getSharedPreferences("look", MODE_PRIVATE).getBoolean("crt", Build.VERSION.SDK_INT >= 26);
+        // both are off until one switches them on
+        game.crt = getSharedPreferences("look", MODE_PRIVATE).getBoolean("tv", false);
+        game.dof = getSharedPreferences("look", MODE_PRIVATE).getBoolean("dof", false);
         pad = new Pad(this, game);
         all.addView(game);
         all.addView(pad);
@@ -81,6 +82,7 @@ public class Main extends Activity {
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_C || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_SELECT) { if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pad.crt(!game.crt); return true; }
+        if (e.getKeyCode() == KeyEvent.KEYCODE_B) { if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pad.dof(!game.dof); return true; }
         int b = button(e.getKeyCode());
         if (b == 0) return super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
