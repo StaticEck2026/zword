@@ -1,4 +1,5 @@
 //! The variables of the game and the small operations its routines are made of.
+use alloc::{boxed::Box, vec::Vec};
 use crate::screen::Screen;
 use crate::sound::Sound;
 
@@ -133,11 +134,11 @@ impl Game {
         self.zero = v & 0x40 != 0;
         self.carry = v & 1 != 0;
     }
-    pub fn swap_de_hl(&mut self) { std::mem::swap(&mut self.de, &mut self.hl) }
+    pub fn swap_de_hl(&mut self) { core::mem::swap(&mut self.de, &mut self.hl) }
     pub fn swap_sets(&mut self) {
-        std::mem::swap(&mut self.bc, &mut self.other[0]);
-        std::mem::swap(&mut self.de, &mut self.other[1]);
-        std::mem::swap(&mut self.hl, &mut self.other[2]);
+        core::mem::swap(&mut self.bc, &mut self.other[0]);
+        core::mem::swap(&mut self.de, &mut self.other[1]);
+        core::mem::swap(&mut self.hl, &mut self.other[2]);
     }
     pub fn swap_results(&mut self) {
         let t = (self.a, self.zero, self.carry, self.minus);

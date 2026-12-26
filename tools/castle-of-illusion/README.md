@@ -40,6 +40,7 @@ After the steps above:
 
 - `gen_rs.py`: writes the routines as Rust; jumps that do not fit `if` and `loop` become labelled blocks
 - `mkdata.py`: levels, pictures and tunes without the program (it keeps the places the game also reads as numbers)
+- `rust/android`: the Android app, built without Google's SDK or NDK: `build-lib.sh`, then `build-apk.sh`. `test/AppTest.java` runs it with Robolectric (native graphics, `standins` replaces the androidx.test library), `test/load.c` loads the library for each processor (qemu)
 - `rust/game/src/fixes.rs`: two mistakes of the original that the game puts right; `python3 fixcheck.py` shows them, `FIXES=1 python3 fixcheck.py` shows them gone. The comparisons run without the fixes unless `FIXES=1` is set
 - `rust/game`: state, screen and sound; `rust/desktop`: SDL2 window; `rust/web`: the page; `rust/check`: ties the routines to `cmpr.c`
 

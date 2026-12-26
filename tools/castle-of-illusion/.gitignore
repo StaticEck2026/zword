@@ -17,3 +17,4 @@ rust/game/src/slopes.rs
 rust/game/src/table_jumps.rs
 rust/game/src/names.rs
 rust/check/src/list.rs
+rust/android/key.p12

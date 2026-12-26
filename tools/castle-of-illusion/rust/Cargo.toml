@@ -1,5 +1,5 @@
 [workspace]
-members = ["game", "desktop", "web", "check"]
+members = ["game", "desktop", "web", "check", "android", "android/copy"]
 default-members = ["desktop"]
 resolver = "2"
 

@@ -1,4 +1,5 @@
 //! The sound: three tones and one noise.
+use alloc::vec::Vec;
 
 /// What the music and effects routines asked for since the last picture.
 pub struct Sound { pub orders: Vec<u8> }
@@ -30,7 +31,9 @@ const STEPS: f64 = 3579545.0 / 16.0;
 impl Synth {
     pub fn new(rate: f64) -> Synth {
         let mut volumes = [0.0; 16];
-        for i in 0..15 { volumes[i] = 10f32.powf(-0.1 * i as f32) }
+        // each step is 2 decibels quieter; the last one is silence
+        let mut v = 1.0f64;
+        for i in 0..15 { volumes[i] = v as f32; v *= 0.794_328_234_724_281_5 }
         Synth { length: [0; 3], noise: 0, loudness: [15; 4], left: [0; 4], up: [true; 4], register: 0x8000, chosen: 0, volumes, step: STEPS / rate, phase: 0.0, last: 0.0, high: 0.0 }
     }
     pub fn order(&mut self, v: u8) {

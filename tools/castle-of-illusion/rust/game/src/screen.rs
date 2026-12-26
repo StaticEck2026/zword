@@ -54,7 +54,7 @@ impl Screen {
         self.at = (self.at + 1) & 0x3fff;
     }
     pub fn get(&mut self) -> u8 {
-        let v = std::mem::replace(&mut self.next, self.memory[(self.at & 0x3fff) as usize]);
+        let v = core::mem::replace(&mut self.next, self.memory[(self.at & 0x3fff) as usize]);
         self.at = (self.at + 1) & 0x3fff;
         v
     }

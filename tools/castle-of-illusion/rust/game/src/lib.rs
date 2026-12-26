@@ -6,6 +6,9 @@
 //! * `screen`: draws the picture
 //! * `sound`: makes the sound
 #![allow(clippy::all, unused_variables)]
+#![no_std] // needs nothing from an operating system, so it runs anywhere
+extern crate alloc;
+use alloc::boxed::Box;
 mod code;
 mod fixes;
 mod game_code;
