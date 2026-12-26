@@ -53,15 +53,15 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
 
     /** Draws one of the things to touch; which is which stands in plates.rs. */
     private static native int button(int which, ByteBuffer dots);
-    /** What is at this dot of the board with the settings: 1 to 3 touch controls of wood, basic, off; 4, 5 television look on, off; 6, 7 soft distance on, off; 8 done. */
+    /** What is at this dot of the board with the settings: 1 to 3 touch controls of wood, basic, off; 4, 5 television look on, off; 6, 7 soft distance on, off; 8 done; 9, 10 the controller's 1 and 2 flipped, not flipped. */
     static native int choice(int x, int y);
     private static Bitmap[] buttons;
     /** The pictures of the buttons, made once, before the game itself uses the library. */
     static synchronized Bitmap[] buttons() {
         if (buttons == null) {
             System.loadLibrary("asterix");
-            Bitmap[] all = new Bitmap[22];
-            ByteBuffer dots = ByteBuffer.allocateDirect(168 * 134 * 4).order(ByteOrder.nativeOrder());
+            Bitmap[] all = new Bitmap[34];
+            ByteBuffer dots = ByteBuffer.allocateDirect(168 * 172 * 4).order(ByteOrder.nativeOrder());
             for (int i = 0; i < all.length; i++) {
                 int size = button(i, dots), w = size & 0xffff, h = size >> 16;
                 int[] colours = new int[w * h];

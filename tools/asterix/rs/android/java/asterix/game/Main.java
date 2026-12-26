@@ -107,7 +107,9 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_C || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_SELECT) { if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pad.crt(!game.crt); return true; }
         if (e.getKeyCode() == KeyEvent.KEYCODE_B) { if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pad.dof(!game.dof); return true; }
+        if (e.getKeyCode() == KeyEvent.KEYCODE_V) { if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pad.flip(!pad.flip); return true; }
         int b = button(e.getKeyCode());
+        if (pad.flip && e.getKeyCode() >= KeyEvent.KEYCODE_BUTTON_A && e.getKeyCode() <= KeyEvent.KEYCODE_BUTTON_Y && b != 0) b ^= Game.ONE | Game.TWO;
         if (b == 0) return super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             pad.hide();

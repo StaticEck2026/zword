@@ -237,8 +237,8 @@ pub fn hourglass(left: u32, time: i32) -> Small {
 
 /// The things one can touch, for the hosts to draw. 0 and 1: the switch for the television look, off and on (36 x 17). 2: pause (21 x 21).
 /// 3: the settings (19 x 17). 4: the cross (64 x 64) and 5: the boss that follows the thumb (18 x 18). 6 to 9: button 1, let go and pressed, button 2, the same (36 x 36).
-/// 10 to 15: the board with the settings; 10 + 2 * touch controls (0 wood, 1 basic, 2 off) + 1 with the television look.
-pub const BUTTONS: u32 = 22;
+/// 10 to 33: the board with the settings; 10 + 4 * touch controls (0 wood, 1 basic, 2 off) + 1 with the television look + 2 with the soft distance + 12 with 1 and 2 of the controller flipped.
+pub const BUTTONS: u32 = 34;
 pub fn button(which: u32) -> Small {
     let mut b = match which { 0 | 1 => Board::new(36, 17), 2 => Board::new(21, 21), 3 => Board::new(19, 17), 4 => Board::new(64, 64), 5 => Board::new(18, 18), 6..=9 => Board::new(36, 36), _ => Board::new(PANEL.0, PANEL.1) };
     match which {
@@ -297,16 +297,17 @@ pub fn button(which: u32) -> Small {
             b.carve(13, 9, if which < 8 { &ONE } else { &TWO }, 2, (WHITE, if on { SHINE } else { CREAM }));
         }
         _ => {
-            let (touch, dof, tv) = ((which - 10) / 4, (which - 10) >> 1 & 1, (which - 10) & 1);
+            let (flip, touch, dof, tv) = ((which - 10) / 12, (which - 10) % 12 / 4, (which - 10) >> 1 & 1, (which - 10) & 1);
             // the board: planks side by side, held by two bars
-            for k in 0..7 { b.plank(0, PANEL.0, k * 19, 20) }
-            for (x, y) in [(5, 6), (161, 6), (5, 25), (161, 25), (5, 63), (161, 63), (5, 82), (161, 82), (5, 101), (161, 101), (5, 120), (161, 120)] { b.nail(x, y) }
+            for k in 0..9 { b.plank(0, PANEL.0, k * 19, 20) }
+            for (x, y) in [(5, 6), (161, 6), (5, 25), (161, 25), (5, 63), (161, 63), (5, 82), (161, 82), (5, 101), (161, 101), (5, 120), (161, 120), (5, 158), (161, 158)] { b.nail(x, y) }
             b.write((PANEL.0 - 8 * 12) / 2 + 1, 6, "SETTINGS", 2, (SHINE, GOLD));
             b.write(12, 27, "TOUCH CONTROLS", 1, (WHITE, CREAM));
-            b.write(12, 60, "CRT", 1, (WHITE, CREAM));
-            b.write(12, 93, "DOF", 1, (WHITE, CREAM));
+            b.write(12, 61, "CRT", 1, (WHITE, CREAM));
+            b.write(12, 95, "DOF", 1, (WHITE, CREAM));
+            b.write(12, 129, "FLIP CONTROLLER 1 AND 2", 1, (WHITE, CREAM));
             for (n, &(x, y, w, name)) in CHOICES.iter().enumerate() {
-                let on = match n { 0..=2 => n as u32 == touch, 3 => tv == 1, 4 => tv == 0, 5 => dof == 1, 6 => dof == 0, _ => false };
+                let on = match n { 0..=2 => n as u32 == touch, 3 => tv == 1, 4 => tv == 0, 5 => dof == 1, 6 => dof == 0, 8 => flip == 1, 9 => flip == 0, _ => false };
                 if n == 7 { b.cloth(x, y, w) } else { b.tablet(x, y, w, on); b.lamp(x + 3, y + 6, on) }
                 let long = name.len() as i32 * 6 - 1;
                 b.write(if n == 7 { x + (w - long) / 2 } else { x + 10 + (w - 12 - long) / 2 }, y + 5, name, 1, if n == 7 { (SHINE, GOLD) } else { (DARK, DARK) });
@@ -316,9 +317,9 @@ pub fn button(which: u32) -> Small {
     Small { w: b.w, h: b.h, dots: b.dots }
 }
 /// The board with the settings: its size, and what one can choose on it (left, top, width, name; all 17 high).
-pub const PANEL: (i32, i32) = (168, 134);
-const CHOICES: [(i32, i32, i32, &str); 8] = [(12, 37, 46, "WOOD"), (61, 37, 46, "BASIC"), (110, 37, 46, "OFF"), (12, 70, 46, "ON"), (61, 70, 46, "OFF"), (12, 103, 46, "ON"), (61, 103, 46, "OFF"), (112, 103, 42, "DONE")];
-/// What is at this dot of the board: 1 to 3 touch controls of wood, basic, off; 4, 5 television look on, off; 6, 7 soft distance on, off; 8 done; 0 nothing.
+pub const PANEL: (i32, i32) = (168, 172);
+const CHOICES: [(i32, i32, i32, &str); 10] = [(12, 37, 46, "WOOD"), (61, 37, 46, "BASIC"), (110, 37, 46, "OFF"), (12, 71, 46, "ON"), (61, 71, 46, "OFF"), (12, 105, 46, "ON"), (61, 105, 46, "OFF"), (112, 139, 42, "DONE"), (12, 139, 46, "ON"), (61, 139, 46, "OFF")];
+/// What is at this dot of the board: 1 to 3 touch controls of wood, basic, off; 4, 5 television look on, off; 6, 7 soft distance on, off; 8 done; 9, 10 the controller's 1 and 2 flipped, not flipped; 0 nothing.
 pub fn panel_at(x: i32, y: i32) -> u32 { CHOICES.iter().position(|c| (c.0 - 1..c.0 + c.2 + 2).contains(&x) && (c.1 - 2..c.1 + 20).contains(&y)).map_or(0, |n| n as u32 + 1) }
 
 impl Board {
@@ -355,6 +356,8 @@ impl Board {
 /// the letters the board needs
 fn letter(l: char) -> [&'static str; 7] {
     match l {
+        '1' => ["..x..", ".xx..", "..x..", "..x..", "..x..", "..x..", ".xxx."],
+        '2' => [".xxx.", "x...x", "....x", "...x.", "..x..", ".x...", "xxxxx"],
         'A' => [".xxx.", "x...x", "x...x", "xxxxx", "x...x", "x...x", "x...x"],
         'B' => ["xxxx.", "x...x", "x...x", "xxxx.", "x...x", "x...x", "xxxx."],
         'C' => [".xxxx", "x....", "x....", "x....", "x....", "x....", ".xxxx"],
@@ -367,6 +370,7 @@ fn letter(l: char) -> [&'static str; 7] {
         'L' => ["x....", "x....", "x....", "x....", "x....", "x....", "xxxxx"],
         'N' => ["x...x", "xx..x", "xx..x", "x.x.x", "x..xx", "x..xx", "x...x"],
         'O' => [".xxx.", "x...x", "x...x", "x...x", "x...x", "x...x", ".xxx."],
+        'P' => ["xxxx.", "x...x", "x...x", "xxxx.", "x....", "x....", "x...."],
         'R' => ["xxxx.", "x...x", "x...x", "xxxx.", "x.x..", "x..x.", "x...x"],
         'S' => [".xxxx", "x....", "x....", ".xxx.", "....x", "....x", "xxxx."],
         'T' => ["xxxxx", "..x..", "..x..", "..x..", "..x..", "..x..", "..x.."],

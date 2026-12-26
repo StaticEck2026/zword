@@ -83,6 +83,8 @@ fn main() -> Result<(), String> {
     let mut crt = note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).is_some_and(|t| t.contains("tv"));
     // what lies far behind is a very little softer, until one switches it off
     let mut dof = !note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).is_some_and(|t| t.contains("sharp"));
+    // a controller's 1 and 2 the other way round
+    let mut flip = note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).is_some_and(|t| t.contains("flip"));
     let mut far = asterix_game::Dof::new();
     let mut colours = vec![0u32; asterix_game::MOST];
     let mut glass = tube::Tube::new(&maker, canvas.info().flags & sdl2::sys::SDL_RendererFlags::SDL_RENDERER_SOFTWARE as u32 != 0);
@@ -159,7 +161,7 @@ fn main() -> Result<(), String> {
         }
         // the buttons are read last, so that they count for the very next picture
         let mut input = Input::default();
-        let was = (crt, dof);
+        let was = (crt, dof, flip);
         for e in events.poll_iter() {
             match e {
                 Event::Quit { .. } => return Ok(()),
@@ -172,6 +174,7 @@ fn main() -> Result<(), String> {
                     Keycode::R => input.restart = true,
                     Keycode::C => crt = !crt,
                     Keycode::B => dof = !dof,
+                    Keycode::V => flip = !flip,
                     _ => {}
                 },
                 Event::ControllerDeviceAdded { which, .. } => if let Ok(c) = pads.open(which) { open.push(c) },
@@ -189,7 +192,7 @@ fn main() -> Result<(), String> {
                 _ => {}
             }
         }
-        if (crt, dof) != was { if let Some(n) = &note { let _ = std::fs::write(n, format!("{} {}", if crt { "tv" } else { "-" }, if dof { "soft" } else { "sharp" })); } }
+        if (crt, dof, flip) != was { if let Some(n) = &note { let _ = std::fs::write(n, format!("{} {} {}", if crt { "tv" } else { "-" }, if dof { "soft" } else { "sharp" }, if flip { "flip" } else { "-" })); } }
         let k = events.keyboard_state();
         let key = |s: &[Scancode]| s.iter().any(|&s| k.is_scancode_pressed(s));
         let pad = |b: Button| open.iter().any(|c| c.button(b));
@@ -198,8 +201,10 @@ fn main() -> Result<(), String> {
         input.right = key(&[Scancode::Right, Scancode::D]) || pad(Button::DPadRight) || stick(Axis::LeftX, 1);
         input.up = key(&[Scancode::Up, Scancode::W]) || pad(Button::DPadUp) || stick(Axis::LeftY, -1);
         input.down = key(&[Scancode::Down, Scancode::S]) || pad(Button::DPadDown) || stick(Axis::LeftY, 1);
-        input.one = key(&[Scancode::Z, Scancode::Y, Scancode::J, Scancode::LCtrl]) || pad(Button::X) || pad(Button::B);
-        input.two = key(&[Scancode::X, Scancode::K, Scancode::Space]) || pad(Button::A) || pad(Button::Y);
+        let (mut one, mut two) = (pad(Button::X) || pad(Button::B), pad(Button::A) || pad(Button::Y));
+        if flip { (one, two) = (two, one) }
+        input.one = key(&[Scancode::Z, Scancode::Y, Scancode::J, Scancode::LCtrl]) || one;
+        input.two = key(&[Scancode::X, Scancode::K, Scancode::Space]) || two;
         // a real pad cannot be pushed both ways at once
         if input.left && input.right { input.left = false; input.right = false }
         if input.up && input.down { input.up = false; input.down = false }

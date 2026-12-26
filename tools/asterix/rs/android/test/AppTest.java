@@ -121,7 +121,7 @@ public class AppTest {
             choose(80, 45); assertEquals(Pad.BASIC, p.touch); choose(130, 45); assertEquals(Pad.OFF, p.touch); choose(30, 45); assertEquals(Pad.WOOD, p.touch);
             choose(30, 78); assertTrue(m.game.crt); choose(80, 78); assertFalse(m.game.crt); assertTrue(p.open); assertEquals(0, m.game.fingers);
             n = m.game.shown; choose(80, 111); assertFalse(m.game.dof); Thread.sleep(60); assertEquals(n + 1, m.game.shown); choose(30, 111); assertTrue(m.game.dof); Thread.sleep(60); assertEquals(n + 2, m.game.shown); assertTrue(p.open);
-            choose(130, 111); assertFalse(p.open); for (int i = 0; i < 5; i++) step(); assertTrue(m.game.shown >= n + 7);
+            choose(30, 147); assertTrue(p.flip); assertTrue(p.open); choose(80, 147); assertFalse(p.flip); assertTrue(p.open); choose(130, 147); assertFalse(p.open); for (int i = 0; i < 5; i++) step(); assertTrue(m.game.shown >= n + 7);
         }
         p.dof(false); assertFalse(Robolectric.buildActivity(Main.class).create().get().game.dof); for (int i = 0; i < 3; i++) step(); photo("dof-off", 2560, 1600);
         m.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_B)); assertTrue(m.game.dof); for (int i = 0; i < 3; i++) step(); photo("dof-on", 2560, 1600);
@@ -142,6 +142,23 @@ public class AppTest {
         p.open(true); m.connected(true); assertFalse(p.open); assertFalse(shows(x, y)); int n = m.game.shown; step(); assertEquals(n + 1, m.game.shown);
         // the system says so itself when one is plugged in, and a thing that only calls itself a controller is none
         assertFalse(Main.controller(null));
+    }
+    private void key(int what, int code) { m.dispatchKeyEvent(new KeyEvent(what, code)); }
+    /** Flipped: 1 and 2 change places on the controller, and only there; remembered; nothing hangs when one flips while a button is down. */
+    @Test public void flipped() throws Exception {
+        Pad p = m.pad; assertFalse(p.flip); int D = KeyEvent.ACTION_DOWN, U = KeyEvent.ACTION_UP;
+        for (int turn = 0; turn < 2; turn++) {
+            boolean f = turn == 1; if (f) { lay(1920, 1080); p.open(true); choose(30, 147); photo("settings-flipped", 1920, 1080); choose(130, 147); assertFalse(p.open); } assertEquals(f, p.flip);
+            for (int[] q : new int[][]{{KeyEvent.KEYCODE_BUTTON_A, f ? Game.ONE : Game.TWO}, {KeyEvent.KEYCODE_BUTTON_Y, f ? Game.ONE : Game.TWO}, {KeyEvent.KEYCODE_BUTTON_B, f ? Game.TWO : Game.ONE}, {KeyEvent.KEYCODE_BUTTON_X, f ? Game.TWO : Game.ONE}, {KeyEvent.KEYCODE_Z, Game.ONE}, {KeyEvent.KEYCODE_X, Game.TWO}, {KeyEvent.KEYCODE_SPACE, Game.TWO}, {KeyEvent.KEYCODE_DPAD_UP, Game.UP}, {KeyEvent.KEYCODE_DPAD_RIGHT, Game.RIGHT}}) {
+                key(D, q[0]); assertEquals(q[1], m.game.keys); key(U, q[0]); assertEquals(0, m.game.keys); }
+            p.show(); finger(MotionEvent.ACTION_DOWN, p.oneX, p.oneY); assertEquals(Game.ONE, m.game.fingers); finger(MotionEvent.ACTION_UP, p.oneX, p.oneY);
+        }
+        assertTrue(Robolectric.buildActivity(Main.class).create().get().pad.flip);
+        key(D, KeyEvent.KEYCODE_BUTTON_A); key(D, KeyEvent.KEYCODE_V); assertFalse(p.flip); key(U, KeyEvent.KEYCODE_BUTTON_A); assertEquals(0, m.game.keys);
+        key(D, KeyEvent.KEYCODE_BUTTON_A); assertEquals(Game.TWO, m.game.keys); key(U, KeyEvent.KEYCODE_BUTTON_A); assertEquals(0, m.game.keys);
+        // a controller is there: a touch brings the screen's buttons back, the settings open, the controller's next button closes them and plays on
+        m.connected(true); finger(MotionEvent.ACTION_DOWN, 900, 500); finger(MotionEvent.ACTION_UP, 900, 500); finger(MotionEvent.ACTION_DOWN, p.setX, p.crtY); finger(MotionEvent.ACTION_UP, p.setX, p.crtY); assertTrue(p.open);
+        choose(30, 147); assertTrue(p.flip); key(D, KeyEvent.KEYCODE_BUTTON_A); assertFalse(p.open); assertEquals(Game.ONE, m.game.keys); key(U, KeyEvent.KEYCODE_BUTTON_A);
     }
     @Test public void keysAndPads() throws Exception {
         int[][] k = {{KeyEvent.KEYCODE_DPAD_LEFT, Game.LEFT}, {KeyEvent.KEYCODE_BUTTON_A, Game.TWO}, {KeyEvent.KEYCODE_BUTTON_X, Game.ONE}, {KeyEvent.KEYCODE_SPACE, Game.TWO}};

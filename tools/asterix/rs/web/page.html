@@ -50,9 +50,9 @@ body:not(.basic) #b1.on{background-image:var(--b7)}body:not(.basic) #b2{backgrou
   <button id="set" title="Settings">Settings</button>
   <button id="pause">Pause</button>
   <div id="view"><canvas id="c" width="256" height="192"></canvas><canvas id="t"></canvas>
-    <button id="go">Play<small id="how">Arrow keys move &middot; X jumps &middot; Z hits, and Up + Z throws a potion<br>Enter pauses &middot; F full screen &middot; C old television &middot; B soft distance &middot; controllers work too</small></button></div>
+    <button id="go">Play<small id="how">Arrow keys move &middot; X jumps &middot; Z hits, and Up + Z throws a potion<br>Enter pauses &middot; F full screen &middot; C old television &middot; B soft distance &middot; controllers work too, V flips their 1 and 2</small></button></div>
   <div id="pads"><div id="cross"><i></i><i></i><b></b></div><div id="two"><button class="bt" id="b1">1</button><button class="bt" id="b2">2</button></div></div>
-  <div id="shade"><canvas id="board" width="168" height="134"></canvas></div>
+  <div id="shade"><canvas id="board" width="168" height="172"></canvas></div>
 </div>
 <script>
 const GAME = "@@WASM@@";
@@ -61,6 +61,9 @@ let now = kinds[0];
 let dof = true;   // what lies far behind is a very little softer
 try { dof = localStorage.getItem("dof") !== "off"; } catch (e) {}
 function distance(on) { dof = on; try { localStorage.setItem("dof", dof ? "on" : "off"); } catch (e) {} if (x && state) show(); }
+let flip = false;   // a controller's 1 and 2 the other way round
+try { flip = localStorage.getItem("flip") === "on"; } catch (e) {}
+function flipped(on) { flip = on; try { localStorage.setItem("flip", flip ? "on" : "off"); } catch (e) {} }
 const PICTURE = 1000 / 49.7015;
 let x, aside, state = 0, held = 0;            // state: 0 not started, 1 waiting for the next picture, 2 coming back
 const touch = matchMedia("(pointer:coarse)").matches || "ontouchstart" in window;
@@ -169,6 +172,7 @@ addEventListener("keydown", e => {
   if (e.code === "KeyR") once |= 128;
   if (e.code === "KeyC") television(!crt);
   if (e.code === "KeyB") distance(!dof);
+  if (e.code === "KeyV") flipped(!flip);
   if (e.code === "KeyF") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
 });
 addEventListener("keyup", e => down.delete(e.code));
@@ -182,7 +186,7 @@ function buttons() {
   for (const g of list) if (g && g.connected) {
     const on = i => g.buttons[i] && g.buttons[i].pressed, a = i => g.axes[i] || 0;
     if (on(12) || a(1) < -.45) b |= 1; if (on(13) || a(1) > .45) b |= 2; if (on(14) || a(0) < -.45) b |= 4; if (on(15) || a(0) > .45) b |= 8;
-    if (on(1) || on(2)) b |= 16; if (on(0) || on(3)) b |= 32; if (on(9)) st = true;
+    if (on(1) || on(2)) b |= flip ? 32 : 16; if (on(0) || on(3)) b |= flip ? 16 : 32; if (on(9)) st = true;
   }
   if (b !== own || st) away(true);
   if (st && !startWas) b |= 64; startWas = st;
@@ -211,16 +215,16 @@ for (const [el, what] of [[cross, "cross"], [$("b1"), "b1"], [$("b2"), "b2"]]) {
   });
   for (const v of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(v, e => { T.delete(e.pointerId); fingersNow(); });
 }
-// ---- the settings: how the touch controls look (0 wood and bronze, 1 basic, 2 off), and the television look
+// ---- the settings: how the touch controls look (0 wood and bronze, 1 basic, 2 off), the television look, the soft distance, and a controller's 1 and 2
 let controls = 0, still = false; const boards = [];
 try { controls = +localStorage.getItem("touch") || 0; } catch (e) {}
 function dress() { document.body.classList.toggle("basic", controls === 1); document.body.classList.toggle("off", controls === 2); }
 function settings(open) {
   still = open; $("shade").classList.toggle("open", open); T.clear(); fingersNow();
   if (!open) return;
-  const b = $("board"), z = Math.max(1, Math.floor(Math.min(innerWidth * .94 / 168, innerHeight * .94 / 134, 5) * 2) / 2);
-  b.style.width = 168 * z + "px"; b.style.height = 134 * z + "px";
-  b.getContext("2d").putImageData(boards[4 * controls + (dof ? 2 : 0) + (crt ? 1 : 0)], 0, 0);
+  const b = $("board"), z = Math.max(1, Math.floor(Math.min(innerWidth * .94 / 168, innerHeight * .96 / 172, 5) * 2) / 2);
+  b.style.width = 168 * z + "px"; b.style.height = 172 * z + "px";
+  b.getContext("2d").putImageData(boards[(flip ? 12 : 0) + 4 * controls + (dof ? 2 : 0) + (crt ? 1 : 0)], 0, 0);
 }
 $("set").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (x) settings(true); });
 $("shade").addEventListener("pointerdown", e => {
@@ -229,6 +233,7 @@ $("shade").addEventListener("pointerdown", e => {
   if (c >= 1 && c <= 3) { controls = c - 1; try { localStorage.setItem("touch", controls); } catch (_) {} dress(); size(); }
   if (c === 4 || c === 5) television(c === 4);
   if (c === 6 || c === 7) distance(c === 6);
+  if (c === 9 || c === 10) flipped(c === 9);
   settings(c !== 8 && e.target.id === "board");
 });
 dress();
@@ -281,7 +286,7 @@ document.addEventListener("visibilitychange", () => { if (ac) document.hidden ? 
   const s = atob(GAME), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
   x = (await WebAssembly.instantiate(b, { page })).instance.exports; aside = x.aside();
   // the buttons in the corner are drawn by the game, of the same wood and bronze as its row of figures
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 34; i++) {
     const at = x.button(i), n = x.button_size(), c = document.createElement("canvas"); c.width = n & 65535; c.height = n >> 16;
     const dots = new ImageData(new Uint8ClampedArray(x.memory.buffer.slice(at, at + c.width * c.height * 4)), c.width, c.height);
     if (i > 9) { boards.push(dots); continue; }

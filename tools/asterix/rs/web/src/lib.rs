@@ -72,7 +72,7 @@ pub extern "C" fn button(which: u32) -> *const u8 {
         o.as_ptr() as *const u8
     }
 }
-static mut BUTTON: [[u8; 4]; 168 * 134] = [[0; 4]; 168 * 134];
+static mut BUTTON: [[u8; 4]; 168 * 172] = [[0; 4]; 168 * 172];
 static mut BUTTON_SIZE: usize = 0;
 #[no_mangle]
 pub extern "C" fn button_size() -> usize { unsafe { BUTTON_SIZE } }
