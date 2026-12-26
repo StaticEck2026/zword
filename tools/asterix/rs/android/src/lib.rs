@@ -62,6 +62,17 @@ impl Host for Device {
     }
 }
 
+/// The picture of a button, one number for each dot as Java writes colours; answers width and, above it, height.
+/// Only one thread may use this library's memory, so Game.java asks for these before the game begins.
+#[no_mangle]
+pub unsafe extern "C" fn Java_asterix_game_Game_button(env: Env, _class: Object, which: i32, dots: Object) -> i32 {
+    let dots = java!(env, GET_DIRECT_BUFFER_ADDRESS, fn(Object) -> *mut c_void, dots) as *mut u32;
+    if dots.is_null() { return 0 }
+    let (w, h, colours) = asterix_game::button_colours(which as u32);
+    for (i, c) in colours.iter().enumerate() { *dots.add(i) = (c[3] as u32) << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32 }
+    (w | h << 16) as i32
+}
+
 /// `dots`: room for 320 x 192 pixels; `samples`: 16 bit samples; both direct buffers.
 #[no_mangle]
 pub unsafe extern "C" fn Java_asterix_game_Game_play(env: Env, game: Object, dots: Object, samples: Object, room: i32, rate: i32, luck: i32, blue_first: u8) {

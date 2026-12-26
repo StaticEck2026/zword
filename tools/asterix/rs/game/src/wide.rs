@@ -3,6 +3,7 @@
 //! only looks at the game's variables and draws the figures from the tiles the game has put on the screen.
 use crate::{land::Land, objects::Objects, screen::Screen, screens::Screens};
 use alloc::{boxed::Box, vec, vec::Vec};
+use crate::plates::{Places, Plates};
 use libm::{floorf, powf, rintf, sinf};
 
 pub const WIDE: usize = 320;
@@ -23,8 +24,6 @@ const BUTTERFLY: usize = 9;
 const LEAF: usize = 17;
 const BIRD: usize = 37;
 const BLOOM: usize = 40;
-const HEART: usize = 48;
-const CLOCK: usize = 49;
 const CLOUD: usize = 50;
 const FAR_CLOUD: usize = 57;
 const TORCH: usize = 62;
@@ -32,7 +31,6 @@ const STAND: usize = 66;
 const BAT: usize = 67;
 const STONE: usize = 70;
 const COBBLE: usize = 71;
-const NO_HEART: usize = 75;
 const OLD_STONE: usize = 76;
 const NEAR_BAT: usize = 79;
 const DOOR: usize = 82;
@@ -178,15 +176,17 @@ pub struct Wide {
     land: Option<Box<Land>>,
     /// the colours of the scenery when nothing is faded
     colours: [u8; 16],
-    figure_colours: [u8; 16], /// from the status bar: face, bone, the two things he carries; kept for when the game has covered them
-    icons: [Small; 4],
+    figure_colours: [u8; 16], /// from the status bar: face and bone; kept for when the game has covered them
+    icons: [Small; 2],
     /// how many of the tiles on the screen were those of the map, in percent (for the checks)
     pub same: u32,
     /// the console's list of figures in the last picture, as one number
     list: u32,
     /// the map of the room in that picture
     left_map: Vec<u8>,
-    objects: Objects, screens: Screens }
+    objects: Objects, screens: Screens,
+    /// the signs at the top, and what stood on them when it last changed: score, energy, bones
+    plates: Plates, seen: [(u32, i32); 3] }
 impl Default for Wide { fn default() -> Self { Wide::new() } }
 
 pub fn faded(d: u8, by: u8) -> u8 { [0, 2, 4].iter().fold(0, |c, s| c | (d >> s & 3).saturating_sub(by) << s) }
@@ -232,18 +232,6 @@ impl Paper<'_> {
             }
         }
     }
-    fn panel(&mut self, x: i32, w: i32) {
-        let (y, h) = (2, 17);
-        for j in 0..h {
-            for i in 0..w {
-                let (ex, ey) = (i == 0 || i == w - 1, j == 0 || j == h - 1);
-                if ex && ey { continue }
-                let corner = (i == 1 || i == w - 2) && (j == 1 || j == h - 2);
-                let c = if ey && j > 0 || i == w - 1 { rgb(0xAA5500) } else if ex || ey || corner { rgb(0xFFAA55) } else { rgb(0x000055) };
-                self.dot(x + i, y + j, c);
-            }
-        }
-    }
 }
 
 impl Wide {
@@ -253,7 +241,7 @@ impl Wide {
         let small = (0..n).map(|_| { let w = r.u8(); let h = r.u8(); Small { w: w as i32, h: h as i32, dots: r.take(w * h) } }).collect();
         let sky = r.take(WIDE * TALL);
         let blocks = (0..512).map(|_| r.u16() as u16).collect();
-        Wide { picture: Vec::new(), figures: Vec::new(), small, sky, blocks, rooms: Vec::new(), scene: Vec::new(), before: None, time: 0, shown: false, door: 0, number: 99, land: None, colours: COLOURS, figure_colours: [0; 16], icons: core::array::from_fn(|_| Small { w: 0, h: 0, dots: Vec::new() }), same: 0, list: 0, left_map: Vec::new(), objects: Objects::new(), screens: Screens::new() }
+        Wide { picture: Vec::new(), figures: Vec::new(), small, sky, blocks, rooms: Vec::new(), scene: Vec::new(), before: None, time: 0, shown: false, door: 0, number: 99, land: None, colours: COLOURS, figure_colours: [0; 16], icons: core::array::from_fn(|_| Small { w: 0, h: 0, dots: Vec::new() }), same: 0, list: 0, left_map: Vec::new(), objects: Objects::new(), screens: Screens::new(), plates: Plates::new(), seen: [(0, -99); 3] }
     }
 
     /// Called when the screen shows a picture. Leaves `picture` empty where the level is not on the screen.
@@ -529,7 +517,7 @@ let there = (8..248).contains(&sx) && is_covered(((sx as u8).wrapping_sub(screen
         Some((x, 20 + y * 16))
     }
 
-    /// The status bar: the game's own digits and faces on small plates.
+    /// The status bar: the game's own digits and faces on signs of the village.
     fn bar(&mut self, p: &mut Paper, m: &[u8; 0x2000], screen: &Screen, whole: bool) {
         let bright = self.figure_colours;
         let scenery = self.colours;
@@ -557,10 +545,9 @@ let there = (8..248).contains(&sx) && is_covered(((sx as u8).wrapping_sub(screen
         let figure_colours = self.figure_colours;
         let seen = |x: usize, y: usize| { let t = entry(x, y).0; t != COVER as usize && t != 0x100 };
         if whole && seen(1, 0) && seen(1, 2) && seen(24, 1) && seen(29, 1) {
-            let plain = |x0: usize, y0: usize, w: usize| Small { w: w as i32, h: w as i32, dots: (0..w * w).map(|i| match dot(x0 + i % w, y0 + i / w) { 0 => NONE, c => c }).collect() };
-            self.icons = [cut(8, 0, 16, 16), cut(8, 16, 16, 16), plain(192, 8, 16), plain(225, 10, 14)];
+            self.icons = [cut(8, 0, 16, 16), cut(8, 16, 16, 16)];
         }
-        let number = |p: &mut Paper, value: u32, digits: u32, x: i32, y: i32, c: u8| {
+        let number = |p: &mut Paper, value: u32, digits: u32, x: i32, y: i32, c: (u8, u8)| {
             for pass in 0..2 {
                 for k in 0..digits {
                     let v = (value >> (4 * (digits - 1 - k)) & 15).min(9) as usize;
@@ -568,38 +555,49 @@ let there = (8..248).contains(&sx) && is_covered(((sx as u8).wrapping_sub(screen
                         let tile = if v == 0 { 0x19c } else { 0x1a4 + v };
                         if match screen.dot_of(tile * 32 + (i as usize >> 3) * 4, 7 - (i as usize & 7)) { c if c == 0 || figure_colours[c] & 0x2a != 0x2a => true, _ => false } { continue }
                         let (px, py) = (x + k as i32 * 8 + (i & 7), y + (i >> 3));
-                        if pass == 1 { p.dot(px, py, c) } else { for d in 0..9 { p.dot(px + d % 3 - 1, py + d / 3 - 1, 0) } }
+                        if pass == 1 { p.dot(px, py, if i >> 3 < 4 { c.0 } else { c.1 }) } else { for d in 0..9 { p.dot(px + d % 3 - 1, py + d / 3 - 1, rgb(0x550000)) } p.dot(px + 1, py + 2, rgb(0x550000)) }
                     }
                 }
             }
         };
-        let (white, yellow) = (rgb(0xFFFFFF), rgb(0xFFFF55));
-        p.panel(4, if m[0x9d] > 9 { 52 } else { 44 });
-        p.put(&self.icons[0], 6.0, 2.0);
-        if m[0x9d] > 0x0f { number(p, m[0x9d] as u32, 2, 28, 6, white) } else { number(p, m[0x9d] as u32, 1, 30, 6, white) }
-        let (energy, most) = (m[0x9a] as i32, (m[0x9b] as i32).clamp(1, 6));
-        let mut x = if m[0x9d] > 9 { 60 } else { 52 };
-        p.panel(x, 12 + 10 * most);
-        for k in 0..most { p.put(&self.small[if k < energy { HEART } else { NO_HEART }], (x + 7 + 10 * k) as f32, 7.0) }
-        x += 16 + 10 * most;
-        p.panel(x, 42);
-        p.put(&self.icons[1], (x + 3) as f32, 2.0);
-        number(p, m[0x9f] as u32, 2, x + 21, 6, white);
-        x += 46;
-        p.panel(x, 62);
+        let (white, cream, shine, gold) = (rgb(0xFFFFFF), rgb(0xFFFFAA), rgb(0xFFFF55), rgb(0xFFAA00));
+        let now = |a: usize| m[a] as i32;
+        let (energy, most, left) = (now(0x9a), now(0x9b).clamp(1, 6), (m[0xa3] as u32 & 15) << 8 | m[0xa2] as u32);
         let mut score = 0;
         for k in (0..7).rev() { score = score << 4 | (m[0xc0 + k] & 15) as u32 }
-        number(p, score, 7, x + 3, 6, yellow);
-        // what he carries: the two frames of the old bar, with whatever the game shows in them
-        for (k, w) in [16usize, 14].into_iter().enumerate() {
-            let at = 229 + 20 * k as i32;
-            p.panel(at, 19);
-            p.put(&self.icons[2 + k], (at + 1 + (17 - w as i32) / 2) as f32, (3 + (15 - w as i32).max(-1) / 2) as f32);
+        // what has just changed catches the eye for a moment
+        let t = self.time;
+        let since = |k: usize, v: u32, better: bool, seen: &mut [(u32, i32); 3]| { if v != seen[k].0 { let more = (v > seen[k].0) == better; seen[k] = (v, if more { t } else { -99 }) } (t - seen[k].1) as u32 };
+        let points = since(0, score, true, &mut self.seen);
+        let hurt = since(1, energy as u32, false, &mut self.seen);
+        let found = since(2, m[0x9f] as u32, true, &mut self.seen);
+        let at = Places::new(m[0x90] as usize, m[0x9d] > 9, most);
+        self.plates.draw(&mut p.dots[..], at);
+        p.put(&self.icons[0], 5.0, 4.0);
+        if m[0x9d] > 9 { number(p, if m[0x9d] > 0x0f { m[0x9d] as u32 } else { 0x10 + m[0x9d] as u32 - 10 }, 2, 32, 8, (white, cream)) } else { number(p, m[0x9d] as u32, 1, 31, 8, (white, cream)) }
+        for k in 0..most {
+            // the last heart beats; one that has just been lost blinks
+            let whole = k < energy || k == energy && hurt < 40 && hurt / 5 % 2 == 0;
+            let big = energy == 1 && k == 0 && matches!(t as u32 % 44, 0..=5 | 10..=15);
+            p.put(&crate::plates::heart(whole, big), (at.hearts + 5 + at.step * k) as f32, 7.0)
         }
-        p.panel(270, 46);
-        p.put(&self.small[CLOCK], 275.0, 7.0);
-        number(p, (m[0xa3] as u32 & 15) << 8 | m[0xa2] as u32, 3, 287, 6, white);
+        if let Some(b) = self.objects.first(0x16) { p.put(b, (at.bones + 4) as f32, 4.0) } else { p.put(&self.icons[1], (at.bones + 3) as f32, 4.0) }
+        number(p, m[0x9f] as u32, 2, at.bones + 21, if found < 6 { 7 } else { 8 }, if found < 12 { (white, shine) } else { (white, cream) });
+        number(p, score, 7, at.score + 3, if points < 5 { 7 } else { 8 }, if points < 10 { (white, shine) } else { (shine, gold) });
+        // what he carries, as on the boards where he found it
+        let potion = match m[0x8b] { 1 => 3, 2 => 0x1d, 3 => 0x1e, 4 => 0x1f, _ => 0 };
+        for (k, kind) in [potion, if m[0x8c] != 0 { 2 } else { 0 }].into_iter().enumerate() {
+            if kind != 0 { if let Some(s) = self.objects.first(kind) { p.put(&off_the_board(s), (crate::plates::SLOTS[k] + 3) as f32, 6.0) } }
+        }
+        p.put(&crate::plates::hourglass((left >> 8) * 100 + (left >> 4 & 15) * 10 + (left & 15), t), (crate::plates::CLOCK + 5) as f32, 5.0);
+        number(p, left, 3, crate::plates::CLOCK + 17, 8, if left < 0x50 && t / 12 % 2 == 0 { (rgb(0xFF5555), rgb(0xFF0000)) } else { (white, cream) });
     }
+}
+/// the picture on a small wooden board without the board
+fn off_the_board(s: &Small) -> Small {
+    let dot = |i: i32| s.dots.get(((i / 12 + 2) * s.w + i % 12 + 2) as usize).copied().unwrap_or(NONE);
+    let ground = dot(0);
+    Small { w: 12, h: 12, dots: (0..144).map(|i| if dot(i) == ground { NONE } else { dot(i) }).collect() }
 }
 
 /// The bar uses the background's colours; the figures' colours are the second half.

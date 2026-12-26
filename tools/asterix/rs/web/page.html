@@ -24,11 +24,11 @@ canvas{display:block;image-rendering:pixelated;background:#000}
 .bt{border:3px solid #f2ecff88;border-radius:50%;background:#7a2f4d;color:#ffe9f1;font:700 28px/1 system-ui,sans-serif;width:calc(var(--c)*.5);height:calc(var(--c)*.5)}
 .bt.on{background:#c24c79}
 #two{display:flex;gap:16px;align-items:flex-end}#one_{margin-bottom:0}#two .bt:last-child{margin-bottom:30px}
-#pause{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));border:0;border-radius:18px;padding:9px 16px;background:#1b1830;color:#cfc6e6;font:600 14px/1 system-ui,sans-serif;z-index:2}
+#pause,#crt{position:absolute;border:0;padding:0;font-size:0;z-index:2;cursor:pointer;background:center/100% 100% no-repeat;image-rendering:pixelated}
+#pause{right:calc(14px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:63px;height:63px;background-image:var(--pause)}
 body:not(.touch) #pause{display:none}
-#crt{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));border:2px solid #f2ecff88;border-radius:9px;padding:6px 10px;background:#1b1830b0;color:#cfc6e6;font:700 13px/1 system-ui,sans-serif;z-index:2;cursor:pointer}
-#crt::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
-.crt #crt{background:#276b4ac0;border-color:#b8ffd6cc;color:#fff}
+#crt{right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:72px;height:34px;background-image:var(--off)}
+.crt #crt{background-image:var(--on)}
 @media (orientation:portrait){.touch #pads{margin-top:6vh}}
 @media (orientation:landscape){.touch #pads{position:fixed;left:0;right:0;bottom:calc(16vh + env(safe-area-inset-bottom));max-width:none;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}.touch #pads>*{pointer-events:auto;opacity:.66}#two{flex-direction:column-reverse;align-items:flex-end;gap:12px}#two .bt:last-child{margin:0 calc(var(--c)*.42) 0 0}}
 </style>
@@ -203,9 +203,9 @@ function size() {
   for (const c of [canvas, glass]) { c.style.width = pw / d + "px"; c.style.height = ph / d + "px"; }
   if (glass.width !== pw || glass.height !== ph) { glass.width = pw; glass.height = ph; if (crt) tube(now); }
   // the two buttons in the corner: beside the picture where there is room, else below the row of figures
-  const b = $("view").getBoundingClientRect(), covers = b.right > innerWidth - 90 && b.top < 36, top = covers ? b.top + ph / d * .15 : 6;
+  const b = $("view").getBoundingClientRect(), covers = b.right > innerWidth - 90 && b.top < 42, top = covers ? b.top + ph / d * .17 : 6;
   if ($("crt")) $("crt").style.top = covers ? top + "px" : "";
-  $("pause").style.top = `calc(${top + 40}px + ${covers ? "0px" : "env(safe-area-inset-top)"})`;
+  $("pause").style.top = `calc(${top + 42}px + ${covers ? "0px" : "env(safe-area-inset-top)"})`;
 }
 addEventListener("resize", size); document.body.classList.toggle("crt", crt); size();
 
@@ -235,6 +235,12 @@ document.addEventListener("visibilitychange", () => { if (ac) document.hidden ? 
 (async () => {
   const s = atob(GAME), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
   x = (await WebAssembly.instantiate(b, { page })).instance.exports; aside = x.aside();
+  // the buttons in the corner are drawn by the game, of the same wood and bronze as its row of figures
+  ["off", "on", "pause"].forEach((name, i) => {
+    const at = x.button(i), n = x.button_size(), c = document.createElement("canvas"); c.width = n & 65535; c.height = n >> 16;
+    c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(x.memory.buffer.slice(at, at + c.width * c.height * 4)), c.width, c.height), 0, 0);
+    document.documentElement.style.setProperty("--" + name, `url(${c.toDataURL()})`);
+  });
   window.game = { x, run, show, get state() { return state; } };
 })();
 </script>

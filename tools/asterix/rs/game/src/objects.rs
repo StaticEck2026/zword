@@ -18,6 +18,8 @@ impl Objects {
         let small = (0..s).map(|_| { let (w, h) = (r.u8(), r.u8()); Small { w: w as i32, h: h as i32, dots: r.take(w * h) } }).collect();
         Objects { entries, small }
     }
+    /// the first picture of a kind of thing
+    pub fn first(&self, kind: u16) -> Option<&Small> { self.small.get(self.entries.iter().find(|e| e.kind == kind)?.first) }
     /// the picture for this moment, where it stands next to the old one, and what of it is in front of everybody
     pub fn find(&self, world: usize, kind: u16, list: u16, time: usize) -> Option<(&Small, i32, i32, Option<&Small>)> {
         let e = self.entries.iter().find(|e| e.kind == kind && (e.list == list || e.list == 0) && (e.world == 0 || e.world as usize == world + 1))?;

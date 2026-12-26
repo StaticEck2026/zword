@@ -47,6 +47,26 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
 
     native void play(ByteBuffer dots, ShortBuffer samples, int room, int rate, int luck, boolean blueFirst);
 
+    /** Draws a button of wood or bronze: 0 and 1 the switch for the television look, off and on, 2 pause. */
+    private static native int button(int which, ByteBuffer dots);
+    private static Bitmap[] buttons;
+    /** The pictures of the buttons, made once, before the game itself uses the library. */
+    static synchronized Bitmap[] buttons() {
+        if (buttons == null) {
+            System.loadLibrary("asterix");
+            Bitmap[] all = new Bitmap[3];
+            ByteBuffer dots = ByteBuffer.allocateDirect(4096 * 4).order(ByteOrder.nativeOrder());
+            for (int i = 0; i < 3; i++) {
+                int size = button(i, dots), w = size & 0xffff, h = size >> 16;
+                int[] colours = new int[w * h];
+                dots.asIntBuffer().get(colours);
+                all[i] = Bitmap.createBitmap(colours, w, h, Bitmap.Config.ARGB_8888);
+            }
+            buttons = all;
+        }
+        return buttons;
+    }
+
     public Game(Context c) {
         super(c);
         sharp.setFilterBitmap(false);

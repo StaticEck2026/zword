@@ -11,7 +11,7 @@ static SLOWEST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new
 struct Place { world: u8, round: u8, cols: u8, blocks: Vec<u16> }
 #[derive(Default)]
 struct Survey { on: bool, changes: std::collections::BTreeMap<(u8, u8), (u32, usize)>, tiles: Vec<std::collections::BTreeSet<u64>>, odd: std::collections::BTreeMap<(usize, u8), (u32, u16)>, seen: u32, bad: u32 }
-struct T { tell: u32, free: bool, place: Place, cols: Vec<(u8, u8, u8)>, survey: Survey, hash: u64, via: u8, vias: u8, data: *mut [u8; 0x80000], y: u8, state: u32, wait: u32, script: Vec<(u8, u32)>, at: (usize, u32), left: u32, out: Option<std::io::BufWriter<std::fs::File>>, room: u8, player: u8, x: u16, luck: u32, seed: u32, held: u8, n: u32, sizes: (usize, usize), log: bool, key: bool, god: bool, classic: bool, mem: Vec<u8>, stat: std::collections::BTreeMap<String, u32>, map: Vec<u8> }
+struct T { time: u8, bar: (u8, u8, u8, u8), tell: u32, free: bool, place: Place, cols: Vec<(u8, u8, u8)>, survey: Survey, hash: u64, via: u8, vias: u8, data: *mut [u8; 0x80000], y: u8, state: u32, wait: u32, script: Vec<(u8, u32)>, at: (usize, u32), left: u32, out: Option<std::io::BufWriter<std::fs::File>>, room: u8, player: u8, x: u16, luck: u32, seed: u32, held: u8, n: u32, sizes: (usize, usize), log: bool, key: bool, god: bool, classic: bool, mem: Vec<u8>, stat: std::collections::BTreeMap<String, u32>, map: Vec<u8> }
 unsafe impl Send for T {}
 impl Host for T {
     fn look(&mut self, m: &mut [u8; 0x2000]) {
@@ -32,8 +32,9 @@ impl Host for T {
                 m[0x240..0x680].fill(0); m[0x60] = 2; self.state = 1; self.n = 0;
             }
             1 => { self.n += 1; if m[0x60] == 2 { m[0x91] = self.place.round; m[0x76] = 0 } if m[0x60] == 3 && m[0x92] == self.room && self.n > 21 { self.state = 2; self.n = 0; } if self.n > 900 { println!("never got in"); std::process::exit(1) } }
-            2 => { self.n += 1; if self.n >= self.wait { self.state = 3; self.n = 0; if self.free { unsafe { (&mut *self.data)[0x2c579..0x2c579 + 832].copy_from_slice(&inside::DATA[0x2c579..0x2c579 + 832]) } } if self.key { m[0x8c] = 1 } } }
-            _ => { if self.god { m[0x9a] = m[0x9a].max(3); if m[0xa3] == 0 { m[0xa3] = 4 } }
+            2 => { self.n += 1; if self.n >= self.wait { self.state = 3; self.n = 0; if self.free { unsafe { (&mut *self.data)[0x2c579..0x2c579 + 832].copy_from_slice(&inside::DATA[0x2c579..0x2c579 + 832]) } } if self.key { m[0x8c] = 1; m[0x11c] = 2 } if self.bar.0 > 0 { m[0x8b] = self.bar.0; m[0x11c] = 1 } } }
+            _ => { if self.bar.1 > 0 { m[0x9d] = self.bar.1 } if self.bar.3 > 0 { m[0x9b] = self.bar.3 } if self.bar.2 > 0 { m[0x9a] = if self.n < 40 { self.bar.2 + 1 } else { self.bar.2 } } if self.time > 0 && self.n == 20 { m[0xa2] = self.time; m[0xa3] = 0 }
+                if self.god { m[0x9a] = m[0x9a].max(3); if m[0xa3] == 0 { m[0xa3] = 4 } }
                 if m[0x60]==3 {
                     if self.map.first() != Some(&m[0x92]) { self.map = m[0x92..0x93].to_vec(); self.map.extend_from_slice(&m[0xa00..0xa00+1440]); }
                     let many = (0..1440).filter(|&i| self.map[i+1] != m[0xa00+i]).count();
@@ -129,7 +130,8 @@ fn main() {
     let data = Box::new(*inside::DATA);
     let data: *mut [u8; 0x80000] = Box::leak(data);
     let via = if own[3] == room { 0 } else { own[3] };
-    let mut t = T { tell: has("tell").map_or(9999999, |i| v(i + 1)), free: has("free").is_some(), survey: Survey { on: has("survey").is_some(), tiles: vec![Default::default(); 512], ..Default::default() }, place, cols, hash: 7, via, vias: via, data, y, state: 0, wait: has("wait").map_or(30, |i| v(i + 1)), script, at: (0, 0), left: n, out, room, player, x, luck: 77, seed, held: 0, n: 0, sizes: (0, 0), log: has("log").is_some(), key: has("key").is_some(), god: has("god").is_some(), classic: has("classic").is_some(), mem: vec![0; 0x2000], stat: Default::default(), map: vec![] };
+    let bar = |k: &str| a.iter().find_map(|q| q.strip_prefix(k)).map_or(0, |v| v.parse().unwrap());
+    let mut t = T { time: bar("time:"), bar: (bar("potion:"), bar("lives:"), bar("energy:"), bar("most:")), tell: has("tell").map_or(9999999, |i| v(i + 1)), free: has("free").is_some(), survey: Survey { on: has("survey").is_some(), tiles: vec![Default::default(); 512], ..Default::default() }, place, cols, hash: 7, via, vias: via, data, y, state: 0, wait: has("wait").map_or(30, |i| v(i + 1)), script, at: (0, 0), left: n, out, room, player, x, luck: 77, seed, held: 0, n: 0, sizes: (0, 0), log: has("log").is_some(), key: has("key").is_some(), god: has("god").is_some(), classic: has("classic").is_some(), mem: vec![0; 0x2000], stat: Default::default(), map: vec![] };
     if via == 0 { t.table(room) }
     let plain = has("plain").is_some();
     let at = data as usize;

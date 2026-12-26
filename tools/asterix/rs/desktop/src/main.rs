@@ -82,6 +82,7 @@ fn main() -> Result<(), String> {
     let note = sdl2::filesystem::pref_path("asterix", "asterix").ok().map(|p| std::path::Path::new(&p).join("looks"));
     let mut crt = note.as_ref().and_then(|n| std::fs::read_to_string(n).ok()).is_some_and(|t| t.contains("tv"));
     let mut glass = tube::Tube::new(&maker, canvas.info().flags & sdl2::sys::SDL_RendererFlags::SDL_RENDERER_SOFTWARE as u32 != 0);
+    let signs = [asterix_game::button_colours(0), asterix_game::button_colours(1)];
     let mut moved: Option<Instant> = Some(Instant::now());   // the mouse pointer shows for a while after the mouse has moved
 
     let speaker = Arc::new(Mutex::new(VecDeque::new()));
@@ -129,7 +130,7 @@ fn main() -> Result<(), String> {
         if !crt { canvas.copy(texture, None, to)? }
         let place = tube::button(w, h, to);
         if moved.is_some_and(|m| m.elapsed() > Duration::from_secs(3)) { moved = None; sdl.mouse().show_cursor(false) }
-        tube::draw_button(&mut canvas, place, crt)?;
+        tube::draw_button(&mut canvas, place, &signs[crt as usize])?;
         if let Some((file, _)) = window_photo.as_ref().zip(test.as_ref()).filter(|(_, t)| count + 1 == t.0) {
             let p = canvas.read_pixels(None, PixelFormatEnum::RGB24)?;
             let mut o = format!("P6 {w} {h} 255\n").into_bytes(); o.extend(p); std::fs::write(file, o).map_err(|e| e.to_string())?;

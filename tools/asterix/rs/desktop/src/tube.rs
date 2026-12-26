@@ -102,23 +102,24 @@ impl<'a> Tube<'a> {
 /// Where the button is: in the corner beside the picture, or below the row of figures if it would cover them.
 pub fn button(w: u32, h: u32, picture: Rect) -> Rect {
     let z = (h / 360).max(1) as i32;
-    let (bw, bh) = (38 * z, 17 * z);
+    let (bw, bh) = (36 * z, 17 * z);
     let covers = picture.right() > w as i32 - bw - 8 * z && picture.top() < bh + 6 * z;
-    Rect::new(w as i32 - bw - 5 * z, if covers { picture.top() + picture.height() as i32 * 15 / 100 } else { 4 * z }, bw as u32, bh as u32)
+    Rect::new(w as i32 - bw - 5 * z, if covers { picture.top() + picture.height() as i32 * 17 / 100 } else { 4 * z }, bw as u32, bh as u32)
 }
-pub fn draw_button(canvas: &mut Canvas<Window>, at: Rect, on: bool) -> Result<(), String> {
+/// The switch is a small wooden sign like those of the row of figures.
+pub fn draw_button(canvas: &mut Canvas<Window>, at: Rect, (w, _, dots): &(usize, usize, Vec<[u8; 4]>)) -> Result<(), String> {
     let z = at.height() / 17;
-    let ink = if on { Color::RGB(184, 255, 214) } else { Color::RGB(200, 194, 220) };
-    canvas.set_draw_color(ink);
-    canvas.fill_rect(at)?;
-    canvas.set_draw_color(if on { Color::RGB(39, 107, 74) } else { Color::RGB(27, 24, 48) });
-    canvas.fill_rect(Rect::new(at.x() + z as i32, at.y() + z as i32, at.width() - 2 * z, at.height() - 2 * z))?;
-    canvas.set_draw_color(ink);
-    const LETTERS: [[u8; 9]; 3] = [[0b01110, 0b11011, 0b11000, 0b11000, 0b11000, 0b11000, 0b11000, 0b11011, 0b01110], [0b11110, 0b11011, 0b11011, 0b11011, 0b11110, 0b11110, 0b11011, 0b11011, 0b11011], [0b11111, 0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100]];
-    for (n, l) in LETTERS.iter().enumerate() {
-        for (y, row) in l.iter().enumerate() {
-            for x in 0..5 { if row >> (4 - x) & 1 != 0 { canvas.fill_rect(Rect::new(at.x() + (13 + n as i32 * 7 + x) * z as i32, at.y() + (4 + y as i32) * z as i32, z, z))? } }
+    for (y, row) in dots.chunks(*w).enumerate() {
+        let mut x = 0;
+        while x < *w {
+            let c = row[x];
+            let n = row[x..].iter().take_while(|q| **q == c).count();
+            if c[3] != 0 {
+                canvas.set_draw_color(Color::RGB(c[0], c[1], c[2]));
+                canvas.fill_rect(Rect::new(at.x() + x as i32 * z as i32, at.y() + y as i32 * z as i32, n as u32 * z, z))?;
+            }
+            x += n;
         }
     }
-    canvas.fill_rect(Rect::new(at.x() + 5 * z as i32, at.y() + 7 * z as i32, 3 * z, 3 * z))
+    Ok(())
 }

@@ -48,6 +48,21 @@ pub extern "C" fn samples(n: usize) -> *const f32 {
         o.as_ptr()
     }
 }
+/// A button of wood or bronze in red, green, blue and how solid: 0 and 1 the switch for the television look, 2 pause. Its size is in `button_size`.
+#[no_mangle]
+pub extern "C" fn button(which: u32) -> *const u8 {
+    unsafe {
+        let (w, h, colours) = asterix_game::button_colours(which);
+        BUTTON_SIZE = w | h << 16;
+        let o = &mut *std::ptr::addr_of_mut!(BUTTON);
+        for (to, c) in o.iter_mut().zip(&colours) { *to = *c }
+        o.as_ptr() as *const u8
+    }
+}
+static mut BUTTON: [[u8; 4]; 1024] = [[0; 4]; 1024];
+static mut BUTTON_SIZE: usize = 0;
+#[no_mangle]
+pub extern "C" fn button_size() -> usize { unsafe { BUTTON_SIZE } }
 /// Room for the browser build to put the stack aside while the page shows a picture.
 static mut ASIDE: [u32; 65536] = [0; 65536];
 #[no_mangle]
