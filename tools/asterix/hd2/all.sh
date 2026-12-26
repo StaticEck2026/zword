@@ -1,5 +1,5 @@
 # all.sh OUT PICTURES SEEDS…: every room, played at random, with and without the new look
-S=/tmp/claude-0/s/646528821162/scratchpad; O=$1; N=$2; shift 2; export ROOMS=rooms.bin; : > $O
+S=${S:?folder with the exported game data}; O=$1; N=$2; shift 2; export ROOMS=rooms.bin; : > $O
 one(){ q=$1; s=$2; N=$3; r=${q%%@*}; x=${q#*@}; y=${x#*@}; x=${x%%@*}; p=$((s%2)); a=$(timeout 100 ./ht $r $x $y $p $N - seed:$s god free 2>&1); b=$(timeout 100 ./ht $r $x $y $p $N - seed:$s god free plain 2>&1); ha=$(echo "$a"|grep ^hash); hb=$(echo "$b"|grep ^hash); z=no; [ -n "$ha" ] && [ "$ha" = "$hb" ] && z=same; [ -z "$ha" ] && [ -z "$hb" ] && z=notin
 echo "$r $x $y s$s $z $(echo "$a"|grep slowest|tr -dc '0-9 ')us $(echo "$a"|grep memory) | $(echo "$a"|grep 'state 03.*256x192'|sed 's/state 03 world//'|tr -s ' '|tr '\n' ';') $(echo "$a"|grep -i panick)"; }
 export -f one

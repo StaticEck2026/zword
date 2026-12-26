@@ -1,7 +1,7 @@
 # sheet.py OUT COLS ZOOM file.bin [first:step:many]
 import sys,numpy as np
 from PIL import Image,ImageDraw
-sys.path.insert(0,"/tmp/claude-0/s/646528821162/scratchpad/ast/hd3")
+sys.path.insert(0,".")
 out,cols,z=sys.argv[1],int(sys.argv[2]),float(sys.argv[3]);F=[]
 for q in sys.argv[4:]:
     f,_,s=q.partition(":");b=np.fromfile(f,"u1").reshape(-1,57606);ix=range(len(b))
