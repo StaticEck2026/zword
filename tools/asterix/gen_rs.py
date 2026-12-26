@@ -413,6 +413,7 @@ pub fn detect_tv_system(g: &mut Game) {
 FIX={"player_on_slope":[(None,["let before = g.get(PLAYER_Y);"]),("    g.set(PLAYER_Y, g.a);",["if g.fixes && fixes::thrown_by_no_slope(g, before) {","    return;","}"])],
  "draw_object":("    g.a = g.get(g.ix + 0x13);",["if g.fixes && g.a != 0 {","    fixes::draw_half(g);","    return;","}"]),
  "sub_020e1":("    *g.at(g.hl) &= 0xfe;",["if g.fixes {","    fixes::arrive_in_the_air(g);","}"]),
+ "object_a9_chariot_horse_step_2":("    object_a9_chariot_horse_part_26b38(g);",["if g.fixes {","    fixes::take_the_seat(g);","}"]),
  "sub_05483":("        g.a = g.a.rotate_right(1);",["    if g.fixes {","        g.a = 0x80; // always the same order, so nothing flickers","    }"])}
 def fixed(e,o):
     if nm(e) not in FIX:return o

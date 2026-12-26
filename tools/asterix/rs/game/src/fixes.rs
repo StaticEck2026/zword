@@ -70,3 +70,15 @@ pub fn thrown_by_no_slope(g: &mut Game, before: u8) -> bool {
     }
     true
 }
+
+/// The chariot keeps its driver wherever he landed, so he can hang half off its edge for the whole race.
+/// Here he moves to its middle while it gathers speed, one dot a picture, too little to notice.
+pub fn take_the_seat(g: &mut Game) {
+    const DRIVING: u8 = 35;
+    if g.get(PLAYER_MOVE) != DRIVING { return }
+    let place = |g: &Game, me: u16| i16::from_le_bytes([g.get(me + X), g.get(me + 0x13)]);
+    let (he, seat) = (place(g, PLAYER_MOVE), place(g, g.ix) + 5);
+    let [low, high] = (he + (seat - he).signum()).to_le_bytes();
+    g.set(PLAYER_MOVE + X, low);
+    g.set(PLAYER_MOVE + 0x13, high);
+}
