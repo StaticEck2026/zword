@@ -1,24 +1,25 @@
 """Puts a recorded run into the new look: compose.py RUN OUT FIRST LAST | -still N"""
 import sys;sys.path[:0]=["../hd","."]
-import subprocess,skia,math,random,numpy as np,pickle
+import os,subprocess,skia,math,random,numpy as np,pickle
 from figs import *
 from art import *
 import art
 H="../hd/";F=dict(clouds=.05,coast=.10,village=.22,woods=.42,thicket=.7)
+ST=os.environ.get("STYLE","old");NAME=dict(A="A  HAIRLINE",B="B  FINE PEN",C="C  FINE EDGE, HAIRLINE INSIDE",old="BEFORE")
 IM=lambda n:skia.Image.fromarray(np.load(H+n).copy())
 class Show:
     def __init__(s,run):
         s.r=pickle.load(open(H+"rec_%s.pkl"%run,"rb"));s.run=run;s.L={n:IM("L_%s.npy"%n) for n in("sky",*F)};
         for n,k in(("village",.1),("woods",.2),("thicket",.08)):
             q=np.load(H+"L_%s.npy"%n).astype("f4");al=q[...,3:]/255;q[...,:3]=q[...,:3]*(1-k)+np.array([200,228,222])*k*al;s.L[n]=skia.Image.fromarray(q.round().astype("u1"))
-        s.lev=IM("L_level.npy");s.fg=IM("L_front.npy");s.fc={};s.smoke=pickle.load(open(H+"smoke.pkl","rb"))
+        s.lev=IM("L_level.npy");s.fg=IM("L_front.npy");s.fc={};s.pens=pickle.load(open(H+"pens.pkl","rb")) if ST!="old" else {};s.smoke=pickle.load(open(H+"smoke.pkl","rb"))
         s.top=np.load(H+"top.npy");s.big=skia.Font(skia.Typeface.MakeFromFile(H+"LuckiestGuy.ttf"),46);s.small=skia.Font(skia.Typeface.MakeFromFile(H+"LuckiestGuy.ttf"),25);s.head=None
         R=random.Random(8);s.birds=[(R.uniform(0,2600),R.uniform(150,420),R.uniform(1.6,2.9),R.uniform(.7,1.25),R.random()*9) for _ in range(9)];s.leaves=[(R.uniform(0,2400),R.uniform(0,1300),R.uniform(1.2,2.6),R.random()*9,R.choice(["8ED04F","E0B13E","D9793A","5DB043"])) for _ in range(11)]
         s.bf=[(R.uniform(300,13500),R.uniform(520,700),R.random()*9,R.choice(["FFD84A","FF9AC0","9AD8FF","FFFFFF"])) for _ in range(22)]
         s.S=skia.Surface(np.zeros((VH,VW,4),"u1")) if 0 else None;s.a=np.zeros((VH,VW,4),"u1");s.S=skia.Surface(s.a);s.near=skia.SamplingOptions(skia.FilterMode.kNearest)
     def fig(s,a,P):
         k=(a.shape,a.tobytes(),P.tobytes())
-        if k not in s.fc:s.fc[k]=skia.Image.fromarray(np.ascontiguousarray(np.clip(figure(a,P,1.7),0,255).round().astype("u1")),skia.kRGBA_8888_ColorType)
+        if k not in s.fc:s.fc[k]=skia.Image.fromarray(np.ascontiguousarray(s.pens[(ST,)+k] if (ST,)+k in s.pens else np.clip(drawn(a,P,ST),0,255).round().astype("u1")),skia.kRGBA_8888_ColorType)
         return s.fc[k]
     def text(s,x,y,t,f,col="FFFFFF",w=9):
         c=s.S.getCanvas();q=line(INK,w);c.drawString(t,x,y+3,f,q);c.drawString(t,x,y,f,q);c.drawString(t,x,y,f,fill(col))
@@ -48,7 +49,10 @@ class Show:
         for fx,fy,a,ix in figs((r[0],n[1],*r[2:]))[::-1]:
             b=ix&8191;wx=(fx+A[b+0xc]/256+(gc if b==0x200 else gi)-cam-2)*K;wy=TOP+(fy-32-2)*K
             if -400<wx<VW+100:d(s.fig(a,P),round(wx),wy)
-        d(s.fg,-X*1.35,0);s.bar(c,A,r,i);return s.a
+        d(s.fg,-X*1.35,0);s.bar(c,A,r,i)
+        if os.environ.get("LABEL"):
+            q=NAME[ST];w=s.big.measureText(q);b=skia.Path().addRoundRect(skia.Rect.MakeLTRB(30,VH-104,96+w,VH-22),22,22);c.drawPath(b,fill("1E2A44",225));c.drawPath(b,line("F4D27A",4.5));s.text(62,VH-45,q,s.big)
+        return s.a
     def bar(s,c,A,r,i):
         if s.head is None:
             v=np.frombuffer(zlib.decompress(r[1]),"u1");T=np.unpackbits(v.reshape(-1,8,4),axis=2).reshape(-1,8,4,8);T=T[:,:,0]|T[:,:,1]<<1|T[:,:,2]<<2|T[:,:,3]<<3;nt=v[0x3800+(0 if (r[3][2]&14)==14 else -0x800):][:1792].view("<u2").reshape(28,32);o=np.zeros((32,24),"u1");
@@ -57,7 +61,7 @@ class Show:
                     e=int(nt[y,x]);g=T[e&511];g=g[:,::-1] if e&512 else g;g=g[::-1] if e&1024 else g;o[y*8:y*8+8,x*8:x*8+8]=g+(16 if e&0x800 else 0)
             s.bar_im=o;s.head=1;PP=pal(r[2]);import scipy.ndimage as nd
             def icon(h,k):
-                lab,_=nd.label(np.isin(h,[q for q in range(32) if PP[q].sum()==0]));edge=set(lab[0])|set(lab[-1])|set(lab[:,0])|set(lab[:,-1]);h[np.isin(lab,[e for e in edge if e])]=255;return skia.Image.fromarray(np.ascontiguousarray(np.clip(figure(h,PP,2.4,k),0,255).round().astype("u1")))
+                lab,_=nd.label(np.isin(h,[q for q in range(32) if PP[q].sum()==0]));edge=set(lab[0])|set(lab[-1])|set(lab[:,0])|set(lab[:,-1]);h[np.isin(lab,[e for e in edge if e])]=255;return skia.Image.fromarray(np.ascontiguousarray(np.clip(drawn(h,PP,ST,k),0,255).round().astype("u1")))
             s.head=icon(o[0:16,8:24].copy(),5);s.bone=icon(o[16:32,8:24].copy(),4)
         def box(x,w,y=22,h=84):q=skia.Path().addRoundRect(skia.Rect.MakeLTRB(x,y,x+w,y+h),26,26);c.drawPath(q,fill("1E2A44",165));c.drawPath(q,line("F4D27A",4.5));return q
         box(30,196);c.drawImage(s.head,38,12);s.text(136,82,"x%d"%A[0x9d],s.big)
