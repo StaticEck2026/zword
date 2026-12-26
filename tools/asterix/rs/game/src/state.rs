@@ -30,6 +30,8 @@ pub trait Host {
     fn dice(&mut self) -> u8;
     /// A table named a routine that does not exist. The game never does this; the checks want to know.
     fn lost(&mut self, _place: u32) {}
+    /// For the checks: a look at everything the game remembers, before each picture.
+    fn look(&mut self, _memory: &mut [u8; 0x2000]) {}
 }
 
 pub struct Game {
@@ -65,6 +67,8 @@ pub struct Game {
     pub host: Box<dyn Host>,
     /// put the original's mistakes right (see fixes.rs)
     pub fixes: bool,
+    /// draws the first level anew (see wide.rs)
+    pub wide: Option<Box<crate::wide::Wide>>,
 }
 
 impl Game {
@@ -75,7 +79,7 @@ impl Game {
             other: [0; 3], other_result: (0, false, false, false),
             stop_callers: 0, saved: Vec::new(),
             memory: [0; 0x2000], data: DATA, bank: 2, unused: 0,
-            screen: Screen::new(), sound: Sound::new(), input: Input::default(), host, fixes: false,
+            screen: Screen::new(), sound: Sound::new(), input: Input::default(), host, fixes: false, wide: None,
         }
     }
 
@@ -253,6 +257,11 @@ impl Game {
     /// 0 to 127, never predictable
     pub fn dice(&mut self) -> u8 { self.host.dice() }
     pub fn show_picture(&mut self) {
+        if let Some(w) = &mut self.wide {
+            w.show(&self.memory, self.data, &self.screen);
+            core::mem::swap(&mut self.screen.wide, &mut w.picture);
+        }
+        self.host.look(&mut self.memory);
         self.input = self.host.show(&mut self.screen, &mut self.sound);
     }
     fn held(&self) -> Input {

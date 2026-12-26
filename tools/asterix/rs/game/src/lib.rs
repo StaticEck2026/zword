@@ -4,6 +4,7 @@
 //! * `state`: the variables these functions work on
 //! * `fixes`: mistakes of the original that are put right
 //! * `screen`: draws the picture
+//! * `wide`: draws the first level with new scenery
 //! * `sound`: makes the sound
 #![allow(clippy::all, unused_variables)]
 #![no_std] // needs nothing from an operating system, so it runs anywhere
@@ -23,7 +24,8 @@ mod screen;
 mod sound;
 mod state;
 mod table_jumps;
-pub use screen::{Screen, HEIGHT, WIDTH};
+mod wide;
+pub use screen::{Screen, HEIGHT, MOST, WIDTH};
 pub use sound::{Sound, Synth};
 pub use state::{Game, Host, Input};
 
@@ -32,6 +34,7 @@ pub fn play(host: Box<dyn Host>) {
     let mut g = Game::new(host);
     g.fixes = true;
     g.screen.all_figures = true;
+    g.wide = Some(Box::new(wide::Wide::new()));
     main_code::reset(&mut g);
 }
 
@@ -40,4 +43,5 @@ pub fn play(host: Box<dyn Host>) {
 pub mod inside {
     pub use crate::code::*;
     pub use crate::state::DATA;
+    pub use crate::wide::Wide;
 }

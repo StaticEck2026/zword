@@ -1,0 +1,6 @@
+[package]
+name = "hdtest"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+asterix_game = { path = "../game" }

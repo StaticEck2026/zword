@@ -37,8 +37,9 @@ body:not(.touch) #pause{display:none}
 </div>
 <script>
 const GAME = "@@WASM@@";
-const $ = i => document.getElementById(i), canvas = $("c"), ctx = canvas.getContext("2d"), dots = ctx.createImageData(256, 192);
-const px = new Uint32Array(dots.data.buffer), colours = new Uint32Array(64);
+const $ = i => document.getElementById(i), canvas = $("c"), ctx = canvas.getContext("2d"), kinds = [[256, 192], [320, 180]].map(([w, h]) => { const dots = ctx.createImageData(w, h); return { w, h, dots, px: new Uint32Array(dots.data.buffer) }; });
+let now = kinds[0];
+const colours = new Uint32Array(64);
 for (let c = 0; c < 64; c++) colours[c] = 0xff000000 | (c >> 4 & 3) * 85 << 16 | (c >> 2 & 3) * 85 << 8 | (c & 3) * 85;
 const PICTURE = 1000 / 49.7015;
 let x, aside, state = 0, held = 0;            // state: 0 not started, 1 waiting for the next picture, 2 coming back
@@ -56,9 +57,10 @@ function run() {
   sound();
 }
 function show() {
-  const p = new Uint8Array(x.memory.buffer, x.picture(), 256 * 192);
-  for (let i = 0; i < p.length; i++) px[i] = colours[p[i]];
-  ctx.putImageData(dots, 0, 0);
+  const k = kinds[x.width() === 320 ? 1 : 0], p = new Uint8Array(x.memory.buffer, x.picture(), k.w * k.h);
+  if (k !== now) { now = k; canvas.width = k.w; canvas.height = k.h; size(); }
+  for (let i = 0; i < p.length; i++) k.px[i] = colours[p[i]];
+  ctx.putImageData(k.dots, 0, 0);
 }
 
 // ---- sound
@@ -138,8 +140,8 @@ for (const v of ["touchstart", "touchmove", "contextmenu", "gesturestart", "dblc
 
 function size() {
   const t = document.body.classList.contains("touch"), wide = innerWidth > innerHeight, w = innerWidth, h = innerHeight - (t && !wide ? 250 : 0), d = devicePixelRatio || 1;
-  let z = Math.min(w / 256, h / 192) * d; if (z > 2) z = Math.floor(z);
-  canvas.style.width = 256 * z / d + "px"; canvas.style.height = 192 * z / d + "px";
+  let z = Math.min(w / now.w, h / now.h) * d; if (z > 2) z = Math.floor(z);
+  canvas.style.width = now.w * z / d + "px"; canvas.style.height = now.h * z / d + "px";
 }
 addEventListener("resize", size); size();
 

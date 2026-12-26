@@ -65,9 +65,11 @@ public class AppTest {
             step();
         }
         byte[] want = Files.readAllBytes(Paths.get(System.getProperty("want")));
-        Bitmap b = Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888); m.game.paint(new Canvas(b));
-        int at = want.length - 256 * 192 * 3, bad = 0;
-        for (int i = 0; i < 256 * 192; i++) { int q = b.getPixel(i % 256, i / 256); if (Color.red(q) != (want[at + 3 * i] & 255) || Color.green(q) != (want[at + 3 * i + 1] & 255) || Color.blue(q) != (want[at + 3 * i + 2] & 255)) bad++; }
+        int w = m.game.picture.getWidth(), h = m.game.picture.getHeight();
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); m.game.paint(new Canvas(b));
+        int at = want.length - w * h * 3, bad = 0;
+        System.out.println("size " + w + " x " + h);
+        for (int i = 0; i < w * h; i++) { int q = b.getPixel(i % w, i / w); if (Color.red(q) != (want[at + 3 * i] & 255) || Color.green(q) != (want[at + 3 * i + 1] & 255) || Color.blue(q) != (want[at + 3 * i + 2] & 255)) bad++; }
         photo("tablet-sideways", 2560, 1600); photo("tablet-upright", 1600, 2560); photo("small-tablet", 1280, 800); photo("phone-sideways", 2400, 1080); photo("phone-upright", 1080, 2400);
         System.out.println("pictures " + m.game.shown + ", different dots " + bad);
         assertEquals(0, bad);

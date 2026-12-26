@@ -1,6 +1,6 @@
 //! Window, loudspeaker, keyboard and controllers for Windows and Linux.
 #![windows_subsystem = "windows"]
-use asterix_game::{Host, Input, Screen, Sound, Synth, HEIGHT, WIDTH};
+use asterix_game::{Host, Input, Screen, Sound, Synth, MOST};
 use sdl2::audio::{AudioCallback, AudioSpecDesired};
 use sdl2::controller::{Axis, Button, GameController};
 use sdl2::event::Event;
@@ -17,13 +17,13 @@ const RATE: i32 = 48000;
 const PICTURE: Duration = Duration::from_nanos(20_120_133);
 
 /// The game runs on its own thread; this carries pictures out and buttons in.
-struct Line { out: SyncSender<Box<[u8; WIDTH * HEIGHT]>>, buttons: Receiver<Input>, speaker: Arc<Mutex<VecDeque<Vec<u8>>>>, luck: u32 }
+struct Line { out: SyncSender<(Box<[u8; MOST]>, (usize, usize))>, buttons: Receiver<Input>, speaker: Arc<Mutex<VecDeque<Vec<u8>>>>, luck: u32 }
 impl Host for Line {
     fn show(&mut self, screen: &mut Screen, sound: &mut Sound) -> Input {
-        let mut picture = Box::new([0; WIDTH * HEIGHT]);
-        screen.draw(&mut picture);
+        let mut picture = Box::new([0; MOST]);
+        let size = screen.paint(&mut picture);
         self.speaker.lock().unwrap().push_back(std::mem::take(&mut sound.orders));
-        if self.out.send(picture).is_ok() {
+        if self.out.send((picture, size)).is_ok() {
             if let Ok(i) = self.buttons.recv() { return i }
         }
         // the window is gone: nothing more to do until the program ends
@@ -69,10 +69,12 @@ fn main() -> Result<(), String> {
     sdl2::hint::set("SDL_RENDER_SCALE_QUALITY", "0");
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
-    let window = video.window("Asterix", WIDTH as u32 * 4, HEIGHT as u32 * 4).position_centered().resizable().build().map_err(|e| e.to_string())?;
+    let window = video.window("Asterix", 1280, 768).position_centered().resizable().build().map_err(|e| e.to_string())?;
     let mut canvas = window.into_canvas().build().map_err(|e| e.to_string())?;
     let maker = canvas.texture_creator();
-    let mut texture = maker.create_texture_streaming(PixelFormatEnum::RGB24, WIDTH as u32, HEIGHT as u32).map_err(|e| e.to_string())?;
+    // the first level is wider than the rest of the game
+    let mut both = Vec::new();
+    for size in [(256, 192), (320, 180)] { both.push((size, maker.create_texture_streaming(PixelFormatEnum::RGB24, size.0 as u32, size.1 as u32).map_err(|e| e.to_string())?)) }
     sdl.mouse().show_cursor(false);
 
     let speaker = Arc::new(Mutex::new(VecDeque::new()));
@@ -97,31 +99,32 @@ fn main() -> Result<(), String> {
     let began = Instant::now();
     let mut full = false;
     loop {
-        let picture = match pictures.recv() { Ok(p) => p, Err(_) => return Ok(()) };
+        let (picture, (wide, high)) = match pictures.recv() { Ok(p) => p, Err(_) => return Ok(()) };
+        let texture = &mut both.iter_mut().find(|t| t.0 == (wide, high)).unwrap().1;
         texture.with_lock(None, |to, pitch| {
-            for y in 0..HEIGHT {
-                for x in 0..WIDTH {
-                    let c = picture[y * WIDTH + x];
+            for y in 0..high {
+                for x in 0..wide {
+                    let c = picture[y * wide + x];
                     for i in 0..3 { to[y * pitch + x * 3 + i] = (c >> (2 * i) & 3) * 85 }
                 }
             }
         })?;
         let (w, h) = canvas.output_size()?;
-        let zoom = (w as f32 / WIDTH as f32).min(h as f32 / HEIGHT as f32);
+        let zoom = (w as f32 / wide as f32).min(h as f32 / high as f32);
         // whole dots where there is room for them
         let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
-        let (tw, th) = ((WIDTH as f32 * zoom) as u32, (HEIGHT as f32 * zoom) as u32);
+        let (tw, th) = ((wide as f32 * zoom) as u32, (high as f32 * zoom) as u32);
         canvas.set_draw_color(Color::RGB(0, 0, 0));
         canvas.clear();
-        canvas.copy(&texture, None, sdl2::rect::Rect::new((w as i32 - tw as i32) / 2, (h as i32 - th as i32) / 2, tw, th))?;
+        canvas.copy(texture, None, sdl2::rect::Rect::new((w as i32 - tw as i32) / 2, (h as i32 - th as i32) / 2, tw, th))?;
         canvas.present();
 
         count += 1;
         if let Some((n, file)) = &test {
             if count == *n && file == "-" { return std::fs::write("seconds", format!("{:.3}\n", began.elapsed().as_secs_f64())).map_err(|e| e.to_string()) }
             if count == *n {
-                let mut o = format!("P6 {WIDTH} {HEIGHT} 255\n").into_bytes();
-                for c in picture.iter() { for i in 0..3 { o.push((c >> (2 * i) & 3) * 85) } }
+                let mut o = format!("P6 {wide} {high} 255\n").into_bytes();
+                for c in picture[..wide * high].iter() { for i in 0..3 { o.push((c >> (2 * i) & 3) * 85) } }
                 std::fs::write(file, o).map_err(|e| e.to_string())?;
                 return Ok(());
             }

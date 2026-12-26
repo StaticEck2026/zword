@@ -27,15 +27,15 @@ public class Pad extends View {
         float dp = getResources().getDisplayMetrics().density, small = Math.min(w, h);
         // thumb size: larger on a tablet, but never so large that a phone's picture is covered
         crossR = Math.min(96 * dp, small * .21f);
-        Game.fit(w, h, picture);
+        Game.fit(w, h, 256, 192, picture);
         // sideways on a tablet: beside the picture rather than on it
         if (w >= h) crossR = Math.min(crossR, Math.max(64 * dp, picture.left / 2f - 8 * dp));
         buttonR = crossR * .47f;
         pauseR = Math.max(20 * dp, crossR * .25f);
         float edge = 10 * dp + crossR;
         crossX = edge;
-        // sideways: above the line with power, tries and score; upright: below the picture
-        crossY = w >= h ? Math.min(h - edge, h * .66f) : Math.min(h - edge * 1.15f, Math.max(picture.bottom + edge, h * .74f));
+        // sideways: low, over the earth below the path; upright: below the picture
+        crossY = w >= h ? h - edge : Math.min(h - edge * 1.15f, Math.max(picture.bottom + edge, h * .74f));
         twoX = w - 10 * dp - buttonR;
         twoY = crossY - crossR * .38f;
         oneX = twoX - buttonR * 2.15f;

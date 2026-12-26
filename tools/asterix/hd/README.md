@@ -19,3 +19,17 @@ The same level as a scene of a very late 8-bit game: 320x180 dots, the console's
 - `scene.py` puts the layers together, with some trees in front of the figures.
 - `pxplay.py` shows a recorded run with everything that moves by itself: ships, clouds, birds, leaves, smoke, animals.
 - `hdstand.py` records a run that begins by standing still.
+
+## In the playable game
+
+The first level (all six rooms) of the Rust version in `../rs` uses this scenery; the other levels look as before.
+
+- `natural.py` gives earth, walls and doors rough, rounded edges; `cave.py` draws the underground rooms.
+- `pack.py` writes scenery, small sprites and the table of blocks into `hd.dat` (goes into `../rs/game/data/`, not kept here).
+- `../rs/game/src/wide.rs` draws the picture of 320x180 dots: layers, grass, flowers, leaves, birds, bats, torches, status bar,
+  the way down a well, the curtain between lives. It only reads the game's memory and never changes it.
+- The translated `draw_object` in `game_code.rs` (not kept here) needs one line at its start:
+  `if let Some(w) = &mut g.wide { w.figures.push(g.ix) }`
+- `../rs/hdtest` plays the level without a window. `same.sh` plays the same random game with and without the new picture
+  and compares the whole memory after every picture. The bench uses the Android version's memory manager, so it notices when that is too small.
+- `all.sh` does everything: scenery, packing, test bench.

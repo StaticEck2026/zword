@@ -1,11 +1,12 @@
 //! The game for the browser: page.html calls these and shows what they leave in memory.
-use asterix_game::{Host, Input, Screen, Sound, Synth, HEIGHT, WIDTH};
+use asterix_game::{Host, Input, Screen, Sound, Synth, MOST};
 #[link(wasm_import_module = "page")]
 extern "C" {
     /// Goes back to the page until the next picture is due; gives the buttons held then.
     fn next() -> u32;
 }
-static mut PICTURE: [u8; WIDTH * HEIGHT] = [0; WIDTH * HEIGHT];
+static mut PICTURE: [u8; MOST] = [0; MOST];
+static mut WIDTH: usize = 256;
 static mut SAMPLES: [f32; 4096] = [0.0; 4096];
 static mut SYNTH: Option<Synth> = None;
 static mut LUCK: u32 = 1;
@@ -13,7 +14,7 @@ struct Page;
 impl Host for Page {
     fn show(&mut self, screen: &mut Screen, sound: &mut Sound) -> Input {
         let b = unsafe {
-            screen.draw(&mut *std::ptr::addr_of_mut!(PICTURE));
+            WIDTH = screen.paint(&mut *std::ptr::addr_of_mut!(PICTURE)).0;
             if let Some(s) = &mut *std::ptr::addr_of_mut!(SYNTH) { for v in sound.orders.drain(..) { s.order(v) } }
             next()
         };
@@ -35,6 +36,9 @@ pub extern "C" fn start(rate: f64, luck: u32) { unsafe { SYNTH = Some(Synth::new
 pub extern "C" fn play() { asterix_game::play(Box::new(Page)) }
 #[no_mangle]
 pub extern "C" fn picture() -> *const u8 { std::ptr::addr_of!(PICTURE) as *const u8 }
+/// 320 (by 180) in the first level, else 256 (by 192)
+#[no_mangle]
+pub extern "C" fn width() -> usize { unsafe { WIDTH } }
 /// Makes the next n samples (at most 4096).
 #[no_mangle]
 pub extern "C" fn samples(n: usize) -> *const f32 {

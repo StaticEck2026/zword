@@ -4,12 +4,16 @@ use core::cell::UnsafeCell;
 
 /// The game needs less than 1 MB and only one thread asks for it. Pieces are handed out in sizes of 2, 4, 8 ...
 /// and a piece that is given back waits in the list for its size.
-const ROOM: usize = 4 << 20;
+const ROOM: usize = 64 << 20;
 #[repr(align(4096))]
 struct Heap(UnsafeCell<[u8; ROOM]>, UnsafeCell<usize>, UnsafeCell<[*mut u8; 32]>);
 unsafe impl Sync for Heap {}
 #[global_allocator]
 static HEAP: Heap = Heap(UnsafeCell::new([0; ROOM]), UnsafeCell::new(0), UnsafeCell::new([core::ptr::null_mut(); 32]));
+
+/// How much was ever in use at once, for the test bench.
+#[allow(dead_code)]
+pub fn used() -> usize { unsafe { *HEAP.1.get() } }
 
 fn size(l: &Layout) -> usize { l.size().max(l.align()).max(16).next_power_of_two() }
 unsafe impl GlobalAlloc for Heap {

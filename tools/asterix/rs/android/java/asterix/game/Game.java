@@ -20,16 +20,18 @@ import java.nio.ShortBuffer;
 /** Shows the pictures and plays the sound of the game, which runs in the Rust library on a thread of its own. */
 public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreographer.FrameCallback {
     static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, ONE = 16, TWO = 32, PAUSE = 64, RESTART = 128;
-    static final int WIDTH = 256, HEIGHT = 192, ROOM = 4096;
+    static final int ROOM = 4096;
     /** One picture takes this many nanoseconds: 49.70 per second, as on the European console. */
     static final double PICTURE = 1e9 / 49.7015;
 
     volatile int keys, stick, fingers;
     private int once;
     private final Object lock = new Object();
-    private final ByteBuffer dots = ByteBuffer.allocateDirect(WIDTH * HEIGHT * 4).order(ByteOrder.nativeOrder());
+    private final ByteBuffer dots = ByteBuffer.allocateDirect(320 * 192 * 4).order(ByteOrder.nativeOrder());
     private final ShortBuffer samples = ByteBuffer.allocateDirect(ROOM * 2).order(ByteOrder.nativeOrder()).asShortBuffer();
-    private final Bitmap picture = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+    /** The picture of most of the game, and the wide one of the first level. */
+    private final Bitmap usual = Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888), wide = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
+    Bitmap picture = usual;
     private final Paint sharp = new Paint();
     private final Rect place = new Rect();
     private boolean running, surface, started;
@@ -61,10 +63,10 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     }
 
     /** Where the picture goes: as large as it fits, in whole steps so that every dot has the same size. */
-    static void fit(int w, int h, Rect to) {
-        float z = Math.min(w / (float) WIDTH, h / (float) HEIGHT);
+    static void fit(int w, int h, int bw, int bh, Rect to) {
+        float z = Math.min(w / (float) bw, h / (float) bh);
         if (z >= 1) z = (float) Math.floor(z);
-        int pw = (int) (WIDTH * z), ph = (int) (HEIGHT * z), x = (w - pw) / 2, y = w >= h ? (h - ph) / 2 : Math.min((h - ph) / 2, h / 10);
+        int pw = (int) (bw * z), ph = (int) (bh * z), x = (w - pw) / 2, y = w >= h ? (h - ph) / 2 : Math.min((h - ph) / 2, h / 10);
         to.set(x, y, x + pw, y + ph);
     }
 
@@ -110,7 +112,9 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     }
 
     /** The library calls this when a picture and its sound are ready. Waits until it is time for the next one and gives the buttons held then. */
-    int show(int n) {
+    int show(int what) {
+        int n = what & 0xffff;
+        picture = what >> 16 != 0 ? wide : usual;
         shown++;
         Speaker s;
         boolean draw;
@@ -134,7 +138,7 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         dots.position(0);
         picture.copyPixelsFromBuffer(dots);
         c.drawColor(Color.BLACK);
-        fit(c.getWidth(), c.getHeight(), place);
+        fit(c.getWidth(), c.getHeight(), picture.getWidth(), picture.getHeight(), place);
         c.drawBitmap(picture, null, place, sharp);
     }
     private void draw() {

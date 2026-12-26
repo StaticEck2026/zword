@@ -2,6 +2,8 @@
 pub const WIDTH: usize = 256;
 pub const HEIGHT: usize = 192;
 
+use alloc::vec::Vec;
+
 /// What the next bytes are for.
 #[derive(Clone, Copy, PartialEq)]
 enum Place { Pictures, Colours }
@@ -19,7 +21,12 @@ pub struct Screen {
     pub bar: u8,
     /// show every figure; the console left out what came after the eighth sprite in a line, and figures flickered
     pub all_figures: bool,
+    /// the new, wide picture of the first level (320 x 180), empty everywhere else
+    pub wide: Vec<u8>,
 }
+
+/// room for the larger of the two kinds of picture
+pub const MOST: usize = 320 * 192;
 
 impl Default for Screen {
     fn default() -> Self { Screen::new() }
@@ -27,7 +34,7 @@ impl Default for Screen {
 
 impl Screen {
     pub fn new() -> Screen {
-        Screen { memory: [0; 0x4000], colours: [0; 32], settings: [0; 16], place: Place::Pictures, at: 0, next: 0, bar: 0, all_figures: false }
+        Screen { memory: [0; 0x4000], colours: [0; 32], settings: [0; 16], place: Place::Pictures, at: 0, next: 0, bar: 0, all_figures: false, wide: Vec::new() }
     }
 
     /// Says where the next bytes go, or changes a setting.
@@ -65,6 +72,16 @@ impl Screen {
     fn moved_right(&self, line: usize) -> u8 {
         if line < 16 && self.settings[0] & 0x40 != 0 { return 0 }
         if line < 32 { self.bar } else { self.settings[8] }
+    }
+
+    /// Draws whichever picture is due and gives its size: 320 x 180 in the first level, else 256 x 192.
+    pub fn paint(&self, picture: &mut [u8; MOST]) -> (usize, usize) {
+        if !self.wide.is_empty() {
+            picture[..self.wide.len()].copy_from_slice(&self.wide);
+            return (320, 180);
+        }
+        self.draw((&mut picture[..WIDTH * HEIGHT]).try_into().unwrap());
+        (WIDTH, HEIGHT)
     }
 
     /// Draws the picture: one colour number (0 to 63: two bits each of red, green, blue) per dot.
@@ -119,6 +136,7 @@ impl Screen {
             if s[0] & 0x20 != 0 { row[..8].fill(border) }
         }
     }
+    pub(crate) fn dot_of(&self, at: usize, bit: usize) -> usize { self.dot(at, bit) }
     fn dot(&self, at: usize, bit: usize) -> usize {
         let m = |i: usize| (self.memory[at + i] >> bit & 1) as usize;
         m(0) | m(1) << 1 | m(2) << 2 | m(3) << 3

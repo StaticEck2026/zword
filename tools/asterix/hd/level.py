@@ -6,13 +6,14 @@ import art
 from art import *
 import lev
 TUFT={15,88};TRUNK={7,8,94,6,9,10,11,12,13,14,95,28};BLOCK={31};COB={29,30,110,111};DOOR=(96,97,98,99,100,101)
+ROOM=1;DRAWBLOCKS=True
 def profile(m):
     "height of the ground for every dot across, 999 = none"
-    im,_,_=lev.room(0,1);im=im.astype(int).copy();sky=np.array([0,0,255]);H,W=m.shape;m=m&127
+    im,_,_=lev.room(0,ROOM);im=im.astype(int).copy();sky=np.array([0,0,255]);H,W=m.shape;m=m&127
     tr=[];g=np.zeros(im.shape[:2],bool);g|=~(((im==[0,0,255]).all(2))|((im==[85,170,255]).all(2)))
     for x in range(W):
         for y in range(H):
-            if m[y,x] in TUFT|BLOCK|COB:g[y*16:y*16+16,x*16:x*16+16]=False
+            if m[y,x] in TUFT|BLOCK|COB|{73,75,76}:g[y*16:y*16+16,x*16:x*16+16]=False
     top=np.full(W*16,999)
     for x in range(W*16):
         c=g[:,x]
@@ -24,7 +25,7 @@ def profile(m):
     x=0;trees=[]
     while x<W:
         up=[y for y in range(H) if m[y,x] in TRUNK]
-        if len(up)>=3 and up[0]<=3 and x not in range(137,144) and not 88<=x<=95:
+        if len(up)>=3 and up[0]<=3 and x not in range(W-7,W) and not (ROOM==1 and 88<=x<=95):
             x1=x
             while x1+1<W and sum(m[y,x1+1] in TRUNK for y in range(H))>=3:x1+=1
             a=top[x*16-2];b=top[min(W*16-1,x1*16+18)];n=(x1-x+1)*16;top[x*16-1:x*16+n+1]=np.linspace(a,b,n+2).round();trees.append((x,x1,int((a+b)/2),bool((m[:3]>16).any(0)[max(0,x-1):x1+2].any())));x=x1+1
@@ -149,12 +150,12 @@ def build(m):
         x=0
         while x<M.shape[1]:
             v=M[y,x]
-            if v in COB and v in(29,110):
+            if DRAWBLOCKS and v in COB and v in(29,110):
                 if y==0 or M[y-1,x]!=v:
                     n=1
                     while y+n<10 and M[y+n,x]==v:n+=1
                     cobbles(L.c,x*96,TOP+y*96,192,n*96+8)
-            elif v in BLOCK:stone_block(L.c,x*96,TOP+y*96)
+            elif DRAWBLOCKS and v in BLOCK:stone_block(L.c,x*96,TOP+y*96)
             x+=1
     draw_ground(L,top,m)
     dy,dx=np.argwhere(M==96)[0];door(L.c,int(dx)*96,TOP+int(dy)*96,192,288);return L,top
