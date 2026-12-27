@@ -31,6 +31,7 @@ impl Host for H {
         let p = ram[0] as u16 | (ram[1] as u16) << 8;
         if j.phase == 0 && matches!(p, 0x8394 | 0x8400 | 0x8418) { ram[7] = if j.cave == 8 { 0xf1 } else { j.cave as u8 }; ram[0] = 0x21; ram[1] = 0x83; ram[3] = 1; if j.cave > 8 { ram[3] = 0; ram[0x50] = 0; ram[0x56] = 0 } j.phase = 1; return }
         if j.phase == 1 && p != 0x8321 { j.phase = 2; j.started = j.f; if let Some((x, y)) = j.spot { let (w, h) = (ram[0x3e] as i32, (ram[0x38] as i32 | (ram[0x39] as i32) << 8) / ram[0x3e].max(1) as i32); let (cx, cy) = ((x - 128).clamp(0, w * 32 - 256), (y - 88).clamp(0, h * 32 - 176)); let jump = std::env::var("SLIDE").is_err(); for (a, v) in [(0x4c, x), (0x4d, x >> 8), (0x4e, y), (0x4f, y >> 8), (0x1c, cx), (0x1d, cx >> 8), (0x1e, cy), (0x1f, cy >> 8)] { if jump || a > 0x40 { ram[a] = v as u8 } } } }
+        if j.phase == 2 { if let Some(q) = std::env::var("GIVE").ok().and_then(|v| v.parse::<u8>().ok()) { for a in 0x17e..=0x180 { ram[a] = 5 } ram[0x181] = q } }
         if j.phase == 2 && j.god { ram[0x0a] = 0x12; ram[0x0b] = 0; ram[3] &= !1 }
     }
     fn figures(&mut self, placed: &[Figure], ram: &[u8; 0x800], screen: &Screen) {

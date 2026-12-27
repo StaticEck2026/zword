@@ -1,5 +1,6 @@
 """The panel: signs of wood with iron straps, a leather belt with tools, brass counters."""
 from things import *;from letters import *;import letters
+from scipy import ndimage as nd
 def wood(w,h,seed,planks=2,ramp="1a0c05 34190a 552c12 774219 996028 bd8440 dcae66"):
     r=np.random.default_rng(seed);R=gr(ramp,11);y,x=np.mgrid[0:h,0:w];v=np.zeros((h,w));ph=h/planks
     for i in range(planks):
@@ -35,20 +36,60 @@ def board(w,h,seed,planks=2,nails=True,tears=True,straps=((6,14),)):
                         d=np.hypot(xx-.5,yy-.5)
                         if d<2.6:o[cy+yy,cx+xx,:3]=I[int(np.clip(6.6-(xx+yy)*1.1,1,8))] if d<2 else I[0]
     return o
+K_=lambda t:np.array([int(q)*85 for q in t]+[255],"u1")
+def plank8(w,h,seed,planks=2,iron=(),ragged=True):
+    "a wooden sign in the dots of the game"
+    r=np.random.default_rng(seed);W,H=w//2,h//2;o=np.zeros((H,W,4),"u1");ph=(H-2)/planks;o[:]=K_("210")
+    for p in range(planks):
+        a,b=1+int(round(p*ph)),1+int(round((p+1)*ph));o[a]=K_("321");o[b-1]=K_("100")
+        for _ in range(int(W*(b-a)/34)+2):
+            y=int(r.integers(a+1,max(a+2,b-1)));x=int(r.integers(1,W-6));n=int(r.integers(4,15));o[y,x:min(x+n,W-1)]=K_(r.choice(["100","310","310","321"]))
+        if b-a>7 and W>40:
+            for _ in range(1+W//70):x=int(r.integers(6,W-8));y=(a+b)//2;o[y-1:y+2,x:x+4]=K_("100");o[y,x+1:x+3]=K_("310")
+    k=np.ones((H,W),bool)
+    if ragged:
+        for y in range(H):
+            for e in(0,1):
+                n=int(r.integers(0,2)) if (y*3)%5 else 1
+                if n:k[y,:n] if e==0 else k[y,W-n:];k[y,(slice(0,n) if e==0 else slice(W-n,W))]=0
+    for y,x in((0,0),(0,W-1),(H-1,0),(H-1,W-1)):k[y,x]=0
+    for x in iron:
+        x//=2;o[:,x:x+5]=K_("111");o[1:H-1,x+1:x+3]=K_("222");o[1,x+1:x+4]=K_("333");o[:,x-1:x]=K_("000");o[:,x+5:x+6]=K_("000")
+        for y in(3,H-5):o[y:y+2,x+1:x+3]=K_("333");o[y+1,x+2:x+4]=K_("000")
+    q=np.pad(k,1);e=k&~(q[2:,1:-1]&q[:-2,1:-1]&q[1:-1,2:]&q[1:-1,:-2]);o[e]=K_("000");o[~k]=0;return o.repeat(2,0).repeat(2,1)
+def pouch8(on):
+    W,H=24,27;y,x=np.mgrid[0:H,0:W];c=np.hypot(np.maximum(abs(x-11.5)-8.5,0),np.maximum(abs(y-13)-10,0));o=np.zeros((H,W,4),"u1");A=("331","320","310") if on else ("310","210","100");o[c<3.4]=K_("000");o[c<2.5]=K_(A[1]);k=(c<2.5)&((y<2)|(x<2));o[k]=K_(A[0]);k=(c<2.5)&((y>H-4)|(x>W-3));o[k]=K_(A[2])
+    i=c<.6;o[i]=K_("320" if on else "100");k=i&(y+x*.6<13)&on;o[k]=K_("331");k=(c>=.5)&(c<1.3)&((x+y)%4<2);o[k]=K_("333" if on else "321");k=(c>=.5)&(c<1.3)&((x+y)%4>=2);o[k]=K_("210" if on else "100");return o.repeat(2,0).repeat(2,1)
+def belt8():
+    W,H=113,27;o=np.zeros((H,W,4),"u1");o[5:22]=K_("000");o[6:21]=K_("210");o[6]=K_("310");o[20]=K_("100")
+    for x in range(1,W,4):o[8,x:x+2]=o[18,x:x+2]=K_("321");o[9,x:x+2]=o[19,x:x+2]=K_("100")
+    for a in(0,W-8):
+        o[4:23,a:a+8]=K_("000");o[5:22,a+1:a+7]=K_("320");o[5,a+1:a+7]=K_("333");o[5:22,a+1]=K_("331");o[21,a+1:a+7]=K_("210");o[5:22,a+6]=K_("210");o[8:19,a+3:a+5]=K_("000")
+    return o.repeat(2,0).repeat(2,1)
+def chain8(n):
+    o=np.zeros((n,4,4),"u1")
+    for y in range(n):
+        o[y]=K_("000");
+        if y%4<3:o[y,1:3]=K_("333" if y%4==0 else "222")
+        else:o[y,0]=o[y,3]=0
+    return o.repeat(2,0).repeat(2,1)
 def paste(o,a,x,y):
     h,w=a.shape[:2];k=a[...,3]>0;o[y:y+h,x:x+w][k]=a[k]
-def hole(o,x,y,w,h,c="0c0805",rim=True):
+def hole(o,x,y,w,h,c="000000",rim=True):
     "a sunk field"
+    if rim:o[y-2:y,x-2:x+w+2,:3]=(85,0,0);o[y-2:y+h+2,x-2:x,:3]=(85,0,0);o[y+h:y+h+2,x-2:x+w+2,:3]=(255,170,85);o[y-2:y+h+2,x+w:x+w+2,:3]=(170,85,0)
     o[y:y+h,x:x+w]=(*hexs(c)[0],255)
-    if rim:o[y-1,x-1:x+w+1,:3]=(20,10,5);o[y-1:y+h+1,x-1,:3]=(20,10,5);o[y+h,x-1:x+w+1,:3]=(196,142,76);o[y-1:y+h+1,x+w,:3]=(150,100,48)
 def helmet(k=1.):
     s=Figure(40,40);s.head(19,22,face="none",R=12.5,inside=.9);im=s.finish(line="2a1206");y=np.mgrid[0:40,0:40][0];return im
 def lifehelmet():
     import eight;os.chdir(D+'/..');im=eight.hero_(20)[0][:19];os.chdir('art');im[18][im[18][:,3]>0]=(0,0,0,255);return im.repeat(2,0).repeat(2,1)
-def text(o,t,x,y,ramp=GOLD,line="1a0a04",k=1,gap=0):
+LATER=[]
+def text(*a,**k):LATER.append((a,k))
+def text_(o,t,x,y,ramp=GOLD,line="1a0a04",k=1,gap=0):
+    x&=~1;y&=~1
     for c in t:
         g=glyph(c,k,ramp,line) if c!=" " else None
-        if g is None:x+=7;continue
+        if g is None:x+=6;continue
         paste(o,g,x,y);x+=g.shape[1]-2+gap
     return x
 def width(t,k=1,gap=0):return sum((7 if c==" " else PLAN[c].shape[1]*2**k+k+1+gap) for c in t)
@@ -72,59 +113,49 @@ def icons():
 def hud():
     D={}
     # left: lives and energy
-    o=np.zeros((56,240,4),"u1");paste(o,board(236,44,3,2,straps=((3,9),)),2,8)
-    hole(o,94,29,18*7+2,16);text(o,"ENERGY",95,11,k=1,ramp=GOLD);D["left"]=(o,0,0)
+    o=np.zeros((56,240,4),"u1");paste(o,plank8(236,44,3,2,(6,220)),2,8)
+    hole(o,94,28,112,18);text(o,"ENERGY",92,8,k=1,ramp=GOLD);D["left"]=(o,0,0)
     # one cell of energy: empty, lit, and lit twice (the second row)
     for n,c in(("cell0","20140c 2c1c10 38261a"),("cell1","a84008 f08018 ffc83c fff0a0"),("cell2","0c7090 24b4d8 84ecff f0ffff")):
-        q=np.zeros((14,6,4),"u1");q[...,3]=255;R=hexs(c)
-        for y in range(14):
-            for x in range(6):v=(len(R)-1)*(1-abs(y-4.5)/11)-(x>4)*.8-(x==0)*.1+(((x+y)%2)-.5)*.3;q[y,x,:3]=R[int(np.clip(v,0,len(R)-1))]
-        q[0,0]=q[0,5]=q[13,0]=q[13,5]=(12,8,5,255);D[n]=(q,0,0)
+        q=np.zeros((14,6,4),"u1");q[...,3]=255;R=np.round(hexs(c)/85.)*85;R=R.astype("u1")
+        for y in range(0,14,2):q[y:y+2,:4,:3]=R[-1] if y==2 else R[-2] if y<8 else R[-3] if y<12 and len(R)>3 else R[0];q[y:y+2,4:,:3]=0
+        D[n]=(q,0,0)
     im=lifehelmet();D["life"]=crop_(im)
     # middle: belt with four pouches
-    L=gr("120804 2c1408 4c260f 6e3b18 925527 b87a42 d8a468",11);w,h=226,54;y,x=np.mgrid[0:h,0:w];o=np.zeros((h,w,4),"u1");k=(y>=12)&(y<42);v=.42+FN[(y*3)&255,(x*2)&255]*.16+np.where(y<14,.24,0)-np.where(y>39,.26,0)+(((x+y)%2)-.5)*.05;o[k,:3]=L[np.clip(v*10,0,10).astype(int)][k];o[k,3]=255
-    for yy in(16,37):
-        for xx in range(0,w):
-            if xx%6<3:o[yy,xx,:3]=(226,190,120);o[yy+1,xx,:3]=(60,30,12)
-    o[11]=o[42]=(18,8,4,255);B_=gr("3a2004 7a4c0c c08c24 f0c850 fff0a8",9)
-    for x0 in(0,w-14):
-        for yy in range(8,46):
-            for xx in range(14):
-                e=min(xx,13-xx,yy-8,45-yy)
-                if e<4:o[yy,x0+xx]=(*B_[int(np.clip(4+(2.5 if min(xx,yy-8)<2 else -2 if min(13-xx,45-yy)<2 else 0)+FN[(yy*3)&255,(xx*5)&255]*1.5,0,8))],255)
-    D["belt"]=(o,0,0)
-    for n,lit_ in(("pouch0",0),("pouch1",1)):
-        w,h=48,54;y,x=np.mgrid[0:h,0:w];o=np.zeros((h,w,4),"u1");c=np.hypot(np.maximum(abs(x-23.5)-17,0),np.maximum(abs(y-26.5)-20,0));k=c<6;v=.40+FN[(y*3+30)&255,(x*3+9)&255]*.14+np.where(c>4.6,-.22,0)+np.where((c>3)&(c<4.6)&((x+y)%5<3),.34,0)-np.where(c<=3,.16,0);
-        if lit_:v=np.where(c<=3,.62-np.hypot(x-24,y-24)*.012,v)
-        LL=gr("2a1204 6a3408 b86c14 f0b030 ffe48a fffbe0",11) if lit_ else L;o[k,:3]=L[np.clip(v*10,0,10).astype(int)][k]
-        kk=c<=3;o[kk,:3]=LL[np.clip((v+(np.tile(B4,(h//4+1,w//4))[:h,:w]-.5)*.12)*10,0,10).astype(int)][kk]
-        if lit_:kk=(c>=4.8)&(c<6);o[kk,:3]=(255,226,120)
-        o[k,3]=255;q=np.pad(k,1);e=~k&(q[2:,1:-1]|q[:-2,1:-1]|q[1:-1,2:]|q[1:-1,:-2]);o[e]=(16,7,3,255);D[n]=(o,0,0)
+    D["belt"]=(belt8(),0,0);D["pouch0"]=(pouch8(0),0,0);D["pouch1"]=(pouch8(1),0,0)
     for n,im in icons().items():D["i_"+n]=crop_(im,center=True)
+    import things as T;g=T.allof()["gem4_0"][0];D["i_rocks"]=(g,-(g.shape[1]//2),-(g.shape[0]//2))   # the fourth tool is a gem
+    del D["i_rocks"];D["i_gem"]=(g,-(g.shape[1]//2),-(g.shape[0]//2))
     # right: score; a small sign with the depth hangs below
-    o=np.zeros((92,236,4),"u1");paste(o,board(232,44,7,2,straps=((3,9),)),2,8);hole(o,86,16,6*22+2,27);text(o,"SCORE",16,21)
-    for x in(116,208):
-        for j in range(3):s=Thing(12,14,6,6);s.b(0,0,(1.6,.8)[j%2],2.4,"iron_",0);(s.dab(0,0,.7,1.3,"060608") if j%2==0 else None);paste(o,s.finish(line="08080a"),x-6,50+j*5-6)
-    paste(o,board(126,26,12,1,straps=()),102,60);text(o,"DEPTH",110,65,ramp=BONE,line="140e08");D["right"]=(o,0,0)
+    o=np.zeros((92,236,4),"u1");paste(o,plank8(232,44,7,2,(218,)),2,8);hole(o,86,16,134,28);text(o,"SCORE",16,20)
+    for x in(116,208):paste(o,chain8(6),x-4,50)
+    paste(o,plank8(126,26,12,1),102,60);text(o,"DEPTH",108,64,ramp=BONE,line="140e08");D["right"]=(o,0,0)
     # digits of the counter: dark drum, light number
     for n in range(10):
-        q=np.zeros((25,20,4),"u1");q[...,3]=255;R=gr("0e0d10 26262c 4a4c55 7c808c b8bec8",9)
-        for y in range(25):q[y,:,:3]=R[int(np.clip(1.2+5.6*np.sin(np.pi*(y+1)/26)**2*(.62 if y>12 else .78),0,8))]
-        q[:,0,:3]=q[:,0,:3]//2;q[:,-1,:3]=q[:,-1,:3]//2;q[:,1,:3]=np.minimum(255,q[:,1,:3].astype(int)+34);g=glyph(str(n),1,"c89848 e8c078 fae4b0 fff6dc ffffff ffffff","08070a");paste(q,g,4,5);D["num%d"%n]=(q,0,0)
+        q=np.zeros((24,20,4),"u1");q[...,3]=255;C=("000 000 111 111 111 111 111 111 001 001 000 000").split()
+        for y in range(12):q[y*2:y*2+2,:,:3]=[int(v)*85 for v in C[y]]
+        q[:,18:]=(0,0,0,255);g=glyph(str(n),1,"aa5500 ffff55 ffffaa ffffff","000000");paste(q,g[2:-2],2,4) if 0 else paste(q,g,2,2);D["num%d"%n]=(q,0,0)
     # the sign with the time the way out stays open
     o=np.zeros((66,92,4),"u1");
-    for x in(16,72):
-        for j in range(5):s=Thing(12,14,6,6);s.b(0,0,(1.6,.8)[j%2],2.4,"iron_",0);(s.dab(0,0,.7,1.3,"060608") if j%2==0 else None);paste(o,s.finish(line="08080a"),x,j*5-4 if j else 0)
-    paste(o,board(88,40,11,2,straps=()),2,22);hole(o,42,28,40,27);D["sign"]=(o,0,0)
+    for x in(16,72):paste(o,chain8(12),x,0)
+    paste(o,plank8(88,40,11,2),2,22);hole(o,42,28,44,28);D["sign"]=(o,0,0)
     s=Thing(44,40,2,2);s.poly([(1,17),(1,4),(3,1),(14,1),(16,4),(16,17)],"grock",0,(-.1,-.1));s.poly([(4,17),(4,5),(6,3.6),(11,3.6),(13,5),(13,17)],"ember",2,(0,0));k=s.p==s.count;s.add[k]+=(.30-abs(s.x-19)*.018)[k];D["exit"]=crop_(s.finish())
-    o=board(200,68,21,3,nails=False,tears=False,straps=());D["plank"]=(o,0,0)
-    for i in(0,1):o=board(24,34,31+i*7,1,tears=False,straps=());o[:,0,:3]=(24,11,5);o[:,1,:3]=(140,92,48);o[:,23,:3]=(24,11,5);o[2:4,11:13,:3]=(200,206,214);o[4,11:13,:3]=(20,12,10);D["tile%d"%i]=(o,0,0)
+    o=plank8(200,68,21,3);D["plank"]=(o,0,0)
+    for i in(0,1):o=plank8(24,34,31+i*7,1,ragged=False);o[4:6,10:14]=K_("333");o[6:8,10:14]=K_("000");D["tile%d"%i]=(o,0,0)
     # all letters in four colours
     for i,(r,l) in enumerate(((GOLD,"1a0a04"),(BONE,"140e08"),(ICE,"04121e"),(RED,"1a0404"))):
         for c in PLAN:
             if c!=" ":D["f%d%s"%(i,c)]=(glyph(c,1,r,l),0,0)
     for c in PLAN:
         if c!=" ":D["g%s"%c]=(glyph(c,2,GOLD,"1a0a04"),0,0)
+    import small
+    for n in list(D):
+        a,ox,oy=D[n]
+        if n[0] in "fg" and len(n)<4 or n[:3]=="num" or n[:4] in("cell","life"):continue
+        q,x,y=(a.copy(),ox,oy) if n[:2]!="i_" and n!="exit" else small.colour(a,ox,oy,line=2,sat=1.3)
+        for (o,*r),k in LATER:
+            if o is a:text_(q,*r,**k)
+        D[n]=(q,x,y)
     return D
 r_("iron_","0e0f12 2a2d34 555b66 8b93a0 ccd4de")
 def crop_(im,center=False):

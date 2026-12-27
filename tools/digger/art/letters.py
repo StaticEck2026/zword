@@ -19,10 +19,11 @@ def lit(m,ramp,line,soft=True):
     yy=np.arange(H)[:,None]*np.ones(W);t=(yy-1)/(h-1);n=len(R);i=np.clip(n-2-t*(n-2)+(((yy+np.arange(W)[None])%2)-.5)*.5,1,n-2).astype(int);o[p,:3]=R[i[p]]
     top=p&~s(p,1,0)|p&~s(p,0,1);bot=p&~s(p,-1,0)|p&~s(p,0,-1);k=bot&~top;o[k,:3]=R[np.maximum(i[k]-1,0)];o[p&~s(p,1,0),:3]=R[-1];return o
 def glyph(c,k,ramp,line):
+    "one dot of the letter is one dot of the game (k 1) or two (k 2); two flat tones and a black line"
     m=PLAN[c]
-    for _ in range(k):m=twice(m)
-    q=np.zeros((m.shape[0]+k,m.shape[1]+k),bool)
-    for y in range(1+k):
-        for x in range(1+k):q[y:y+m.shape[0],x:x+m.shape[1]]|=m
-    return lit(m,ramp,line)
+    if k==2:m=twice(m)
+    R=np.clip(np.round(hexs(ramp)/85.),0,3).astype("u1")*85;h,w=m.shape;p=np.pad(m,1);H,W=p.shape;o=np.zeros((H,W,4),"u1");s=lambda a,y,x:np.roll(np.roll(a,y,0),x,1);e=p.copy()
+    for y in(-1,0,1):
+        for x in(-1,0,1):e|=s(p,y,x)
+    o[e]=(0,0,0,255);y=np.arange(H)[:,None]*np.ones(W);n=len(R);o[p,:3]=R[n-2];b=p&(y>h*.62);o[b,:3]=R[n-3];t=p&(y<=h*.2);o[t,:3]=R[n-1];return o.repeat(2,0).repeat(2,1)
 GOLD="6a3006 b06410 e89c20 ffc83c ffe470 fffbd0";ICE="104068 2878b0 4cb0e0 8cdcf8 c8f2ff ffffff";BONE="5e5038 9c8a64 ccba90 ecdfbc fbf4dc ffffff";RED="5a0808 a81c14 e04028 ff7448 ffac80 fff0dc"

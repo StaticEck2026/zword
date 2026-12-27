@@ -68,6 +68,14 @@ impl Paper<'_> {
         } }
     }
 }
+/// Everything stands on the dots of the game, also what moves in smaller steps.
+fn grid(d: &mut [u32]) {
+    for two in d.chunks_exact_mut(WIDE * 2) {
+        let (a, b) = two.split_at_mut(WIDE);
+        for q in a.chunks_exact_mut(2) { q[1] = q[0] }
+        b.copy_from_slice(a);
+    }
+}
 /// What the game remembers.
 pub struct Moment<'a> { pub ram: &'a [u8; 0x800], pub screen: &'a Screen, pub placed: &'a [Figure] }
 impl Moment<'_> {
@@ -110,6 +118,7 @@ impl View {
             0xfe13 => self.pages.card(p, &self.hud, m), 0x890c => self.pages.name(p, &self.hud, &mut self.figures, m, time),
             0x89f7 => self.pages.scores(p, &self.hud, m), 0xfe9e => self.pages.city(p, &self.hud, m, time), _ => {}
         }
+        grid(p.dots);
         if self.light < 1.0 { dim(p, (self.light * 6.0).ceil() / 6.0) }
     }
     /// a cave as it is before anybody has dug in it

@@ -43,24 +43,32 @@ pub fn shine(p: &mut Paper, x: i32, y: i32, r: i32, strong: f32, c: u32) {
     let rr = 1.0 / (r * r) as f32;
     // a table instead of sums for every dot
     let mut t = [[0i32; 3]; 17]; for (i, t) in t.iter_mut().enumerate() { let q = i as f32 / 12.0; *t = [(q * cr * 256.0) as i32, (q * cg * 256.0) as i32, (q * cb * 256.0) as i32] }
-    for j in (y - r).max(0)..(y + r).min(TALL as i32) { for i in (x - r).max(0)..(x + r).min(WIDE as i32) {
+    for j in ((y - r).max(0) & !1..(y + r).min(TALL as i32)).step_by(2) { for i in ((x - r).max(0) & !1..(x + r).min(WIDE as i32)).step_by(2) {
         let d = 1.0 - ((i - x) * (i - x) + (j - y) * (j - y)) as f32 * rr; if d <= 0.0 { continue }
-        let n = (d * d * strong * 12.0 + B4[((j & 3) << 2 | i & 3) as usize]) as usize; if n == 0 { continue }
-        let t = &t[n.min(16)]; let v = &mut p.dots[j as usize * WIDE + i as usize]; let c = *v;
-        let f = |s: u32, k: i32| { let a = (c >> s & 255) as i32; ((a + ((a + 14) * k >> 8)).min(255) as u32) << s };
-        *v = c & 0xff000000 | f(16, t[0]) | f(8, t[1]) | f(0, t[2]);
+        // three rings of light, a pattern of dots between them
+        let n = ((d * d * strong * 4.0 + B4[((j >> 1 & 3) << 2 | i >> 1 & 3) as usize] * 0.8) as usize) * 3; if n == 0 { continue }
+        let t = &t[n.min(16)]; let o = j as usize * WIDE + i as usize;
+        for o in [o, o + 1, o + WIDE, o + WIDE + 1] {
+            let v = &mut p.dots[o]; let c = *v;
+            let f = |s: u32, k: i32| { let a = (c >> s & 255) as i32; ((a + ((a + 14) * k >> 8)).min(255) as u32) << s };
+            *v = c & 0xff000000 | f(16, t[0]) | f(8, t[1]) | f(0, t[2]);
+        }
     } }
 }
 /// the beam of the lamp on Digger's helmet
 pub fn beam(p: &mut Paper, x: i32, y: i32, side: i32) {
-    for j in (y - 74).max(0)..(y + 90).min(TALL as i32) { for k in 0..190 {
-        let i = x + side * k; if i < 0 || i >= WIDE as i32 { continue }
+    for j in ((y - 74).max(0) & !1..(y + 90).min(TALL as i32)).step_by(2) { for k in (0..190).step_by(2) {
+        let i = (x & !1) + side * k; if i < 0 || i >= WIDE as i32 - 1 { continue }
         let (u, v) = (k as f32, (j - y) as f32 - k as f32 * 0.10); let wide = 7.0 + u * 0.40;
         let e = 1.0 - (v / wide) * (v / wide); if e <= 0.0 { continue }
-        let n = (e.min(1.0) * (1.0 - u / 190.0) * 7.0 * 0.62 + B4[((j & 3) << 2 | i & 3) as usize]) as i32; if n <= 0 { continue }
-        let c = &mut p.dots[j as usize * WIDE + i as usize]; let q = *c;
-        let f = |s: u32, k: i32| { let a = (q >> s & 255) as i32; ((a + ((a + 8) * k * n >> 8)).min(255) as u32) << s };
-        *c = q & 0xff000000 | f(16, 34) | f(8, 30) | f(0, 18);
+        // two steps of light with a pattern of dots at their ends
+        let n = (e.min(0.7) * (1.0 - u / 190.0) * 3.2 + B4[((j >> 1 & 3) << 2 | i >> 1 & 3) as usize] * 0.7) as i32 * 2; if n <= 0 { continue }
+        let o = j as usize * WIDE + i as usize;
+        for o in [o, o + 1, o + WIDE, o + WIDE + 1] {
+            let c = &mut p.dots[o]; let q = *c;
+            let f = |s: u32, k: i32| { let a = (q >> s & 255) as i32; ((a + ((a + 8) * k * n >> 8)).min(255) as u32) << s };
+            *c = q & 0xff000000 | f(16, 34) | f(8, 30) | f(0, 18);
+        }
     } }
 }
 impl Life {

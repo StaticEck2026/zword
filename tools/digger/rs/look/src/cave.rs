@@ -52,6 +52,9 @@ const B4: [f32; 16] = [0.031, 0.531, 0.156, 0.656, 0.781, 0.281, 0.906, 0.406, 0
 #[inline] fn top_of(kind: &[u8], up: &[i32], down: &[i32], q: usize) -> i32 { if kind[q] == 0 { if down[q] == 1 { 0 } else { 99 } } else { up[q] } }
 fn smooth(v: f32) -> f32 { let v = v.clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) }
 
+/// one of the five steps of a colour, no pattern
+#[inline] fn step(r: &[u32], v: u8) -> u32 { r[(v as usize * r.len()) >> 8] }
+
 impl Cave {
     pub fn load(number: usize, w: i32, h: i32, figures: &mut Figures) -> Cave {
         let pad = if w < 12 { (13 - w + 1) / 2 } else { 0 }; let w = w + 2 * pad;
@@ -142,80 +145,65 @@ impl Cave {
         let g = |x: i32, y: i32| (y.clamp(0, s as i32 - 1) as usize) * s + x.clamp(0, s as i32 - 1) as usize;
         let mut out = vec![0u32; (BLOCK * BLOCK) as usize];
         let rock = &self.tex[0];
-        for j in 0..BLOCK { for i in 0..BLOCK {
-            let (gx, gy) = (bx * BLOCK + i, by * BLOCK + j); // place in the cave, in fine dots
+        for j in (0..BLOCK).step_by(2) { for i in (0..BLOCK).step_by(2) {
+            // everything is painted in the dots of the game: two by two of ours
+            let (gx, gy) = (bx * BLOCK + i, by * BLOCK + j);
             let (px, py) = (i / FINE + REACH, j / FINE + REACH);
-            // the distance between the dots of the game
-            let (ax, ay) = (if i & 1 == 0 { -1 } else { 1 }, if j & 1 == 0 { -1 } else { 1 });
             let q = g(px, py);
-            let d = sd[q] * 0.5625 + (sd[g(px + ax, py)] + sd[g(px, py + ay)]) * 0.1875 + sd[g(px + ax, py + ay)] * 0.0625;
+            let d = sd[q];
             let (n1, n2, n3) = (self.base.n(0, gx, gy), self.base.n(1, gx, gy), self.base.n(2, gx, gy));
             let t = at(gx, gy);
             let ground = kind[q] == 0 && down[q] <= 4;
             let mut what = AIR; let mut whole = false;
-            if d > if ground { -0.9 } else { -2.4 - (n1 + n3) * 1.3 } {
-                let c = g((px * FINE + (i & 1) + rock.dx[t] as i32) / FINE, (py * FINE + (j & 1) + rock.dy[t] as i32) / FINE);
-                if matches!(kind[c], ROCK | SNOW) { what = ROCK; whole = true }
+            let mut deep = d > 13.0;
+            if d > if ground { -0.9 } else { -2.6 - (n1 + n3) * 1.4 } {
+                let c = g(px + rock.dx[t] as i32 / FINE, py + rock.dy[t] as i32 / FINE);
+                if matches!(kind[c], ROCK | SNOW) { what = ROCK; whole = true; deep = sd[c] > 15.0 + n1 * 3.0 }
             }
             if !whole {
                 let flat = d.abs() < 5.0 && (ground || kind[q] != 0 && up[q] < 7);
                 let c = g(px + (n1 * 3.0 + n3 * 1.2).round() as i32, py + if flat { (n2 * 0.45 + 0.3).floor() } else { (n2 * 3.6 + n3 * 1.6).round() } as i32);
                 what = kind[c]; if what == SNOW { what = ROCK }
             }
-            let o = &mut out[(j * BLOCK + i) as usize];
-            if what == AIR {
+            let c = if what == AIR {
                 // the wall behind, with openings into the distance
-                let (bxx, byy) = (gx + 203, gy + 77);
-                let hole = self.base.n(3, (gx >> 1) + (n1 * 16.0 + n2 * 9.0) as i32, (gy >> 1) + (n2 * 16.0 - n1 * 7.0) as i32) - 0.10 + ((-d) / 26.0 - 0.75).clamp(-0.8, 0.25);
-                let core = self.base.n(3, gx >> 1, gy >> 1) - 0.10 + ((-d) / 26.0 - 0.75).clamp(-0.8, 0.25);
-                let hole = if core < 0.05 + (n1 + n3) * 0.045 { hole.min(-0.002).min((core - 0.05 - (n1 + n3) * 0.045) * 0.3) } else if hole < 0.0 { hole.min(-0.002) } else { hole + (n1 * 0.22).min(0.0) * (1.0 - hole * 3.0).max(0.0) };
-                if hole > 0.0 { continue }
-                let b = at(bxx, byy);
-                let mut v = rock.v[b] as f32 / 256.0 * 0.72 + 0.04;
-                v *= 0.42 + 0.58 * smooth(-d / 13.0);
-                if roof[q] < 26 { v *= 0.62 + roof[q] as f32 / 68.0 }
-                v *= 0.55 + 0.45 * smooth(-hole * 7.0);
-                *o = tone(&self.back[0], v, gx, gy, 0.55) & 0xfeffffff; // may be in front of nothing
-                continue
-            }
-            let (tex, ramps): (&Texture, &[Vec<u32>]) = match what { SOIL => (&self.tex[1], &self.soil), SAND => (&self.tex[2], &self.sand), HEWN => (&self.tex[3], &self.rock), _ => (rock, &self.rock) };
-            let mut v = tex.v[t] as f32 / 256.0;
-            let mut k = tex.k[t] as usize;
-            // round towards the open, lit from above left
-            if d < 7.0 {
-                let (hx, hy) = (sd[g(px + 2, py)] - sd[g(px - 2, py)], sd[g(px, py + 2)] - sd[g(px, py - 2)]);
-                let l = ((hx * 0.40 + hy * 0.75) / 4.0).clamp(-1.0, 0.75);
-                let e = 1.0 - d.max(0.0) / 7.0;
-                v += l * e * if what == ROCK { 0.20 } else { 0.24 };
-                if !whole && what == ROCK { v -= e * 0.12 }
-            }
-            v *= 1.0 - 0.60 * smooth((d - 7.0) / 24.0);
-            // what grows on the ground: strands, hanging down over the edge
-            if what != SAND && kind[g(px, py + if kind[q] == 0 { 2 } else { 0 })] == SNOW && top_of(&kind, &up, &down, q) < 12 {
-                // snow, or sand that has drifted: lies thick, with soft lumps
-                let y = top_of(&kind, &up, &down, q) as f32 - 0.5 + (j & 1) as f32 * 0.5;
-                let deep = 3.6 + n1 * 2.4 + n2 * 1.6 + n3 * 0.5;
-                if y < deep { k = 99; v = (0.98 - (y / deep).powi(2) * 0.46 + (self.tex[4].v[t] as f32 / 256.0 - 0.8) * 0.5).clamp(0.2, 0.99) } else if y < deep + 2.0 { v *= 0.55 }
-            } else if self.cover == 2 && what != SAND {
-                // hoar or lichen: only a thin crust
-                let y = top_of(&kind, &up, &down, q) as f32 - 0.5 + (j & 1) as f32 * 0.5;
-                let deep = 0.9 + n1 * 1.5 + n2 * 1.1 + n3 * 0.6;
-                if y < deep { k = 99; v = (0.86 - y / deep * 0.40 + (n3 - 0.2) * 0.12).clamp(0.15, 0.95) } else if y < deep + 1.0 { v *= 0.72 }
-            } else if self.cover == 1 && what != SAND {
-                let top = if kind[q] == 0 { if down[q] == 1 { 0 } else { 99 } } else { up[q] };
-                if top < 20 {
-                    let c = (gx + (n1 * 2.0) as i32).div_euclid(3); let l = luck(c, 5);
-                    let long = 1.4 + (n1 + 0.75).max(0.0) * 2.2 + l * l * 5.0 + (luck(c.div_euclid(5), 9) - 0.4).max(0.0) * 5.0;
-                    let y = top as f32 - 0.5 + (j & 1) as f32 * 0.5;
-                    let mid = (gx + (n1 * 2.0) as i32).rem_euclid(3);
-                    if y < long && (y < long * 0.6 || mid != 2) {
-                        k = 99;
-                        v = (0.90 - y / long * 0.52 - if mid == 2 { 0.17 } else if mid == 0 { 0.0 } else { 0.06 } + (luck(c, 7) - 0.5) * 0.20 - if y < 0.6 { 0.0 } else { 0.06 }).clamp(0.10, 0.97);
-                    } else if y < long + 1.6 { v *= 0.55 }
+                let core = self.base.n(3, gx >> 1, gy >> 1) - 0.10 + ((-d) / 26.0 - 0.75).clamp(-0.8, 0.7);
+                let b = at(gx + 203, gy + 77);
+                // the opening ends at whole stones too
+                let (hx, hy) = (gx + rock.dx[b] as i32, gy + rock.dy[b] as i32);
+                let hole = self.base.n(3, hx >> 1, hy >> 1) - 0.10 + ((-d) / 26.0 - 0.75).clamp(-0.8, 0.7);
+                if hole > 0.03 && core > -0.12 { continue }
+                let shade = roof[q] < 5 || -d < 3.0 + n1 * 2.0;
+                step(&self.back[shade as usize], rock.v[b]) & 0xfeffffff // the village and the bats may stand before it
+            } else {
+                let (tex, ramps): (&Texture, &[Vec<u32>]) = match what { SOIL => (&self.tex[1], &self.soil), SAND => (&self.tex[2], &self.sand), HEWN => (&self.tex[3], &self.rock), _ => (rock, &self.rock) };
+                let mut v = tex.v[t] as i32;
+                let mut k = tex.k[t] as usize;
+                if what == ROCK || what == HEWN { if deep { k += ramps.len() / 2 } }
+                if !whole {
+                    // earth and sand end in a dark line, sand and earth above it catch the light
+                    let e = kind[g(px + 1, py)] == 0 || kind[g(px - 1, py)] == 0 || kind[g(px, py + 1)] == 0;
+                    if d < 1.7 && up[q] > 1 { v = 10 } else if e || d < 3.0 && up[q] > 2 { v = v.min(60) }
+                    if up[q] <= 1 { v = v.max(170) }
                 }
-            }
-            let r = if k == 99 { &self.moss[0] } else { &ramps[k.min(ramps.len() - 1)] };
-            *o = tone(r, v, gx, gy, 0.55);
+                if what == SOIL && d > 16.0 + n1 * 9.0 + n3 * 3.0 { v -= 51 }
+                let top = top_of(&kind, &up, &down, q);
+                let snow = kind[g(px, py + if kind[q] == 0 { 2 } else { 0 })] == SNOW;
+                let c = (gx / 2 + (n1 * 2.0) as i32).div_euclid(2);
+                let long = if what == SAND { 0.0 } else if snow { 4.0 + n1 * 2.4 + n2 * 1.6 + n3 } else if self.cover == 2 { 1.6 + n1 * 1.6 + n2 * 1.2 } else if self.cover == 1 { 4.6 + (n1 + 0.4).max(0.0) * 2.0 + luck(c, 5).powi(2) * 3.6 } else { 0.0 };
+                let y = top as f32;
+                if y < long {
+                    // what grows on the ground: a bright band with a ragged dark hem
+                    let h = y / long;
+                    v = if y + 1.0 >= long { 60 } else if snow { if h < 0.6 { 230 } else { 170 } } else if y < 1.0 { if luck(c, 7) > 0.45 { 230 } else { 170 } } else if h < 0.55 { if luck(c, 11) > 0.7 { 120 } else { 170 } } else { 120 };
+                    step(&self.moss[0], v.max(0) as u8)
+                } else {
+                    if y < long + 1.0 && long > 0.0 { v = 10 }
+                    step(&ramps[k.min(ramps.len() - 1)], v.clamp(0, 255) as u8)
+                }
+            };
+            let o = (j * BLOCK + i) as usize;
+            for q in [o, o + 1, o + BLOCK as usize, o + BLOCK as usize + 1] { out[q] = c }
         } }
         // masonry, boulders and other fixed things
         let mut lay = |s: &Sheet, x: i32, y: i32| { let (x, y) = (x + s.ox, y + s.oy); for j in (-y).max(0)..s.h.min(BLOCK - y) { for i in (-x).max(0)..s.w.min(BLOCK - x) { let c = s.at(i, j); if c != 0 { out[((y + j) * BLOCK + x + i) as usize] = c } } } };

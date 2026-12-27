@@ -1,7 +1,7 @@
 """Everything drawn -> rs/look/data/art.dat"""
 import zlib,struct,sys;sys.path.insert(0,"..");sys.path.insert(0,".")
 import os;os.chdir(os.path.dirname(os.path.abspath(__file__)))
-from tex import *;import looks
+from tex import *;from scipy import ndimage as ndi;import looks,tex8,small,tiny
 CH={}
 def u16(*v):return struct.pack("<%dH"%len(v),*[int(x)&65535 for x in v])
 def ramp(q):return bytes([len(q)])+np.asarray(q,"u1").tobytes()
@@ -30,9 +30,9 @@ def base():
     r=np.random.default_rng(77);ns=[np.clip(tnoise(256,s,r,o)*110,-127,127).astype("i1") for s,o in((14,3),(14,3),(5,2),(64,2))]
     return b.tobytes()+bytes([len(masks)])+b"".join(np.packbits(m).tobytes() for m in masks)+b"".join(n.tobytes() for n in ns)
 TEX=["round","blunt","soil","sand","ice","crystal","hewn","snow"]
-def tex(n):t=ALL[n]();return b"".join(t[k].tobytes() for k in("v","k","dx","dy"))
+def tex(n):t=tex8.ALL[n]();return b"".join(t[k].tobytes() for k in("v","k","dx","dy"))
 def look(k):
-    L=looks.LOOK[k];return bytes([TEX.index(L["rock"]),L["cover"]])+b"".join(ramps(L[n]) for n in("rock_r","soil_r","sand_r","back_r","moss_r","trim_r"))
+    L=tex8.LOOK[k];return bytes([TEX.index(L["rock"]),L["cover"]])+b"".join(ramps(L[n]) for n in("rock_r","soil_r","sand_r","back_r","moss_r","trim_r"))
 def sheet(a,pal,ox=0,oy=0):
     "colour numbers (0 = hole) and colours 1.."
     return u16(a.shape[1],a.shape[0],ox,oy)+ramp(pal)+a.astype("u1").tobytes()
@@ -100,13 +100,16 @@ def things():
         c,x,y=T.crop(C,-80,-80);add("m%x"%k[1],np.where(c[...,3]>0,c[...,0]//19,0).astype("u1") if bits else c,x,y)
     rock=("ball","chunk","pebble","splinter","hang","rocks","m%x"%0xd6ae,"m%x"%0xd6be,"m%x"%0xd6ce,"m%x"%0xd6de)
     for n in names:
-        a,ox,oy=A[n]
+        a,ox,oy=A[n];a,ox,oy=small.any_(a,ox,oy,line=2 if n.startswith(('gem','tnt','goblet','bone','dart','roll','bundle','ball','pillar','rocks','slab','gate','chunk')) else 0 if n.startswith(('star','light','boom','m','rung')) else 1,thin=1 if n.startswith(('star','pebble','splinter')) else 2)
+        if n in('door',):a=tiny.sign(a)
         if a.ndim==2:L.append(sheet(a,np.array([[i*19]*3 for i in range(1,14)],"u1"),ox,oy));gr_.append(1 if n.startswith(rock) else 2)
         else:L.append(rgba(a,ox,oy));gr_.append(0)
     N_=b"".join(bytes([len(n)])+n.encode()+bytes([g]) for n,g in zip(names,gr_));return sheets(L),u16(len(names))+N_
 def decor():
     import decor as Z;A=Z.decor();L=[]
+    A=tiny.add(A)
     for n,(a,ox,oy,t) in A.items():
+        if n not in tiny.NEW:a,ox,oy=small.any_(a,ox,oy,line=1 if n.startswith(('up_s','up_c','torch','down_stone')) else 0,thin=1 if n.startswith(('web','drop','splash','down_chain','up_ribs')) else 2)
         L.append(sheet(a,np.array([[i*19]*3 for i in range(1,14)],"u1"),ox,oy) if a.ndim==2 else rgba(a,ox,oy))
     return sheets(L),u16(len(A))+b"".join(bytes([len(n)])+n.encode()+bytes([A[n][3]]) for n in A)
 def hud():
@@ -118,10 +121,15 @@ def pages():
         C=dg.cave(k);h=C["head"];m+=u16(C["w"],C["h"])+C["map"].astype("u1").tobytes()
     L=[]
     for n,a in A.items():
+        if n=="logo" or n in("city","basin","frame","jar"):   # smooth=drawn finely: down to the dots of the game
+            a=a.copy();a[...,3]=(a[...,3]>127)*255
+            if n!="logo":a[...,:3]=np.dstack([ndi.median_filter(a[...,k],3) for k in range(3)])
+            a,x_,y_=small.colour(a,0,0,line=2 if n in("logo","jar") else 0,sat=1.35)
+            if x_:a=a[2:-2,2:-2]
         q=a[...,3]>0;ys,xs=np.nonzero(q);y,x=ys.min(),xs.min();ox,oy=(Y.ST and 0,0);L.append(rgba(a[y:ys.max()+1,x:xs.max()+1],x,y))
     return sheets(L),u16(len(A))+b"".join(bytes([len(n)])+n.encode() for n in A),m
 def village():
-    import village as Z;im,l=Z.village();im[:,:,3]=(im[:,:,3]>0)*255;return sheets([rgba(im)]),u16(4,3,8,0,3,18,1,3,28,2,6,15,8,len(l))+b"".join(u16(*(int(v) for v in q)) for q in l)
+    import village as Z;im,l=Z.village();im[:,:,3]=(im[:,:,3]>0)*255;im[...,:3]=np.dstack([ndi.median_filter(im[...,k],3) for k in range(3)]);im,_,_=small.colour(im);return sheets([rgba(im)]),u16(4,3,8,0,3,18,1,3,28,2,6,15,8,len(l))+b"".join(u16(*(int(v) for v in q)) for q in l)
 def job(n):
     if n=="base":return {0:base()}
     if n=="tex":return {1+i:tex(k) for i,k in enumerate(TEX)}
