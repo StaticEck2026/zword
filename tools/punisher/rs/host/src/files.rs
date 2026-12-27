@@ -1,7 +1,7 @@
 //! The game's files straight from the disc image, and what it writes in a folder of the app.
 use std::{collections::*, fs::*, io::*, os::unix::fs::FileExt, path::PathBuf};
 pub enum Open { Disc { at: u64, size: u64, pos: u64 }, Save { file: File } }
-pub struct Files { iso: File, pub disc: BTreeMap<String, (u64, u64)>, saves: PathBuf, pub open: HashMap<u32, Open>, next: u32, pub finds: HashMap<u32, Vec<(String, u64, bool)>> }
+pub struct Files { iso: File, map: Option<&'static [u8]>, pub disc: BTreeMap<String, (u64, u64)>, saves: PathBuf, pub open: HashMap<u32, Open>, next: u32, pub finds: HashMap<u32, Vec<(String, u64, bool)>> }
 /// C:\PUN\Data\x → DATA/X
 pub fn plain(p: &str) -> String {
     let p = p.replace('\\', "/").to_uppercase(); let p = p.strip_prefix("//?/").unwrap_or(&p).to_string(); let p = if p.as_bytes().get(1) == Some(&b':') { p[2..].to_string() } else { p };
@@ -20,9 +20,14 @@ pub fn iso_files(f: &File) -> BTreeMap<String, (u64, u64)> {
 /// the folder on the disc with the program in it, and the program itself
 pub fn program(f: &File) -> Option<(String, Vec<u8>)> { let d = iso_files(f); let (k, &(a, n)) = d.iter().find(|(k, _)| k.ends_with("PUN.EXE"))?; let mut v = vec![0; n as usize]; f.read_exact_at(&mut v, a).ok()?; Some((k[..k.len() - 7].to_string(), v)) }
 impl Files {
-    pub fn new(iso: File, saves: PathBuf) -> Files { let all = iso_files(&iso); let root = all.keys().find(|k| k.ends_with("PUN.EXE")).map(|k| k[..k.len() - 7].to_string()).unwrap_or_default(); let disc = all.into_iter().filter_map(|(k, v)| k.strip_prefix(&root).map(|k| (k.to_string(), v))).collect(); let _ = create_dir_all(&saves); Files { iso, disc, saves, open: HashMap::new(), next: 0x100, finds: HashMap::new() } }
+    pub fn new(iso: File, saves: PathBuf) -> Files { let all = iso_files(&iso); let root = all.keys().find(|k| k.ends_with("PUN.EXE")).map(|k| k[..k.len() - 7].to_string()).unwrap_or_default(); let disc = all.into_iter().filter_map(|(k, v)| k.strip_prefix(&root).map(|k| (k.to_string(), v))).collect(); let _ = create_dir_all(&saves); Files { iso, map: None, disc, saves, open: HashMap::new(), next: 0x100, finds: HashMap::new() } }
     pub fn saves_dir(&self) -> &PathBuf { &self.saves }
     fn save(&self, p: &str) -> PathBuf { self.saves.join(p) }
+    /// a file of the disc without reading it in, where the system can show the image as memory
+    pub fn view(&mut self, p: &str) -> Option<std::borrow::Cow<'static, [u8]>> {
+        let &(a, n) = self.disc.get(p)?; if self.map.is_none() { use std::os::fd::AsRawFd; let len = self.iso.metadata().map(|m| m.len()).unwrap_or(0) as usize; let q = unsafe { libc::mmap(std::ptr::null_mut(), len.max(1), libc::PROT_READ, libc::MAP_SHARED, self.iso.as_raw_fd(), 0) }; self.map = Some(if q == libc::MAP_FAILED { &[] } else { unsafe { std::slice::from_raw_parts(q as *const u8, len) } }) }
+        match self.map.unwrap().get(a as usize..(a + n) as usize) { Some(v) => Some(v.into()), None => self.whole(p).map(|v| v.into()) }
+    }
     pub fn whole(&self, p: &str) -> Option<Vec<u8>> { let &(a, n) = self.disc.get(p)?; let mut v = vec![0; n as usize]; self.iso.read_exact_at(&mut v, a).ok()?; Some(v) }
     /// how: 1 new, 2 always new, 3 existing, 4 open or new, 5 cut to nothing. gives the handle or an error number
     pub fn open(&mut self, path: &str, write: bool, how: u32) -> std::result::Result<u32, u32> {

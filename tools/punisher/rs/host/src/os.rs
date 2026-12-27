@@ -3,7 +3,7 @@ use crate::*;
 use std::time::Instant;
 pub struct Import { pub name: String, pub args: u8, pub run: fn(&mut X) -> u32 }
 pub struct Timer { id: u32, every: u64, next: u64, f: u32, user: u32, again: bool }
-pub struct Mmio { pub data: Vec<u8>, pub pos: usize, pub buf: u32, pub blen: u32, pub start: usize }
+pub struct Mmio { pub data: std::borrow::Cow<'static, [u8]>, pub pos: usize, pub buf: u32, pub blen: u32, pub start: usize }
 pub struct Os {
     start: Instant, pub fake: u64, pub error: u32, pub keys: BTreeMapS, pub reg: HashMap<u32, String>, tls: Vec<Option<u32>>, pub timers: Vec<Timer>, next: u32,
     pub proc_: u32, pub queue: std::collections::VecDeque<(u32, u32, u32)>, cmd: u32, env: u32, pub mmio: HashMap<u32, Mmio>, pub acm: HashMap<u32, sound::Acm>,
@@ -167,19 +167,19 @@ table! {
 "CoCreateInstance" 5 |x| com::create(x);
 "Direct3DCreate8" 1 |x| com::new(x.m, iface::I_D3D8, 1);
 "DirectInput8Create" 5 |x| { let o = com::new(x.m, iface::I_DINPUT8, 1); x.p(x.a(3), o); 0 };
-"_BinkOpen@8" 2 |x| { say!("film {}", x.text(0)); 0 };
-"_BinkNextFrame@4" 1 |_| 0;
-"_BinkCopyToBufferRect@44" 11 |_| 0;
-"_BinkDoFrame@4" 1 |_| 0;
-"_BinkWait@4" 1 |_| 0;
-"_BinkClose@4" 1 |_| 0;
+"_BinkOpen@8" 2 |x| bink::open(x);
+"_BinkNextFrame@4" 1 |x| bink::next(x);
+"_BinkCopyToBufferRect@44" 11 |x| bink::copy(x);
+"_BinkDoFrame@4" 1 |x| bink::frame(x);
+"_BinkWait@4" 1 |x| bink::wait(x);
+"_BinkClose@4" 1 |x| bink::close(x);
 "_BinkSetVolume@12" 3 |_| 0;
 "_BinkSetSoundSystem@8" 2 |_| 1;
 "_BinkOpenDirectSound@4" 1 |_| 0;
 "_BinkSetMemory@8" 2 |_| 0;
 "_BinkSetSoundTrack@8" 2 |_| 0;
 "mmioOpenA" 3 |x| sound::mm_open(x);
-"mmioClose" 2 |x| { w().os.mmio.remove(&x.a(0)); 0 };
+"mmioClose" 2 |x| { if let Some(o) = w().os.mmio.remove(&x.a(0)) { if o.blen == 0x4000 && o.buf != 0 { w().heap.put(o.buf); } } 0 };
 "mmioSeek" 3 |x| sound::mm_seek(x);
 "mmioRead" 3 |x| sound::mm_read(x);
 "mmioDescend" 4 |x| sound::mm_descend(x);
@@ -202,3 +202,10 @@ table! {
 "acmStreamClose" 2 |x| { w().os.acm.remove(&x.a(0)); 0 };
 }
 pub fn find(n: &str) -> Import { match TABLE.iter().find(|t| t.0 == n) { Some(&(_, args, run)) => Import { name: n.into(), args, run }, None => { eprintln!("not there: {n}"); Import { name: n.into(), args: 0, run: |x| unsafe { fail(x.c, x.m, "a missing function") } } } } }
+/// a key goes down or up: the window gets told, as Windows would
+pub fn key(k: u8, down: bool) {
+    let rows: [(u8, &[u8]); 4] = [(2, b"1234567890"), (16, b"QWERTYUIOP"), (30, b"ASDFGHJKL"), (44, b"ZXCVBNM")]; let mut v = 0u32; for (s, t) in rows { if k >= s && ((k - s) as usize) < t.len() { v = t[(k - s) as usize] as u32 } }
+    if v == 0 { v = match k { 1 => 27, 12 => 189, 13 => 187, 14 => 8, 15 => 9, 26 => 219, 27 => 221, 28 | 156 => 13, 29 | 157 => 17, 39 => 186, 40 => 222, 41 => 192, 42 => 16, 54 => 16, 51 => 188, 52 => 190, 53 => 191, 56 | 184 => 18, 57 => 32, 58 => 20, 59..=68 => 112 + k as u32 - 59, 87 => 122, 88 => 123, 200 => 38, 203 => 37, 205 => 39, 208 => 40, 199 => 36, 201 => 33, 207 => 35, 209 => 34, 210 => 45, 211 => 46, 71 => 103, 72 => 104, 73 => 105, 75 => 100, 76 => 101, 77 => 102, 79 => 97, 80 => 98, 81 => 99, 82 => 96, 74 => 109, 78 => 107, 55 => 106, _ => 0 } }
+    let l = 1 | (k as u32 & 127) << 16 | (k as u32 >> 7) << 24; let q = &mut w().os.queue; q.push_back((if down { 0x100 } else { 0x101 }, v, if down { l } else { l | 3 << 30 }));
+    let c = match v { 65..=90 => if w().input.keys[42] || w().input.keys[54] { v } else { v + 32 }, 48..=57 | 32 | 13 | 8 | 27 => v, _ => 0 }; if down && c != 0 && k < 128 { q.push_back((0x102, c, l)) }
+}

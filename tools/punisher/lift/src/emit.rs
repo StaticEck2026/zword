@@ -231,7 +231,7 @@ fn float(i: &Instruction, fl: u8, stat: &mut Stat) -> String {
         Fcomi | Fcomip | Fucomi | Fucomip => { let mut s = format!("{{let a=*st(c,0);let b=*st(c,{});let u=a.is_nan()|b.is_nan();", st(1)); if fl & C != 0 { s += "cf=a<b||u;" } if fl & Z != 0 { s += "zf=a==b||u;" } if fl & P != 0 { s += "pf=u;" } if fl & (S | O | L) != 0 { s += "bad(c,0);" } if matches!(i.mnemonic(), Fcomip | Fucomip) { s += "c.top+=1;" } s + "}" }
         Fnstsw | Fstsw => if mem { format!("s16(m,{},c.fsw as u16);", ea(i)) } else { "c.eax=c.eax&0xffff0000|c.fsw;".into() },
         Fnstcw | Fstcw => format!("s16(m,{},c.cw as u16);", ea(i)), Fldcw => format!("c.cw=l16(m,{}) as u32;", ea(i)),
-        Fninit | Finit => "c.cw=0x37f;c.top=24;".into(), Ffree => String::new(), Fincstp => "c.top+=1;".into(), Fdecstp => "c.top-=1;".into(),
+        Fninit | Finit => "c.cw=0x37f;c.top=24;".into(), Ffree => "c.top+=1;".into(), Fincstp => "c.top+=1;".into(), Fdecstp => "c.top-=1;".into(),
         _ => unknown(i, stat),
     }
 }

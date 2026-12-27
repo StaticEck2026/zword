@@ -1,0 +1,2 @@
+# run.sh NAME ARGS…: a run of the last build in its own folder of saves and pictures; K=1 keeps the saves
+P=.; cd $P; n=$1; shift; mkdir -p r; [ -n "$K" ] || rm -rf r/$n.sav; rm -rf r/$n; mkdir -p r/$n; LP_NUM_THREADS=${LP:-2} timeout ${T:-55} $P/t/rs/${PROF:-quick}/desk iso/game.iso r/$n.sav out=r/$n "$@" > r/$n.txt 2>&1; grep -vE "^\[[0-9]+\] (no setting|texture|Create|file|program|index|image|depth|Check)|^texture" r/$n.txt | tail -${L:-6} | cut -c1-500

@@ -10,6 +10,7 @@ pub mod gpu;
 pub mod gl;
 pub mod shade;
 pub mod input;
+pub mod bink;
 pub mod sound;
 use cpu::*;
 use std::collections::HashMap;
@@ -84,6 +85,7 @@ pub unsafe fn fail(c: &mut Cpu, m: *mut u8, why: &str) -> ! {
     let mut t = format!("STOPPED in picture {}: {why}\neax {:x} ecx {:x} edx {:x} ebx {:x} esp {:x} ebp {:x} esi {:x} edi {:x}\nstack:", w().frame, c.eax, c.ecx, c.edx, c.ebx, c.esp, c.ebp, c.esi, c.edi);
     let mut n = 0; let mut a = c.esp & !3;
     while a < STACK.0 + STACK.1 && n < 40 { let v = l32(m, a); if (0x401000..0x5f5000).contains(&v) && (l8(m, v - 5) == 0xe8 || l8(m, v - 2) == 0xff || l8(m, v - 3) == 0xff || l8(m, v - 6) == 0xff) { t += &format!(" {v:x}"); n += 1 } a += 4 }
+    #[cfg(feature = "trail")] { t += &format!("\nfloat stack {}; open:", c.top as isize); for o in (*(&raw const cpu::OPEN)).iter() { t += &format!(" {:x}/{}", o.0, o.2 as isize) } let mut l = (*(&raw const cpu::LEAKS)).clone(); l.sort_by_key(|x| (-x.2, x.1)); t += "\nleft behind:"; for x in l.iter().take(60) { t += &format!(" {:x}×{}:{}", x.0, x.1, x.2) } }
     if c.step > 0 { t += "\ntrail:"; for k in 0..64 { t += &format!(" {:x}", c.trail[(c.step + k) & 63]) } }
     eprintln!("{t}"); if let Some(f) = ONFAIL { f(&t) } std::process::exit(9)
 }

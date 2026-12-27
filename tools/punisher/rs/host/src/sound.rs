@@ -77,9 +77,9 @@ pub fn method(x: &mut X, k: u32, n: &str, this: u32, id: u32) -> u32 {
 fn mm<'a>(x: &X) -> Option<&'a mut os::Mmio> { w().os.mmio.get_mut(&x.a(0)) }
 fn word(d: &[u8], p: usize) -> u32 { if p + 4 > d.len() { 0 } else { u32::from_le_bytes(d[p..p + 4].try_into().unwrap()) } }
 pub fn mm_open(x: &mut X) -> u32 {
-    let i = x.a(1); let name = x.text(0); let mut o = os::Mmio { data: vec![], pos: 0, buf: 0, blen: 0, start: 0 };
-    if i != 0 && x.r(i + 4) == u32::from_le_bytes(*b"MEM ") { o.data = x.bytes(x.r(i + 28), x.r(i + 20)).to_vec(); o.buf = x.r(i + 28); o.blen = x.r(i + 20) }
-    else { let p = files::plain(&name); if let Some(d) = w().files.whole(&p) { o.data = d } else { let Ok(h) = w().files.open(&name, false, 3) else { say!("no wave {name}"); if i != 0 { x.p(i + 12, 257) } return 0 }; let n = w().files.seek(h, 0, 2).unwrap_or(0); w().files.seek(h, 0, 0); let mut b = vec![0; n as usize]; w().files.read(h, &mut b); w().files.open.remove(&h); o.data = b } }
+    let i = x.a(1); let name = x.text(0); let mut o = os::Mmio { data: vec![].into(), pos: 0, buf: 0, blen: 0, start: 0 };
+    if i != 0 && x.r(i + 4) == u32::from_le_bytes(*b"MEM ") { o.data = x.bytes(x.r(i + 28), x.r(i + 20)).to_vec().into(); o.buf = x.r(i + 28); o.blen = x.r(i + 20) }
+    else { let p = files::plain(&name); if let Some(d) = w().files.view(&p) { o.data = d } else { let Ok(h) = w().files.open(&name, false, 3) else { say!("no wave {name}"); if i != 0 { x.p(i + 12, 257) } return 0 }; let n = w().files.seek(h, 0, 2).unwrap_or(0); w().files.seek(h, 0, 0); let mut b = vec![0; n as usize]; w().files.read(h, &mut b); w().files.open.remove(&h); o.data = b.into() } }
     let h = w().os.id(); w().os.mmio.insert(h, o); h
 }
 pub fn mm_seek(x: &mut X) -> u32 { let Some(o) = mm(x) else { return u32::MAX }; let p = match x.a(2) { 0 => 0, 1 => o.pos as i64, _ => o.data.len() as i64 } + x.a(1) as i32 as i64; o.pos = p.clamp(0, o.data.len() as i64) as usize; o.pos as u32 }
@@ -88,7 +88,8 @@ pub fn mm_descend(x: &mut X) -> u32 {
     let Some(o) = mm(x) else { return 5 }; let (ck, up, how) = (x.a(1), x.a(2), x.a(3)); let end = if up != 0 { (x.r(up + 12) + x.r(up + 4)) as usize } else { o.data.len() }.min(o.data.len());
     let (id, kind) = (x.r(ck), x.r(ck + 8)); let riff = u32::from_le_bytes(*b"RIFF"); let list = u32::from_le_bytes(*b"LIST");
     let (want, sub) = match how & 0x70 { 0x20 => (riff, kind), 0x40 => (list, kind), 0x10 => (id, 0), _ => (0, 0) };
-    loop { if o.pos + 8 > end { return 265 } let (i, n) = (word(&o.data, o.pos), word(&o.data, o.pos + 4)); let t = if i == riff || i == list { word(&o.data, o.pos + 8) } else { 0 };
+    loop { if o.pos + 8 > end { return 265 } let (i, n) = (word(&o.data, o.pos), word(&o.data, o.pos + 4)); if i == 0 && n == 0 { return 265 } // blanked files: nothing further on either
+        let t = if i == riff || i == list { word(&o.data, o.pos + 8) } else { 0 };
         if want == 0 || i == want && (sub == 0 || sub == t) { x.p(ck, i); x.p(ck + 4, n); x.p(ck + 8, t); x.p(ck + 12, o.pos as u32 + 8); x.p(ck + 16, 0); o.pos += if t != 0 { 12 } else { 8 }; return 0 }
         o.pos += 8 + (n as usize + 1 & !1) }
 }

@@ -5,7 +5,7 @@ use std::ffi::{c_void, CString};
 struct Program { id: u32, last: Vec<f32>, lastc: Vec<f32>, lastp: Vec<f32>, lastb: Vec<f32>, lastw: Vec<f32>, u: i32, b: i32, vc: i32, pc: i32, w: i32, used: usize }
 #[derive(Default)] pub struct Gpu {
     pub gl: Option<Gl>, pub draws: u32, pub programs: HashMap<Key, usize>, list: Vec<Program>, now: usize, back: u32, depth: u32, w: u32, h: u32, fbo: HashMap<(u32, u32, u32), u32>, zbufs: HashMap<u32, u32>, bound: u32, tw: u32, th: u32, samplers: HashMap<[u32; 6], u32>, on: [u32; 8], onsam: [u32; 8],
-    ring: [(u32, usize); 2], attrs: u32, arr: Option<(u32, u32, u32, u32)>, elem: u32, cache: Vec<u32>, s3tc: bool, aniso: bool, pub scale: f32, blit: u32, ramp: u32, gamma_on: bool, temp: u32, last_key: Option<(Vec<u32>, usize)>, pub trace: bool, pub shots: Vec<String>, line: String, pub triangles: u32,
+    ring: [(u32, usize); 2], attrs: u32, arr: Option<(u32, u32, u32, u32)>, elem: u32, cache: Vec<u32>, s3tc: bool, aniso: bool, pub scale: f32, blit: u32, ramp: u32, gamma_on: bool, temp: u32, last_key: Option<(Vec<u32>, usize)>, pub trace: bool, pub mute: bool, join: Vec<u16>, joined: (u32, u32, u32), pub calls: u32, pub shots: Vec<String>, line: String, pub triangles: u32,
 }
 pub enum Source { Plain { start: u32 }, Index { min: u32, count: u32, start: u32 }, Given { mem: u32, stride: u32 }, GivenIndex { min: u32, count: u32, index: u32, wide: bool, mem: u32, stride: u32 } }
 pub fn times(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] { let mut r = [0.; 16]; for i in 0..4 { for j in 0..4 { r[4 * i + j] = a[4 * i] * b[j] + a[4 * i + 1] * b[4 + j] + a[4 * i + 2] * b[8 + j] + a[4 * i + 3] * b[12 + j] } } r }
@@ -13,7 +13,7 @@ fn turn(m: &[f32; 16]) -> [f32; 16] { let mut r = [0.; 16]; for i in 0..4 { for 
 const RING: usize = 8 << 20;
 fn rgba(c: u32) -> [f32; 4] { [(c >> 16 & 255) as f32 / 255., (c >> 8 & 255) as f32 / 255., (c & 255) as f32 / 255., (c >> 24) as f32 / 255.] }
 impl Gpu {
-    pub unsafe fn start(&mut self, gl: Gl) {
+    pub unsafe fn start(&mut self, gl: Gl) { (gl.Enable)(0x8d69);
         self.gl = Some(gl); let mut v = [0u32; 1]; let mut va = 0; (gl.GenVertexArrays)(1, &mut va); (gl.BindVertexArray)(va);
         let e = (gl.GetString)(0x1f03); let e = if e.is_null() { String::new() } else { std::ffi::CStr::from_ptr(e as _).to_string_lossy().to_string() }; self.s3tc = e.contains("texture_compression_s3tc") || e.contains("texture_compression_dxt1") && e.contains("dxt5"); self.aniso = e.contains("filter_anisotropic");
         let r = (gl.GetString)(0x1f01); if !r.is_null() { eprintln!("drawing with {:?}, s3tc {}", std::ffi::CStr::from_ptr(r as _), self.s3tc) }
@@ -21,7 +21,7 @@ impl Gpu {
         if self.scale == 0. { self.scale = 1. } (gl.PixelStorei)(0xcf5, 1); (gl.PixelStorei)(0xd05, 1); self.size(self.w.max(16), self.h.max(16));
     }
     unsafe fn storage(gl: &Gl, w: u32, h: u32) -> u32 { let mut t = 0; (gl.GenTextures)(1, &mut t); (gl.ActiveTexture)(0x84c0); (gl.BindTexture)(0xde1, t); (gl.TexStorage2D)(0xde1, 1, 0x8058, w as i32, h as i32); for (k, v) in [(0x2801, 0x2601), (0x2800, 0x2601), (0x2802, 0x812f), (0x2803, 0x812f)] { (gl.TexParameteri)(0xde1, k, v) } t }
-    pub fn size(&mut self, w: u32, h: u32) { self.w = w; self.h = h; let Some(gl) = self.gl else { return }; unsafe {
+    pub fn size(&mut self, w: u32, h: u32) { self.flush(); self.w = w; self.h = h; let Some(gl) = self.gl else { return }; unsafe {
         for f in self.fbo.values() { (gl.DeleteFramebuffers)(1, f) } self.fbo.clear(); for z in self.zbufs.values() { (gl.DeleteRenderbuffers)(1, z) } self.zbufs.clear(); if self.back != 0 { (gl.DeleteTextures)(1, &self.back) }
         let (a, b) = self.real(w, h); self.back = Self::storage(&gl, a, b); self.on = [0; 8]; self.depth = 0; self.bound = u32::MAX; self.bind(0, 1, 0, w, h); (gl.ClearColor)(0., 0., 0., 1.); (gl.Clear)(0x4000);
     } }
@@ -37,8 +37,8 @@ impl Gpu {
         };
         if f != self.bound { (gl.BindFramebuffer)(0x8d40, f); self.bound = f } self.tw = w; self.th = h;
     }
-    pub fn drop_tex(&mut self, t: &TexGl) { let Some(gl) = self.gl else { return }; if t.name != 0 { unsafe { let n = t.name; let dead: Vec<_> = self.fbo.iter().filter(|(k, _)| k.0 == n).map(|(k, v)| (*k, *v)).collect(); for (k, v) in dead { (gl.DeleteFramebuffers)(1, &v); self.fbo.remove(&k); if self.bound == v { self.bound = u32::MAX } } (gl.DeleteTextures)(1, &n); for o in self.on.iter_mut() { if *o == n { *o = 0 } } } } }
-    pub fn drop_buf(&mut self, b: u32) { let Some(gl) = self.gl else { return }; if b != 0 { unsafe { (gl.DeleteBuffers)(1, &b) } self.arr = None; self.elem = 0 } }
+    pub fn drop_tex(&mut self, t: &TexGl) { self.flush(); let Some(gl) = self.gl else { return }; if t.name != 0 { unsafe { let n = t.name; let dead: Vec<_> = self.fbo.iter().filter(|(k, _)| k.0 == n).map(|(k, v)| (*k, *v)).collect(); for (k, v) in dead { (gl.DeleteFramebuffers)(1, &v); self.fbo.remove(&k); if self.bound == v { self.bound = u32::MAX } } (gl.DeleteTextures)(1, &n); for o in self.on.iter_mut() { if *o == n { *o = 0 } } } } }
+    pub fn drop_buf(&mut self, b: u32) { self.flush(); let Some(gl) = self.gl else { return }; if b != 0 { unsafe { (gl.DeleteBuffers)(1, &b) } self.arr = None; self.elem = 0 } }
     pub fn gamma(&mut self, g: &[u8]) { let Some(gl) = self.gl else { return }; let mut p = vec![0u8; 1024]; let mut on = false; for i in 0..256 { for c in 0..3 { let v = u16::from_le_bytes([g[512 * c + 2 * i], g[512 * c + 2 * i + 1]]) >> 8; p[4 * i + c] = v as u8; if (v as i32 - i as i32).abs() > 1 { on = true } } p[4 * i + 3] = 255 } self.gamma_on = on; unsafe { if self.ramp == 0 { self.ramp = Self::storage(&gl, 256, 1) } (gl.ActiveTexture)(0x84c0); (gl.BindTexture)(0xde1, self.ramp); self.on[0] = 0; (gl.TexSubImage2D)(0xde1, 0, 0, 0, 256, 1, 0x1908, 0x1401, p.as_ptr() as _) } }
     unsafe fn compile(gl: &Gl, v: &str, f: &str) -> u32 {
         let p = (gl.CreateProgram)(); for (k, t) in [(0x8b31, v), (0x8b30, f)] { let s = (gl.CreateShader)(k); let c = CString::new(t).unwrap(); let q = c.as_ptr(); (gl.ShaderSource)(s, 1, &q, std::ptr::null()); (gl.CompileShader)(s); let mut ok = 0; (gl.GetShaderiv)(s, 0x8b81, &mut ok); if ok == 0 { let mut b = vec![0u8; 4000]; let mut n = 0; (gl.GetShaderInfoLog)(s, 4000, &mut n, b.as_mut_ptr() as _); eprintln!("SHADER: {}\n{t}", String::from_utf8_lossy(&b[..n.max(0) as usize])) } (gl.AttachShader)(p, s); (gl.DeleteShader)(s) }
@@ -48,6 +48,8 @@ impl Gpu {
     unsafe fn stream(&mut self, k: usize, d: &[u8], align: usize) -> usize { let gl = self.gl.unwrap(); let t = [0x8892, 0x8893][k]; (gl.BindBuffer)(t, self.ring[k].0); if k == 1 { self.elem = self.ring[1].0 } let mut at = self.ring[k].1.div_ceil(align) * align; if at + d.len() > RING { (gl.BufferData)(t, RING.max(d.len()) as isize, std::ptr::null(), 0x88e0); at = 0 } let p = (gl.MapBufferRange)(t, at as isize, d.len().max(1) as isize, 0x2 | 0x4 | 0x20); if p.is_null() { (gl.BufferSubData)(t, at as isize, d.len() as isize, d.as_ptr() as _) } else { std::ptr::copy_nonoverlapping(d.as_ptr(), p as *mut u8, d.len()); (gl.UnmapBuffer)(t); } self.ring[k].1 = at + d.len(); at }
     unsafe fn cap(&mut self, slot: usize, c: u32, on: bool) { if self.cache[slot] != on as u32 { self.cache[slot] = on as u32; let gl = self.gl.unwrap(); if on { (gl.Enable)(c) } else { (gl.Disable)(c) } } }
     fn fresh(&mut self, slot: usize, v: u32) -> bool { if self.cache[slot] != v { self.cache[slot] = v; true } else { false } }
+    /// draws with the same settings wait here and go out together, strips parted by 65535
+    pub fn flush(&mut self) { if self.join.is_empty() { return } let Some(gl) = self.gl else { return }; unsafe { let v = std::mem::take(&mut self.join); let at = self.stream(1, std::slice::from_raw_parts(v.as_ptr() as *const u8, v.len() * 2), 4); (gl.DrawElements)([0, 0, 1, 3, 4, 5, 6][self.joined.0 as usize % 7], v.len() as i32, 0x1403, at as *const c_void); self.join = v; self.join.clear(); self.calls += 1 } }
     /// after somebody else has drawn
     pub fn forget(&mut self) { self.cache = vec![0xdead_beef; 64]; self.arr = None; self.attrs = 0; self.elem = 0; self.now = usize::MAX; self.on = [0; 8]; self.onsam = [0; 8]; self.bound = u32::MAX; self.last_key = None }
     /// the finished picture onto the window, as large as fits
@@ -99,7 +101,7 @@ unsafe fn aim(d: &mut D3d) {
 }
 
 fn view(g: &mut Gpu, v: &[f32; 6]) { let gl = g.gl.unwrap(); let big = g.tw == g.w && g.th == g.h; let k = if big { g.scale } else { 1. }; let r = [(v[0] * k).round() as i32, (v[1] * k).round() as i32, (v[2] * k).round() as i32, (v[3] * k).round() as i32]; if g.fresh(0, r[0] as u32 | (r[1] as u32) << 16) | g.fresh(1, r[2] as u32 | (r[3] as u32) << 16) { unsafe { (gl.Viewport)(r[0], r[1], r[2], r[3]) } } if g.fresh(2, v[4].to_bits()) | g.fresh(3, v[5].to_bits()) { unsafe { (gl.DepthRangef)(v[4], v[5]) } } }
-pub fn clear(d: &mut D3d, rects: &[[i32; 4]], flags: u32, color: u32, z: f32, st: u32) {
+pub fn clear(d: &mut D3d, rects: &[[i32; 4]], flags: u32, color: u32, z: f32, st: u32) { d.gpu.flush(); d.changed = 1;
     if d.gpu.gl.is_none() { return } unsafe {
         let gl = d.gpu.gl.unwrap(); if d.gpu.cache.is_empty() { d.gpu.forget() } aim(d); let g = &mut d.gpu; let big = g.tw == g.w && g.th == g.h; let k = if big { g.scale } else { 1. }; if g.trace { g.line += &format!("clear {flags} {color:x} on {}\n", g.bound) }
         let v = d.s.view; let whole = [v[0] as i32, v[1] as i32, (v[0] + v[2]) as i32, (v[1] + v[3]) as i32]; let c = rgba(color); let mut b = 0; if flags & 1 != 0 { b |= 0x4000; (gl.ClearColor)(c[0], c[1], c[2], c[3]); (gl.ColorMask)(1, 1, 1, 1); g.cache[4] = 0xdead } if flags & 2 != 0 { b |= 0x100; (gl.ClearDepthf)(z); (gl.DepthMask)(1); g.cache[5] = 1 } if flags & 4 != 0 { b |= 0x400; (gl.ClearStencil)(st as i32); (gl.StencilMask)(255); g.cache[6] = 0xdead }
@@ -107,15 +109,15 @@ pub fn clear(d: &mut D3d, rects: &[[i32; 4]], flags: u32, color: u32, z: f32, st
         for r in list { if r[2] <= r[0] || r[3] <= r[1] { continue } let all = r[0] == 0 && r[1] == 0 && r[2] as u32 >= g.tw && r[3] as u32 >= g.th; if all { (gl.Disable)(0xc11) } else { (gl.Enable)(0xc11); (gl.Scissor)((r[0] as f32 * k) as i32, (r[1] as f32 * k) as i32, ((r[2] - r[0]) as f32 * k).ceil() as i32, ((r[3] - r[1]) as f32 * k).ceil() as i32) } (gl.Clear)(b) } (gl.Disable)(0xc11);
     }
 }
-pub fn present(d: &mut D3d) { let g = &mut d.gpu; if g.trace { g.shots.push(std::mem::take(&mut g.line)) } }
+pub fn present(d: &mut D3d) { d.gpu.flush(); d.changed = 1; let g = &mut d.gpu; if g.trace { g.shots.push(std::mem::take(&mut g.line)) } }
 pub fn read_back(d: &mut D3d, b: &mut [u8], wi: u32, h: u32, f: u32) { let t = d.back; if t == 0 { return } let id = unsafe { l32(w().m, t + 4) }; read_surface(d, id, b, wi, h, f) }
-pub fn read_surface(d: &mut D3d, a: u32, b: &mut [u8], wi: u32, h: u32, f: u32) {
+pub fn read_surface(d: &mut D3d, a: u32, b: &mut [u8], wi: u32, h: u32, f: u32) { d.gpu.flush(); d.changed = 1;
     let Some(gl) = d.gpu.gl else { return }; unsafe {
         let (sw, sh, place) = { let s = &d.surf[&a]; (s.w, s.h, s.place) }; let (c, l) = match place { Where::Tex(t, l) => (ready(d, w().m, t), l), _ => (0, 0) }; d.gpu.bind(c, 0, l, sw, sh); let (rw, rh) = if sw == d.gpu.w && sh == d.gpu.h { d.gpu.real(sw, sh) } else { (sw, sh) }; let mut v = vec![0u8; (rw * rh * 4) as usize]; (gl.ReadPixels)(0, 0, rw as i32, rh as i32, 0x1908, 0x1401, v.as_mut_ptr() as _);
         let p = measure(f, wi, h).0 as usize; for y in 0..h.min(sh) as usize { for x in 0..wi.min(sw) as usize { let q = (y * rh as usize / sh as usize * rw as usize + x * rw as usize / sw as usize) * 4; let (r, g, bl, al) = (v[q] as u32, v[q + 1] as u32, v[q + 2] as u32, v[q + 3] as u32); match f { 21 | 22 => b[y * p + 4 * x..y * p + 4 * x + 4].copy_from_slice(&(al << 24 | r << 16 | g << 8 | bl).to_le_bytes()), 23 => b[y * p + 2 * x..y * p + 2 * x + 2].copy_from_slice(&((r >> 3 << 11 | g >> 2 << 5 | bl >> 3) as u16).to_le_bytes()), 24 | 25 => b[y * p + 2 * x..y * p + 2 * x + 2].copy_from_slice(&((al >> 7 << 15 | r >> 3 << 10 | g >> 3 << 5 | bl >> 3) as u16).to_le_bytes()), _ => {} } } }
     }
 }
-pub fn copy(d: &mut D3d, a: u32, b: u32, r: &[([u32; 4], [u32; 2])]) {
+pub fn copy(d: &mut D3d, a: u32, b: u32, r: &[([u32; 4], [u32; 2])]) { d.gpu.flush(); d.changed = 1;
     let Some(gl) = d.gpu.gl else { return }; unsafe {
         let mut go = |i: u32| { let (sw, sh, place) = { let s = &d.surf[&i]; (s.w, s.h, s.place) }; let (c, l) = match place { Where::Tex(t, l) => (ready(d, w().m, t), l), _ => (0, 0) }; d.gpu.bind(c, 0, l, sw, sh); let k = if sw == d.gpu.w && sh == d.gpu.h { d.gpu.scale } else { 1. }; (d.gpu.bound, k) };
         let (from, k) = go(a); let (to, j) = go(b); (gl.BindFramebuffer)(0x8ca8, from); (gl.BindFramebuffer)(0x8ca9, to); (gl.Disable)(0xc11); (gl.ColorMask)(1, 1, 1, 1); if d.gpu.cache.is_empty() { d.gpu.forget() } d.gpu.cache[4] = 0xdead;
@@ -127,7 +129,11 @@ unsafe fn attribute(gl: &Gl, r: u32, n: i32, kind: u32, stride: u32, at: usize) 
 /// what a Direct3D vertex program reads: (register, place, numbers, kind, D3D type) for every stream
 fn declaration(v: &[u32]) -> Vec<(u32, u32, u32, i32, u32, u32)> { let mut r = vec![]; let (mut s, mut o) = (0, 0); for &t in v { match t >> 29 { 1 => { s = t & 15; o = 0 } 2 => { if t >> 28 & 1 != 0 { o += (t >> 16 & 15) * 4; continue } let k = t >> 16 & 15; let (n, kind, size) = [(1, 0, 4), (2, 0, 8), (3, 0, 12), (4, 0, 16), (4, 1, 4), (4, 2, 4), (2, 3, 4), (4, 3, 8)][k as usize & 7]; r.push((s, t & 31, o, n, kind, k)); o += size } _ => {} } } r }
 pub fn draw(d: &mut D3d, m: *mut u8, kind: u32, src: Source, prims: u32) {
-    d.gpu.draws += 1; d.gpu.triangles += prims; if d.gpu.gl.is_none() || prims == 0 { return } unsafe {
+    d.gpu.draws += 1; d.gpu.triangles += prims; if d.gpu.gl.is_none() || prims == 0 || d.gpu.mute { return } unsafe {
+        // plain indexed strips and lists from buffers that stay as they are can be joined
+        let plain = if let Source::Index { start, .. } = &src { let (b, _) = d.s.index; match (d.buf.get(&d.s.stream[0].0), d.buf.get(&b)) { (Some(v), Some(i)) if (kind == 4 || kind == 5) && d.s.vs & 1 == 0 && v.usage & 0x200 == 0 && i.fmt != 102 => { let n = if kind == 4 { prims * 3 } else { prims + 2 }; if (start + n) * 2 <= i.len { Some((i.mem + start * 2, n)) } else { None } } _ => None } } else { None };
+        if let Some((p, n)) = plain { if d.changed == 0 && !d.gpu.join.is_empty() && d.gpu.joined == (kind, d.s.index.0, d.s.index.1) && d.gpu.join.len() < 200_000 { if kind == 5 { d.gpu.join.push(0xffff) } let from = m.add(p as usize) as *const u16; let to = &mut d.gpu.join; to.reserve(n as usize); std::ptr::copy_nonoverlapping(from, to.as_mut_ptr().add(to.len()), n as usize); to.set_len(to.len() + n as usize); return } }
+        d.gpu.flush(); d.changed = 0;
         let gl = d.gpu.gl.unwrap(); if d.gpu.cache.is_empty() { d.gpu.forget() } aim(d);
         let n = match kind { 1 => prims, 2 => prims * 2, 3 => prims + 1, 4 => prims * 3, _ => prims + 2 }; let mode = [0, 0, 1, 3, 4, 5, 6][kind as usize % 7];
         // ------------------------------------------------ textures
@@ -174,7 +180,7 @@ pub fn draw(d: &mut D3d, m: *mut u8, kind: u32, src: Source, prims: u32) {
         g.cap(16, 0xb90, rs[52] != 0); if rs[52] != 0 { if g.fresh(17, rs[56] | rs[57] << 8 | rs[58] << 16) { (gl.StencilFunc)(0x200 + rs[56].clamp(1, 8) - 1, rs[57] as i32, rs[58]) } let o = |v: u32| [0x1e00, 0x1e00, 0, 0x1e01, 0x1e02, 0x1e03, 0x150a, 0x8507, 0x8508][v as usize % 9]; if g.fresh(18, rs[53] | rs[54] << 8 | rs[55] << 16) { (gl.StencilOp)(o(rs[53]), o(rs[54]), o(rs[55])) } if g.fresh(6, rs[59]) { (gl.StencilMask)(rs[59]) } }
         if rs[8] != 3 { once(format!("fill mode {}", rs[8])) } if rs[152] != 0 { once("clip planes".into()) }
         // ------------------------------------------------ vertices
-        let (first, verts, base) = match src { Source::Plain { start } => (start, n, 0), Source::Index { min, count, .. } => (min + d.s.index.1, count, d.s.index.1), Source::Given { .. } => (0, n, 0), Source::GivenIndex { min, count, .. } => (min, count, 0) };
+        let (first, verts, base) = match src { Source::Plain { start } => (start, n, 0), Source::Index { min, count, .. } => if plain.is_some() { (d.s.index.1, min + count, 0) } else { (min + d.s.index.1, count, d.s.index.1) }, Source::Given { .. } => (0, n, 0), Source::GivenIndex { min, count, .. } => (min, count, 0) };
         let mut shift = 0i64; // vertex numbers as drawn = numbers as given + shift
         if let Source::Given { mem, stride } | Source::GivenIndex { mem, stride, .. } = src {
             let data = bytes(m, mem + first * stride, verts * stride); let at = d.gpu.stream(0, data, stride.max(4) as usize); let (l, _) = layout(fvf); let sel = l.iter().fold(0, |a, e| a | 1 << e.0); enable(&gl, &mut d.gpu, sel); for (r, o, n, k) in l { attribute(&gl, r, n, k, stride, at + o as usize) } defaults(&gl, sel); d.gpu.arr = None; shift = -(first as i64);
@@ -184,7 +190,9 @@ pub fn draw(d: &mut D3d, m: *mut u8, kind: u32, src: Source, prims: u32) {
         } else {
             let (b, stride) = d.s.stream[0]; let (name, at) = vertices(d, m, b, stride, first, verts); shift = -(first as i64); let same = d.gpu.arr == Some((name, at as u32, stride, fvf)); if !same { let (l, _) = layout(fvf); let sel = l.iter().fold(0, |a, e| a | 1 << e.0); enable(&gl, &mut d.gpu, sel); (gl.BindBuffer)(0x8892, name); for (r, o, n, k) in l { attribute(&gl, r, n, k, stride, at + o as usize) } defaults(&gl, sel); d.gpu.arr = Some((name, at as u32, stride, fvf)) }
         }
-        if d.gpu.trace { let t = format!("draw {kind} ×{prims} prog {which} fvf {:x} ps {:x} tex {:?} on {} blend {}:{}:{} z {}{} test {}:{} fog {} vb {} {}×{} cull {} cw {} fac {:x} lit {} view {:?} st {:?}\n", d.s.vs, d.s.ps, d.s.tex, d.gpu.bound, rs[27], rs[19], rs[20], rs[7], rs[14], rs[15], rs[24], rs[28], d.s.stream[0].0, first, verts, rs[22], rs[168], rs[60], rs[137], d.s.view, d.s.tss[0][1..7].to_vec()); d.gpu.line += &t }
+        if d.gpu.trace { let t = format!("draw {kind} ×{prims} prog {which} fvf {:x} ps {:x} tex {:?} on {} blend {}:{}:{} z {}{} test {}:{} fog {} vb {} {}×{} cull {} cw {} fac {:x} lit {} view {:?} st {:?}\n", d.s.vs, d.s.ps, d.s.tex, d.gpu.bound, rs[27], rs[19], rs[20], rs[7], rs[14], rs[15], rs[24], rs[28], d.s.stream[0].0, first, verts, rs[22], rs[168], rs[60], rs[137], d.s.view, d.s.tss[0][1..7].to_vec()); d.gpu.line += &t; if rs[137] != 0 { let l: Vec<String> = d.s.lights.iter().map(|(k, l)| format!("{k}:{} {:.2?}", l.1, l.0.v.iter().enumerate().map(|(i, v)| if i == 0 { *v as f32 } else { f32::from_bits(*v) }).collect::<Vec<_>>())).collect(); if let (Source::Index { min, .. } | Source::Plain { start: min }, Some(b)) = (&src, d.buf.get(&d.s.stream[0].0)) { let k = b.mem + (min + d.s.index.1) * d.s.stream[0].1; let v: Vec<f32> = (0..d.s.stream[0].1 / 4).map(|i| lf32(m, k + 4 * i)).collect(); d.gpu.line += &format!("  vertex {v:.3?} blend {} world {:.2?} {:.2?} view {:.2?}\n", rs[151], d.s.matrix(256), d.s.matrix(257), d.s.matrix(2)) } let mt: Vec<f32> = d.s.material.iter().map(|v| f32::from_bits(*v)).collect(); d.gpu.line += &format!("  light ambient {:x} sources {} {} {} {} v {} spec {} norm {} material {mt:.2?} {}\n", rs[139], rs[145], rs[146], rs[147], rs[148], rs[141], rs[29], rs[143], l.join(" ")) } }
+        if let Some((p, n)) = plain { d.gpu.joined = (kind, d.s.index.0, d.s.index.1); let from = m.add(p as usize) as *const u16; let to = &mut d.gpu.join; to.reserve(n as usize); std::ptr::copy_nonoverlapping(from, to.as_mut_ptr(), n as usize); to.set_len(n as usize); if d.gpu.trace { d.gpu.flush(); d.changed = 1 } return }
+        d.gpu.calls += 1;
         match src {
             Source::Plain { .. } | Source::Given { .. } => (gl.DrawArrays)(mode, 0, n as i32),
             Source::Index { min, start, .. } => { let (b, _) = d.s.index; let Some(i) = d.buf.get(&b) else { return }; let wide = i.fmt == 102; let z = if wide { 4 } else { 2 }; let _ = base; if start * z + n * z > i.len { once(format!("indices beyond the end {start}+{n} of {}", i.len / z)); return }

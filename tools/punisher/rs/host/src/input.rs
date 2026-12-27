@@ -4,7 +4,7 @@ pub struct Input { pub keys: [bool; 256], pub mouse: [i32; 3], pub buttons: [boo
 #[derive(Default, Clone, Copy)] pub struct Pad { pub there: bool, pub axes: [f32; 6], pub hat: i32, pub buttons: u32 }
 impl Input {
     pub fn new() -> Input { Input { keys: [false; 256], mouse: [0; 3], buttons: [false; 8], pad: Pad { hat: -1, ..Default::default() }, events: vec![], count: 0, format: HashMap::new(), size: HashMap::new() } }
-    pub fn key(&mut self, k: u8, down: bool) { if self.keys[k as usize] != down { self.keys[k as usize] = down; self.count += 1; self.events.push((1, k as u32, if down { 0x80 } else { 0 })) } }
+    pub fn key(&mut self, k: u8, down: bool) { if self.keys[k as usize] != down { self.keys[k as usize] = down; self.count += 1; self.events.push((1, k as u32, if down { 0x80 } else { 0 })); os::key(k, down) } }
     pub fn button(&mut self, k: usize, down: bool) { if self.buttons[k] != down { self.buttons[k] = down; self.count += 1; self.events.push((2, 12 + k as u32, if down { 0x80 } else { 0 })) } }
     pub fn motion(&mut self, x: i32, y: i32, z: i32) { for (k, v) in [x, y, z].into_iter().enumerate() { if v != 0 { self.mouse[k] += v; self.count += 1; self.events.push((2, 4 * k as u32, v as u32)) } } }
 }

@@ -11,7 +11,18 @@ pub struct Cpu {
     pub trail: [u32; 64], pub step: usize,
 }
 #[cfg(feature = "trail")]
-#[inline(always)] pub unsafe fn enter(c: &mut Cpu, a: u32) { c.trail[c.step & 63] = a; c.step += 1; }
+#[inline(always)] pub unsafe fn enter(c: &mut Cpu, a: u32) { c.trail[c.step & 63] = a; c.step += 1; leak(c, a) }
+/// finds the routine that leaves values on the float stack: (routine, its esp, top) for everything still running
+#[cfg(feature = "trail")] pub static mut OPEN: Vec<(u32, u32, usize)> = vec![];
+#[cfg(feature = "trail")] pub static mut LEAKS: Vec<(u32, u32, isize)> = vec![];
+#[cfg(feature = "trail")]
+unsafe fn leak(c: &mut Cpu, a: u32) {
+    let o = &mut *(&raw mut OPEN); let mut last = None;
+    while let Some(&(f, e, t)) = o.last() { if e <= c.esp { last = Some((f, t)); o.pop(); } else { break } }
+    // a routine came back and the next one starts with more than one value above what was there before
+    if let Some((f, t)) = last { let d = t as isize - c.top as isize; if d > 0 { let l = &mut *(&raw mut LEAKS); if let Some(x) = l.iter_mut().find(|x| x.0 == f && x.2 == d) { x.1 += 1 } else { l.push((f, 1, d)) } } }
+    if c.esp > 0x1800000 && c.esp < 0x1c00000 { o.push((a, c.esp, c.top)) }
+}
 #[cfg(not(feature = "trail"))]
 #[inline(always)] pub unsafe fn enter(_c: &mut Cpu, _a: u32) {}
 #[cold] #[inline(never)] pub unsafe fn bad(c: &mut Cpu, a: u32) { (c.bad)(c, a) }

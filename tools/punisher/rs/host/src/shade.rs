@@ -65,6 +65,7 @@ fn ending(k: &Key) -> String {
     let mut s = String::new();
     match k.test { 0 | 8 => {} 1 => s += "discard;", t => { let c = ["", "", ">=", "!=", ">", "<=", "==", "<"][t as usize]; write!(s, "if(floor(cur.a*255.0+0.5){c}u[34].x)discard;").unwrap() } }
     if k.fog != 0 { write!(s, "cur.rgb=mix(u[32].rgb,cur.rgb,clamp({},0.0,1.0));", curve(k.fog, "fg")).unwrap() } else if k.fogv != 0 { s += "cur.rgb=mix(u[32].rgb,cur.rgb,clamp(fg,0.0,1.0));" }
+    if let Ok(v) = std::env::var("SHOW") { s += &v }
     s + "o=cur;}\n"
 }
 fn sampler(k: &[u8]) -> String { k.iter().enumerate().filter(|x| *x.1 != 0).map(|(i, t)| format!("uniform sampler{} s{i};", if *t == 2 { "Cube" } else { "2D" })).collect() }
