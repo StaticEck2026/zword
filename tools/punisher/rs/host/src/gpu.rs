@@ -180,7 +180,7 @@ pub fn draw(d: &mut D3d, m: *mut u8, kind: u32, src: Source, prims: u32) {
         for j in 0..count { if s.tss[j][24] & 0xff != 0 { let mut m = s.matrix(16 + j as u32); if s.tss[j][11] >> 16 == 0 { /* two numbers come in as (u, v, 1) */ } if s.tss[j][24] & 0xff == 2 { m[2] = 0.; m[6] = 0.; m[10] = 0.; } u[32 + 16 * j..48 + 16 * j].copy_from_slice(&turn(&m)) } }
         for k in 0..4 { let from = [0, 4, 8, 12][k]; for i in 0..4 { u[96 + 4 * k + i] = f32::from_bits(s.material[from + i]) } } u[112] = f32::from_bits(s.material[16]); u[116..120].copy_from_slice(&rgba(rs[139]));
         let (tw, th) = (d.gpu.tw as f32, d.gpu.th as f32); let sc = d.gpu.map().2; let vp = s.view; let half = 0.5 / sc; let _ = half;
-        u[120] = 2. / vp[2]; u[121] = 2. / vp[3]; u[122] = tw; u[123] = vp[3] * sc; let mut middle = false; if rhw { u[120] = 2. / tw; u[121] = 2. / th; if d.gpu.tw == d.gpu.w && d.gpu.th == d.gpu.h && d.gpu.world && d.gpu.wide > 1. && !across(d, m, &src, n) { middle = true; let k = d.gpu.wide; u[120] /= k; u[139] = 1. - 1. / k } }
+        u[120] = 2. / vp[2]; u[121] = 2. / vp[3]; u[122] = tw; u[123] = vp[3] * sc; let mut middle = false; let mut box_ = [0f32; 4]; if rhw { u[120] = 2. / tw; u[121] = 2. / th; if d.gpu.tw == d.gpu.w && d.gpu.th == d.gpu.h && d.gpu.world && d.gpu.wide > 1. && { let q = reach(d, m, &src, n); box_ = q; !(q[0] <= 1. && q[1] >= tw - 2.) } { middle = true; let k = d.gpu.wide; u[120] /= k; u[139] = 1. - 1. / k } }
         u[124] = f32::from_bits(rs[36]); u[125] = f32::from_bits(rs[37]); u[126] = f32::from_bits(rs[38]); u[127] = f32::from_bits(rs[158]); u[128..132].copy_from_slice(&rgba(rs[34])); u[132..136].copy_from_slice(&rgba(rs[60])); u[136] = (rs[24] & 255) as f32; u[137] = 1. / vp[2]; u[138] = 1. / vp[3];
         u[140] = f32::from_bits(rs[154]) * if rs[157] != 0 { 1. } else { sc }; u[141] = f32::from_bits(rs[159]); u[142] = f32::from_bits(rs[160]); u[143] = (rs[157] != 0) as u32 as f32;
         if !prog && rs[137] != 0 { let v = s.matrix(2); for (i, l) in s.lights.values().filter(|l| l.1).map(|l| &l.0).take(8).enumerate() { let g = |k: usize| f32::from_bits(l.v[k]); let b = (36 + 6 * i) * 4; for k in 0..3 { u[b + k] = g(1 + k); u[b + 4 + k] = g(5 + k); u[b + 8 + k] = g(9 + k); u[b + 12 + k] = g(13) * v[k] + g(14) * v[4 + k] + g(15) * v[8 + k] + v[12 + k]; u[b + 16 + k] = g(16) * v[k] + g(17) * v[4 + k] + g(18) * v[8 + k]; u[b + 20 + k] = g(21 + k) } let n = (u[b + 16] * u[b + 16] + u[b + 17] * u[b + 17] + u[b + 18] * u[b + 18]).sqrt().max(1e-9); for k in 0..3 { u[b + 16 + k] /= n } u[b + 3] = (g(24) / 2.).cos(); u[b + 7] = (g(25) / 2.).cos(); u[b + 15] = g(19); u[b + 19] = g(20) } }
@@ -188,6 +188,11 @@ pub fn draw(d: &mut D3d, m: *mut u8, kind: u32, src: Source, prims: u32) {
         let q = &mut d.gpu.list[which]; if q.last.len() != q.used || q.last[..] != u[..q.used] { if q.u >= 0 { (gl.Uniform4fv)(q.u, (q.used / 4) as i32, u.as_ptr()) } q.last = u[..q.used].to_vec() } if q.b >= 0 && q.lastb != bb { (gl.Uniform4fv)(q.b, 4, bb.as_ptr()); q.lastb = bb.to_vec() }
         if q.vc >= 0 { let f: &[f32] = std::slice::from_raw_parts(s.vc.as_ptr() as _, 384); if q.lastc != f { (gl.Uniform4fv)(q.vc, 96, f.as_ptr()); q.lastc = f.to_vec() } } if q.pc >= 0 { let f: &[f32] = std::slice::from_raw_parts(s.pc.as_ptr() as _, 32); if q.lastp != f { (gl.Uniform4fv)(q.pc, 8, f.as_ptr()); q.lastp = f.to_vec() } }
         // ------------------------------------------------ states
+        // a sight through a scope is made of quarters that end at the picture's edge: beyond it everything is dark
+        if middle && box_[1] - box_[0] > 250. && box_[3] - box_[2] > 200. && (box_[0] <= 1. && box_[1] < 330. || box_[1] >= tw - 2. && box_[0] > 310.) && (box_[2] <= 1. || box_[3] >= th - 2.) {
+            let g = &mut d.gpu; let (a, b) = g.real(g.w, g.h); let o = ((a as f32 - a as f32 / g.wide) / 2.).ceil() as i32; let k = b as f32 / th; let (y, e) = ((box_[2].max(0.) * k) as i32, (box_[3].min(th) * k).ceil() as i32);
+            (gl.ColorMask)(1, 1, 1, 1); g.cache[4] = 0xdead; (gl.ClearColor)(0., 0., 0., 1.); (gl.Enable)(0xc11); (gl.Scissor)(if box_[0] <= 1. { 0 } else { a as i32 - o }, y, o, e - y); (gl.Clear)(0x4000); (gl.Disable)(0xc11)
+        }
         let rs = d.s.rs; let vp = if rhw { [0., 0., tw, th, 0., 1.] } else { d.s.view }; let cut = d.s.view; let g = &mut d.gpu; view(g, &vp);
         // flat drawing in screen numbers is cut off at the viewport's edge: the game makes its bars that way
         if rhw && (cut[0] > 0. || cut[1] > 0. || cut[0] + cut[2] < tw || cut[1] + cut[3] < th) {
@@ -229,9 +234,9 @@ pub fn draw(d: &mut D3d, m: *mut u8, kind: u32, src: Source, prims: u32) {
     }
 }
 /// flat things as broad as the picture (fades, bars) go across all of it; gauges and writing keep their shape
-unsafe fn across(d: &D3d, m: *mut u8, src: &Source, n: u32) -> bool {
-    let (p, stride, count) = match src { Source::Given { mem, stride } => (*mem, *stride, n), Source::GivenIndex { mem, stride, min, count, .. } => (mem + min * stride, *stride, *count), Source::Plain { start } => { let (b, s) = d.s.stream[0]; let Some(b) = d.buf.get(&b) else { return false }; (b.mem + start * s, s, n) } Source::Index { min, count, .. } => { let (b, s) = d.s.stream[0]; let Some(b) = d.buf.get(&b) else { return false }; (b.mem + (min + d.s.index.1) * s, s, *count) } };
-    let (mut a, mut b) = (f32::MAX, f32::MIN); for k in 0..count.min(256) { let x = lf32(m, p + k * stride); a = a.min(x); b = b.max(x) } a <= 1. && b >= d.gpu.tw as f32 - 2.
+unsafe fn reach(d: &D3d, m: *mut u8, src: &Source, n: u32) -> [f32; 4] {
+    let (p, stride, count) = match src { Source::Given { mem, stride } => (*mem, *stride, n), Source::GivenIndex { mem, stride, min, count, .. } => (mem + min * stride, *stride, *count), Source::Plain { start } => { let (b, s) = d.s.stream[0]; let Some(b) = d.buf.get(&b) else { return [0.; 4] }; (b.mem + start * s, s, n) } Source::Index { min, count, .. } => { let (b, s) = d.s.stream[0]; let Some(b) = d.buf.get(&b) else { return [0.; 4] }; (b.mem + (min + d.s.index.1) * s, s, *count) } };
+    let mut r = [f32::MAX, f32::MIN, f32::MAX, f32::MIN]; for k in 0..count.min(256) { let (x, y) = (lf32(m, p + k * stride), lf32(m, p + k * stride + 4)); r = [r[0].min(x), r[1].max(x), r[2].min(y), r[3].max(y)] } r
 }
 unsafe fn enable(gl: &Gl, g: &mut Gpu, sel: u32) { let old = g.attrs; for k in 0..16 { let (a, b) = (old >> k & 1, sel >> k & 1); if a != b { if b == 1 { (gl.EnableVertexAttribArray)(k) } else { (gl.DisableVertexAttribArray)(k) } } } g.attrs = sel }
 unsafe fn defaults(gl: &Gl, sel: u32) { for k in 5..9 { if sel >> k & 1 == 0 { (gl.VertexAttrib4f)(k, 0., 0., 0., 1.) } } }
