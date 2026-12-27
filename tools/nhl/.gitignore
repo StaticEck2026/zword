@@ -1,0 +1,17 @@
+# the game's own data and everything made from it
+*.bin
+*.pkl
+*.dat
+*.npz
+*.png
+*.ppm
+*.txt
+*.wav
+rs/game/src/p[0-7].rs
+rs/game/src/calls.rs
+out/
+target/
+Cargo.lock
+key.p12
+*.apk
+__pycache__/

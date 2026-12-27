@@ -1,0 +1,9 @@
+[package]
+name = "rink_android"
+version = "1.0.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+game = { path = "../game" }
+rink_copy = { path = "copy" }
