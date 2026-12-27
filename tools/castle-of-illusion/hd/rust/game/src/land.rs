@@ -712,24 +712,19 @@ impl Eye<'_> {
     /// how high the skin of a liquid is at a column of the room
     fn skin(&self, q: &Item, x: i32) -> i32 { q.y + rintf(sinf(x as f32 * 0.11 + self.t * 0.05) * 0.9 + sinf(x as f32 * 0.047 - self.t * 0.031) * 0.9) as i32 }
 
-    /// What of the figures is below the skin: mud, lava and slime hide it, in water it turns blue as long as the rest looks out.
+    /// What of the figures is below the skin: mud, lava and slime hide it. In clear water and tea they keep their colours.
     fn sink(&self, p: &mut Paper, before: &[u8], figures: &[Figure], shift: i32) {
-        for (_, q) in self.items_of(4) {
+        for (_, q) in self.items_of(4).filter(|(_, q)| !matches!(q.b, 0 | 3 | 7)) {
             for f in figures {
                 let x0 = f.x + shift;
                 if f.y + f.dots.h < q.y - 2 || f.y > q.y + 48 { continue }
-                let clear = matches!(q.b, 0 | 3 | 7);
-                let Some(first) = f.dots.dots.iter().position(|d| *d != NONE) else { continue };
-                if clear && f.y + first as i32 / f.dots.w > q.y - 4 { continue }
                 for i in 0..f.dots.w {
                     let (sx, x) = (x0 + i, x0 + i + self.left);
                     if !(0..WIDE as i32).contains(&sx) || !(q.x..q.x + q.a).contains(&x) { continue }
                     for y in self.skin(q, x).max(f.y).max(0)..(f.y + f.dots.h).min(q.y + 48).min(TALL as i32) {
                         if f.dots.dots[((y - f.y) * f.dots.w + i) as usize] == NONE { continue }
                         let k = y as usize * WIDE + sx as usize;
-                        let c = p.dots[k];
-                        if !clear { p.dots[k] = before[k] }
-                        else if (c ^ before[k]) & 63 != 0 { p.dots[k] = (c & 3).saturating_sub(1) | (c >> 2 & 3).max(1) << 2 | ((c >> 4 & 3) + 1).min(3) << 4 }
+                        p.dots[k] = before[k];
                     }
                 }
             }

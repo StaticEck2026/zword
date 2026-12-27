@@ -1,4 +1,4 @@
-//! Plays a part of the game and gives the pictures: hdtest WHAT PICTURES OUT(raw 320x192 numbers, - for none) SCRIPT|seed:N|- [wait:N] [plain] [god] [deep] [log] [full]
+//! Plays a part of the game and gives the pictures: hdtest WHAT PICTURES OUT(raw 320x192 numbers, - for none) SCRIPT|seed:N|- [wait:N] [plain] [god] [deep] [log] [full] [trace:FILE] [orders:FILE]
 //! WHAT: LEVEL.ROOM@X@Y a room, boss:LEVEL, scene:N a scene in the castle, start from switching on
 /// the tablet's own memory manager, so that this bench finds out when it is too small
 #[path = "../../android/src/memory.rs"]
@@ -11,7 +11,7 @@ static SLOWEST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new
 enum What { Start, Room(u8, u8, u16, u8), Boss(u8), Scene(u8) }
 /// where the doors to the bosses are: room, camera, what the door says
 const DOORS: [(u8, u16, u8); 6] = [(0, 0x400, 0x81), (1, 0x400, 0x87), (1, 0, 0x80), (2, 0x450, 0x81), (2, 0x4a0, 0x80), (0, 0, 0x82)];
-struct T { cap: Option<(std::io::BufWriter<std::fs::File>, u32)>, what: What, step: u32, n: u32, wait: u32, left: u32, script: Vec<(u8, u32)>, at: (usize, u32), seed: u32, luck: u32, held: u8, out: Option<std::io::BufWriter<std::fs::File>>, plain: bool, god: bool, deep: bool, log: bool, full: bool, hash: u64, data: *mut [u8; 0x40000], mem: Vec<u8>, last: String, stat: std::collections::BTreeMap<String, u32>, pokes: Vec<(u32, usize, u8)> }
+struct T { orders: Option<std::io::BufWriter<std::fs::File>>, trace: Option<std::io::BufWriter<std::fs::File>>, cap: Option<(std::io::BufWriter<std::fs::File>, u32)>, what: What, step: u32, n: u32, wait: u32, left: u32, script: Vec<(u8, u32)>, at: (usize, u32), seed: u32, luck: u32, held: u8, out: Option<std::io::BufWriter<std::fs::File>>, plain: bool, god: bool, deep: bool, log: bool, full: bool, hash: u64, data: *mut [u8; 0x40000], mem: Vec<u8>, last: String, stat: std::collections::BTreeMap<String, u32>, pokes: Vec<(u32, usize, u8)> }
 unsafe impl Send for T {}
 impl T {
     /// everywhere one can start is this room
@@ -59,7 +59,7 @@ impl Host for T {
             }
             (What::Room(_, a, ..), 1) if playing => { m[0x90] = a; m[0x60] = 13; self.step = 2; self.n = 0 }
             (What::Boss(l), 1) if playing => { if l > 5 { m[0xab] = 1; m[0x60] = 16; self.step = 3; self.n = 0 } else { m[0x90] = DOORS[l as usize].0; m[0x60] = 13; self.step = 2; self.n = 0 } }
-            (What::Room(..), 2) if playing && self.n > 3 => { self.step = 4; self.n = 0 }
+            (What::Room(..), 2) if playing && self.n > 3 => { unsafe { *self.data = *inside::DATA } self.step = 4; self.n = 0 }
             (What::Boss(l), 2) if playing && self.n > 3 => { unsafe { *self.data = *inside::DATA } m[0x23f] = DOORS[l as usize].2; self.step = 3; self.n = 0 }
             (What::Boss(_), 3) if !playing => self.step = 5,
             (What::Boss(_), 5) if playing => { self.step = 4; self.n = 0 }
@@ -78,7 +78,7 @@ impl Host for T {
         let t = std::time::Instant::now();
         if let Some(l) = unsafe { LOOKED } { SLOWEST.fetch_max((t - l).as_micros() as u32, std::sync::atomic::Ordering::Relaxed); }
         unsafe { LOOKED = Some(t) }
-        sound.orders.clear();
+        let heard = std::mem::take(&mut sound.orders);
         if self.step < 9 { let on = self.step == 0; self.held = if on && self.n % 60 < 4 { 16 } else { 0 }; return self.input() }
         let mut p = Box::new([0u8; MOST]);
         let size = if self.plain { screen.draw((&mut p[..256 * 192]).try_into().unwrap()); (256, 192) } else if self.deep { screen.paint_deep(&mut p) } else { screen.paint(&mut p) };
@@ -95,7 +95,12 @@ impl Host for T {
             }
         }
         if let Some((o, every)) = &mut self.cap { if self.left % *every == 0 { o.write_all(&screen.memory[..]).unwrap(); o.write_all(&screen.colours[..32]).unwrap(); o.write_all(&screen.settings[..11]).unwrap(); o.write_all(&self.mem).unwrap(); if self.left <= *every { o.flush().unwrap() } } }
+        // for the search of film scenes: 64 bytes of each picture
+        if let Some(o) = &mut self.trace { let m = &self.mem; let mut b: Vec<u8> = [0x60, 0x6d, 0x90, 0xbd, 0xc8, 0x70, 0x71, 0xab, 0x88, 0x89, 0x8a, 0xc4, 0xb9, 0x180, 0x32d, 0x1c32].map(|i| m[i]).to_vec(); b[14] = m[0x1d04]; b[13] = (0..24).filter(|i| m[0x300 + 32 * i] != 0 && m[0x319 + 32 * i] & 1 != 0).count() as u8; b.extend(&m[0x200..0x230]); o.write_all(&b).unwrap() }
+        if let Some(o) = &mut self.orders { o.write_all(&(heard.len() as u32).to_le_bytes()).unwrap(); o.write_all(&heard).unwrap() }
         if self.left == 1 {
+            if let Some(o) = &mut self.orders { o.flush().unwrap() }
+            if let Some(o) = &mut self.trace { o.flush().unwrap() }
             if let Some(o) = &mut self.out { o.flush().unwrap() }
             if self.log { std::fs::write("mem.bin", &self.mem).unwrap(); std::fs::write("vram.bin", screen.memory).unwrap() }
             println!("hash {:016x}", self.hash); println!("  slowest picture {} us", SLOWEST.load(std::sync::atomic::Ordering::Relaxed));
@@ -120,7 +125,9 @@ fn main() {
     let data: *mut [u8; 0x40000] = Box::leak(Box::new(*inside::DATA));
     let pokes = a.iter().filter_map(|q| q.strip_prefix("poke:")).map(|q| { let v: Vec<&str> = q.split(':').collect(); (num(v[0]), usize::from_str_radix(v[1], 16).unwrap() & 0x1fff, u8::from_str_radix(v[2], 16).unwrap()) }).collect();
     let cap = value("cap:").map(|q| { let (f, n) = q.rsplit_once(':').unwrap(); (std::io::BufWriter::new(std::fs::File::create(f).unwrap()), num(n)) });
-    let t = T { cap, what, step: 0, n: 0, wait: value("wait:").map_or(20, num), left: num(&a[2]), script, at: (0, 0), seed, luck: 0x1234567, held: 0, out: (a[3] != "-").then(|| std::io::BufWriter::new(std::fs::File::create(&a[3]).unwrap())), plain: has("plain"), god: has("god"), deep: has("deep"), log: has("log"), full: has("full"), hash: 1, data, mem: vec![], last: String::new(), stat: Default::default(), pokes };
+    let trace = value("trace:").map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
+    let orders = value("orders:").map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
+    let t = T { orders, trace, cap, what, step: 0, n: 0, wait: value("wait:").map_or(20, num), left: num(&a[2]), script, at: (0, 0), seed, luck: 0x1234567, held: 0, out: (a[3] != "-").then(|| std::io::BufWriter::new(std::fs::File::create(&a[3]).unwrap())), plain: has("plain"), god: has("god"), deep: has("deep"), log: has("log"), full: has("full"), hash: 1, data, mem: vec![], last: String::new(), stat: Default::default(), pokes };
     let plain = has("plain");
     let at = data as usize;
     std::thread::Builder::new().stack_size(64 << 20).spawn(move || {

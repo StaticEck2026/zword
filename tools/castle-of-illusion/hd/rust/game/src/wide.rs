@@ -130,7 +130,9 @@ pub struct Wide {
     /// while one room moves away and the next comes in
     ways: Vec<Way>, way_at: (i32, usize), slide: Option<Slide>, camera: i32, blocks: Vec<u8>,
     /// the signs at the top, and what stood on them when it last changed: score, power, tries
-    pub(crate) plates: Plates, pub(crate) seen: [(u32, i32); 3],
+    pub(crate) plates: Plates, pub(crate) seen: [(u32, i32); 3], /// tiles that show the dragon: column and row in the map, dots
+    dragon: Vec<(i32, i32, [u8; 64])>, /// pictures since the screen last showed the room
+    behind: u8,
 }
 impl Default for Wide { fn default() -> Self { Wide::new() } }
 
@@ -157,12 +159,32 @@ impl Paper<'_> {
     }
 }
 
+/// Where the picture of the game begins in its map. At the witch the game counts from 0 again, although she is at the end of the last tower.
+fn camera_of(m: &[u8; 0x2000]) -> i32 {
+    let c = m[0x70] as i32 | (m[0x71] as i32) << 8;
+    if at_witch(m) { c + 512 } else { c }
+}
+fn at_witch(m: &[u8; 0x2000]) -> bool { m[0x6d] == TOWER && m[0xab] == 1 && !matches!(m[0x60], 10 | 11) }
+const TOWER: u8 = 9;
+
+/// One tile as the screen shows it, in these 16 + 16 colours. `none`: the number of a colour that is left out.
+fn tile(screen: &Screen, colours: &[u8], e: u16, none: usize) -> [u8; 64] {
+    let mut o = [NONE; 64];
+    for (k, d) in o.iter_mut().enumerate() {
+        let (x, y) = (if e & 0x200 != 0 { 7 - k % 8 } else { k % 8 }, if e & 0x400 != 0 { 7 - k / 8 } else { k / 8 });
+        let t = &screen.memory[(e as usize & 511) * 32 + y * 4..][..4];
+        let c = (0..4).fold(0, |c, b| c | (t[b] as usize >> (7 - x) & 1) << b);
+        if c != none { *d = colours[c + if e & 0x800 != 0 { 16 } else { 0 }] & 63 }
+    }
+    o
+}
+
 /// states of the game in which a room is on the screen
-fn in_room(state: u8) -> bool { matches!(state, 2 | 3 | 4 | 5 | 6 | 7 | 13 | 16 | 17) }
+fn in_room(state: u8) -> bool { matches!(state, 2 | 3 | 4 | 5 | 6 | 7 | 10 | 11 | 13 | 16 | 17) }
 
 impl Wide {
     pub fn new() -> Wide {
-        Wide { picture: Vec::new(), figures: Vec::new(), before: None, time: 0, shown: false, land: None, figure_colours: [0; 16], same: 0, arena: false, list: 0, still: 0, objects: Objects::new(), last: Now::Nothing, ways: Vec::new(), way_at: (0, 0), slide: None, camera: 0, blocks: Vec::new(), boards: Vec::new(), plates: Plates::new(), seen: [(0, -99); 3] }
+        Wide { picture: Vec::new(), figures: Vec::new(), before: None, time: 0, shown: false, land: None, figure_colours: [0; 16], same: 0, arena: false, list: 0, still: 0, objects: Objects::new(), last: Now::Nothing, ways: Vec::new(), way_at: (0, 0), slide: None, camera: 0, blocks: Vec::new(), boards: Vec::new(), plates: Plates::new(), seen: [(0, -99); 3], dragon: Vec::new(), behind: 0 }
     }
 
     /// Called when the screen shows a picture. Leaves `picture` empty where there is no new one.
@@ -205,20 +227,10 @@ impl Wide {
         if good * 100 < room.tiles.len() * 45 { return false }
         let mut over = Vec::new();
         let colours = &m[FULL..FULL + 32];
-        let tile = |e: u16| {
-            let mut o = [0u8; 64];
-            for (k, d) in o.iter_mut().enumerate() {
-                let (x, y) = (if e & 0x200 != 0 { 7 - k % 8 } else { k % 8 }, if e & 0x400 != 0 { 7 - k / 8 } else { k / 8 });
-                let t = &screen.memory[(e as usize & 511) * 32 + y * 4..][..4];
-                let c = (0..4).fold(0, |c, b| c | (t[b] as usize >> (7 - x) & 1) << b);
-                *d = colours[c + if e & 0x800 != 0 { 16 } else { 0 }] & 63;
-            }
-            o
-        };
         for (k, &t) in room.tiles.iter().enumerate() {
             let e = at(k);
             if e & 0xfff == t & 0xfff { continue }
-            let (mut new, old) = (tile(e), tile(t));
+            let (mut new, old) = (tile(screen, colours, e, 99), tile(screen, colours, t, 99));
             for (n, o) in new.iter_mut().zip(old) { if *n == o { *n = NONE } }
             over.push((k as i32 % 32, k as i32 / 32, new));
         }
@@ -242,7 +254,7 @@ impl Wide {
 
     /// Is the room on the screen? Compares the tiles with what its map says, in percent.
     fn is_level(&self, m: &[u8; 0x2000], screen: &Screen) -> u32 {
-        let camera = m[0x70] as usize | (m[0x71] as usize) << 8;
+        let camera = camera_of(m) as usize;
         let (mut all, mut good) = (0, 0);
         for cy in 0..10 {
             for cx in 1..15 {
@@ -256,6 +268,33 @@ impl Wide {
             }
         }
         good * 100 / all
+    }
+
+    /// The dragon of the last tower is no figure: the game puts it straight onto the screen. What the screen shows there and the map does not know, is the dragon.
+    fn dragon(&mut self, m: &[u8; 0x2000], screen: &Screen) {
+        if m[0x6d] != TOWER || m[0x90] != 0 || m[0xab] == 1 && !matches!(m[0x60], 10 | 11) { self.dragon.clear(); return }
+        // (at the edges the screen is only just being written)
+        if m[0x60] == 3 {
+            let camera = camera_of(m);
+            let mut colours = [0u8; 32];
+            colours.copy_from_slice(&m[FULL..FULL + 32]);
+            // hit: the console let the wall behind it light up, here it is the dragon
+            let lit = screen.colours[3] != colours[3] && screen.settings[1] & 0x40 != 0;
+            if lit { for c in [4, 5, 18] { if colours[c] == 0 { colours[c] = screen.colours[3] } } }
+            for x in (0..256).map(|x| x - camera % 8 + 16).step_by(8).take(30) {
+                for y in 0..20 {
+                    let c = camera + x;
+                    let b = m[MAP + ((c >> 4) as usize * ROWS + (y >> 1) as usize).min(LONG - 1)] as usize & 127;
+                    let q = BLOCKS + b * 8 + ((y & 1) * 2 + (c >> 3 & 1)) as usize * 2;
+                    let at = 0x3800 + y as usize * 64 + ((x as u8).wrapping_sub(screen.settings[8]) >> 3) as usize * 2;
+                    let (is, should) = (screen.memory[at] as u16 | (screen.memory[at + 1] as u16) << 8, m[q] as u16 | (m[q + 1] as u16) << 8);
+                    let here = (c >> 3, y);
+                    self.dragon.retain(|d| (d.0, d.1) != here);
+                    if (is ^ should) & 0x7ff != 0 { self.dragon.push((here.0, here.1, tile(screen, &colours, is, if is & 0x800 != 0 { 0 } else { 3 }))) }
+                }
+            }
+        }
+        if let Some(l) = &mut self.land { l.over.clone_from(&self.dragon) }
     }
 
     fn draw(&mut self, moment: &Moment, data: &[u8; 0x40000], screen: &Screen, moving: bool) {
@@ -274,13 +313,17 @@ impl Wide {
             now = Now::Room;
             if !self.fetch(m, screen) { self.picture.clear(); return }
             self.same = if self.arena { 100 } else { self.is_level(m, screen) };
-            if self.same < 50 { self.picture.clear(); return }
+            // (for a moment the map can be ahead of the screen)
+            if self.same < 50 { self.behind += 1; if self.behind > 2 || self.last != Now::Room { self.picture.clear() } return }
+            self.behind = 0;
+            if !self.arena { self.dragon(m, screen) }
         } else { self.arena = false; self.same = 100 }
         self.last = now;
         if moving { self.time = self.time.wrapping_add(1) & 0x3f_ffff }
         // fading: the console takes the same amount from every colour
         let full = &m[FULL..FULL + 32];
-        let fits = |f: u8| screen.colours.iter().zip(full).flat_map(|(&now, &full)| [0, 2, 4].map(|s| (now >> s & 3, full >> s & 3))).filter(|&(now, full)| full > 0 && full.saturating_sub(f) == now).count();
+        let witch = now == Now::Room && at_witch(m);
+        let fits = |f: u8| screen.colours.iter().zip(full).skip(if witch { 16 } else { 0 }).flat_map(|(&now, &full)| [0, 2, 4].map(|s| (now >> s & 3, full >> s & 3))).filter(|&(now, full)| full > 0 && full.saturating_sub(f) == now).count();
         let mut fade = 0;
         for f in 1..4 { if fits(f) > fits(fade) { fade = f } }
         self.figure_colours.copy_from_slice(&full[16..]);
@@ -291,11 +334,19 @@ impl Wide {
         if now == Now::Room && !self.arena && m[0x60] == 3 { self.edges(&mut figures, m) } else if m[0x60] != 5 { self.ways.clear(); self.way_at.1 = 99 }
         if now == Now::Room {
             let Some(land) = &mut self.land else { return };
-            let camera = if self.arena { 0 } else { m[0x70] as i32 | (m[0x71] as i32) << 8 };
+            let camera = if self.arena { 0 } else { camera_of(m) };
             let number = land.now;
             if m[0x60] == 3 { self.camera = camera; self.blocks.clear(); self.blocks.extend_from_slice(&m[MAP..MAP + LONG]) }
             let own = if self.arena { land.room(number).map(|r| r.map.clone()) } else { None };
-            land.scene(&mut picture, number, own.as_deref().unwrap_or(&m[MAP..MAP + LONG]), camera, &figures, self.time);
+            // when the witch comes, the light goes out in steps; the console left nothing but black behind the figures
+            let light = |c: &[u8]| c[..16].iter().map(|c| ((c & 3) + (c >> 2 & 3) + (c >> 4 & 3)) as usize).sum::<usize>();
+            let dark = if !witch || fade > 0 { 0 } else { let (is, was) = (light(&screen.colours), light(full)); if is * 10 >= was * 9 { 0 } else if is * 10 >= was * 4 { 1 } else { 2 } };
+            let there: &[Figure] = if dark > 0 { &[] } else { &figures };
+            land.scene(&mut picture, number, own.as_deref().unwrap_or(&m[MAP..MAP + LONG]), camera, there, self.time);
+            if dark > 0 {
+                for d in picture.iter_mut() { *d = faded(*d, dark); if dark > 1 && *d & 60 == 0 { *d &= 0xc0 } }
+                if let Some((shift, left, _)) = land.stage(number, camera) { people(&mut Paper { dots: &mut picture }, &figures, shift, left, &Roots::new(0, core::iter::empty())) }
+            }
             self.bar(&mut Paper { dots: &mut picture }, m, false);
         } else { self.hall(&mut picture, now, m, screen, &figures) }
         if fade > 0 { for d in picture.iter_mut() { *d = faded(*d & 63, fade) | *d & 0xc0 } }
@@ -304,7 +355,7 @@ impl Wide {
     /// What comes and goes at the edges of the console's picture, 32 dots inside of this one.
     fn edges(&mut self, figures: &mut Vec<Figure>, m: &[u8; 0x2000]) {
         const EDGE: i32 = (WIDE as i32 - 256) / 2;
-        let camera = m[0x70] as i32 | (m[0x71] as i32) << 8;
+        let camera = camera_of(m);
         let room = m[0x90] as usize;
         let (moved, fresh) = (camera - self.way_at.0, self.way_at.1 != room);
         if fresh || moved.abs() > 16 { self.ways.clear() }
@@ -366,7 +417,7 @@ impl Wide {
         if m[0x60] == 7 {
             land.enter(number);
             let own = if number == ARENA { land.room(number).map(|r| r.map.clone()) } else { None };
-            camera = if number == ARENA { 0 } else { m[0x70] as i32 | (m[0x71] as i32) << 8 };
+            camera = if number == ARENA { 0 } else { camera_of(m) };
             land.scene(&mut picture, number, own.as_deref().unwrap_or(&m[MAP..MAP + LONG]), camera, &[], self.time);
             if m[0x13a] != slide.at { slide.at = m[0x13a]; slide.since = 0 } else { slide.since = (slide.since + 1).min(2) }
             let step = if above { 0x17 - slide.at as i8 as i32 } else { slide.at as i32 };

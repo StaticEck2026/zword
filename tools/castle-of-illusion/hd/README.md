@@ -11,4 +11,5 @@ First follow `../README.md` up to `mkr.sh`; copy the routines it writes (`main_c
 - `see.py`, `shot.py`: pictures of any place; `same.sh`: the game's memory must be the same with the old and the new look
 - `audit.py`: solid blocks that the new picture leaves empty; `pop.py`: where things come and go
 - `rust/game/src`: `wide.rs` (picture), `land.rs` (rooms), `things.rs`, `hall.rs` (halls, story, title, menu, credits), `bar.rs` and `plates.rs` (status bar, buttons), `dof.rs`
+- `../trailer`: how the trailer is made
 - `build.sh`: Linux, Windows, browser and Android
