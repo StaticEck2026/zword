@@ -44,10 +44,11 @@ public class AppTest {
     static void ear(byte[] d) {
         int n = d.length / 4, max = 0;
         for (int i = 0; i < 2 * n; i++) { int v = Math.abs((short) (d[2 * i] & 255 | d[2 * i + 1] << 8)); if (v > max) max = v; loud += v; }
+        if (slow && tape != null) tape.write(d, 0, d.length);
         heard += n; if (max == 0) silent += n;
         try { Thread.sleep(0, 1); if (slow) { long until = begun + heard * 1000000000L / 48000; long w = until - System.nanoTime(); if (w > 0) Thread.sleep(w / 1000000, (int) (w % 1000000)); } else Thread.sleep(4); } catch (InterruptedException e) { }
     }
-    static volatile long begun;
+    static volatile long begun; static volatile java.io.ByteArrayOutputStream tape;
     @After public void close() { m.game.pause(); slow = false; }
     @Before public void open() throws Exception {
         org.robolectric.shadows.ShadowAudioTrack.addAudioDataListener((t, d, f) -> ear(d));
@@ -180,15 +181,19 @@ public class AppTest {
     @Test public void sound() throws Exception {
         m.game.crt = true;
         for (int i = 0; i < 1000; i++) { m.game.keys = 0; step(); }
-        m.game.pause(); Thread.sleep(50); m.game.resume(); begun = System.nanoTime(); heard = silent = 0; loud = 0; slow = true;
+        m.game.pause(); Thread.sleep(50); m.game.resume(); begun = System.nanoTime(); heard = silent = 0; loud = 0; tape = new java.io.ByteArrayOutputStream(); slow = true;
         long t = System.nanoTime(); int was = 0; Game.Speaker sp = m.game.speaker;
         for (int i = 0; i < 600; i++) {
             m.game.keys = i % 60 < 3 ? Game.START : 0; now += (long) Game.PICTURE; m.game.doFrame(now);
             if (i == 60) was = silent;
             t += (long) Game.PICTURE; long w = t - System.nanoTime(); if (w > 0) Thread.sleep(w / 1000000, (int) (w % 1000000));
         }
+        Files.write(Paths.get(OUT + "/sound.raw"), tape.toByteArray());
         System.out.println("sound: " + heard / 48000.0 + " s played, silence at the start " + was / 48.0 + " ms, later " + (silent - was) / 48.0 + " ms, ran dry " + sp.gaps + " times, mean loudness " + loud / Math.max(1, heard));
-        assertEquals(480000, heard, 9600); assertTrue(loud / heard > 300); assertEquals(0, sp.gaps);
+        byte[] d = tape.toByteArray(); long worst = 0;   // no level that stands still: over any second the waves are as often above as below
+        for (int a = 0; a + 192000 <= d.length; a += 96000) { long sum = 0; for (int i = a; i < a + 192000; i += 4) sum += (short) (d[i] & 255 | d[i + 1] << 8); worst = Math.max(worst, Math.abs(sum / 48000)); }
+        System.out.println("sound: standing level at most " + worst); assertTrue(worst < 400);
+        assertEquals(480000, heard, 9600); assertTrue(loud / heard > 300 && loud / heard < 5000); assertEquals(0, sp.gaps);
     }
     /** Screens of 60, 90 and 120 pictures a second all give 59.92 pictures of the game. */
     @Test public void speed() throws Exception {

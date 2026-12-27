@@ -14,14 +14,14 @@ const TAPE: f64 = 3579545.0 / 120.3; // recordings, a second
 pub struct Sound {
     v: [Voice; 6], sin: Vec<u16>, exp: Vec<u16>, count: u32, third: u32, lfo: u32, lfo_n: u32, lfo_on: bool,
     pub tape_on: bool, at: u32, frac: u32, step: u8, tape_t: f64, tape: i32, page: u8, again: u32,
-    pos: f64, near: [[f32; 2]; 4],
+    pos: f64, near: [[f32; 2]; 4], rest: [f32; 2],
 }
 impl Sound {
     pub fn new() -> Sound {
         let w = Wave { r: [0; 7], phase: 0, step: 0, key: 0, level: 0x3ff, stage: Stage::Off, on: false };
         let v = Voice { w: [w; 4], fnum: 0, block: 0, hi: 0, alg: 0, fb: 0, pan: 0xc0, back: [0; 2], late: 0 };
         let (sin, exp) = (SIN.to_vec(), EXP.to_vec());
-        Sound { v: [v; 6], sin, exp, count: 0, third: 0, lfo: 0, lfo_n: 0, lfo_on: true, tape_on: true, at: 0, frac: 0, step: 0, tape_t: 0.0, tape: 0, page: 0x1f, again: 0, pos: 0.0, near: [[0.0; 2]; 4] }
+        Sound { v: [v; 6], sin, exp, count: 0, third: 0, lfo: 0, lfo_n: 0, lfo_on: true, tape_on: true, at: 0, frac: 0, step: 0, tape_t: 0.0, tape: 0, page: 0x1f, again: 0, pos: 0.0, near: [[0.0; 2]; 4], rest: [0.0; 2] }
     }
     /// What the game asks for: s is its list of changes, kind says whether it is notes or a recording.
     pub fn ask(&mut self, s: &[u8], rom: &[u8], kind: u8) {
@@ -133,7 +133,7 @@ impl Sound {
     }
     /// The next stretch of sound at the given rate, left and right in turn.
     pub fn fill(&mut self, s: &[u8], rom: &[u8], rate: f64, out: &mut [i16]) {
-        self.page = s[0x83]; self.step = s[0x8e]; let d = RATE / rate;
+        self.page = s[0x83]; self.step = s[0x8e]; let d = RATE / rate; let slow = (core::f64::consts::TAU * 10.0 / rate) as f32;
         for o in out.chunks_exact_mut(2) {
             self.pos += d;
             while self.pos >= 1.0 { self.pos -= 1.0; let n = self.tick(s, rom); self.near = [self.near[1], self.near[2], self.near[3], n]; }
@@ -141,6 +141,7 @@ impl Sound {
             for k in 0..2 {
                 let [a, b, c, e] = [self.near[0][k], self.near[1][k], self.near[2][k], self.near[3][k]];
                 let y = b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - e + t * (3.0 * (b - c) + e - a)));
+                self.rest[k] += (y - self.rest[k]) * slow; let y = y - self.rest[k]; // a level that only stands still is no sound: the console's way out lets it drain off
                 o[k] = (y * 0.8).clamp(-32768.0, 32767.0) as i16;
             }
         }
