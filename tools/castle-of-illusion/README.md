@@ -45,3 +45,7 @@ After the steps above:
 - `rust/game`: state, screen and sound; `rust/desktop`: SDL2 window; `rust/web`: the page; `rust/check`: ties the routines to `cmpr.c`
 
 `FZ=1` tests with made-up values; set `WHOLE=1` with it, since those also read the program's own bytes.
+
+## HD
+
+`hd/` holds the widescreen version with redrawn scenery; see `hd/README.md`.

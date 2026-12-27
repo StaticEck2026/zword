@@ -1,0 +1,15 @@
+[package]
+name = "castle_game"
+version = "1.0.0"
+edition = "2021"
+description = "Castle of Illusion as native Rust code: the game itself, its screen and its sound"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# no operating system needed by either
+libm = "0.2"
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+
+[features]

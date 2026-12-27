@@ -1,0 +1,9 @@
+[package]
+name = "check"
+version = "1.0.0"
+edition = "2021"
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+[dependencies]
+castle_game = { path = "../game" }
