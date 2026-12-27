@@ -16,8 +16,6 @@ const TEAMS: [(u32, &str, &str, &str, [u8; 3]); 28] = [
 ];
 const SHOP: [&str; 18] = ["FOAM MOOSE ANTLERS $9", "GENUINE USED ICE $5", "LEFT SOCKS ONLY $3", "SECOND HAND TEETH $1", "INFLATABLE REFEREES $12", "PUCK SHAPED PANCAKES", "GOALIE SCENTED CANDLES", "BOTTLED RINK WATER $7", "HOT DOG FLAVOURED HATS",
     "STICK-ON BEARDS $4", "MULLET WIGS: BUY 1, GET 2", "PENALTY BOX DOLL HOUSE", "SQUEAKY PUCKS FOR DOGS", "GLOW IN THE DARK MUSTARD", "SHIRTS: ONE SIZE FITS NOBODY", "INVISIBLE PUCK, SOLD OUT?", "ICE TRUCK RIDES: 2 MPH!", "HALF A HOCKEY STICK $6"];
-const FIRMS: [(&str, [u8; 3]); 12] = [("ZIZZLE COLA: NOW WITH FIZZ", [255, 90, 80]), ("MOOSE TYRES: HUGE GRIP", [255, 210, 60]), ("SNORF SOAP: SMELL LESS", [110, 200, 255]), ("PIP'S PIZZA: MOSTLY ROUND", [100, 230, 130]), ("HONK MOTORS: BEEP BEEP", [255, 110, 100]), ("ZAP-O CELLS: SHOCKING", [255, 230, 80]),
-    ("BIG MITT: HANDS DOWN", [255, 150, 70]), ("WOBBLE AIR: NEARLY ON TIME", [130, 220, 255]), ("GLUGG SODA: BURP PROUDLY", [220, 140, 255]), ("KLUNK TOOLS: IT WAS LIKE THAT", [255, 170, 70]), ("ODD SOCKS: PAIRS ARE DULL", [120, 235, 220]), ("DOZY BEDS: ZZZZZZ", [180, 190, 255])];
 /// The far one, two on the left, two on the right, the outside of the near one.
 pub const EACH: usize = 6;
 /// How wide a dot is drawn, how many rows the letters have, and their lowest row.
@@ -47,7 +45,8 @@ impl Boards {
             (4, Some(h), Some(a)) => { let d = |n: u8| [b'0' + n / 10 % 10, b'0' + n % 10]; let (p, q) = (d(self.now.goals[1]), d(self.now.goals[0])); let f = |d: &[u8; 2]| if d[0] == b'0' { 1 } else { 0 };
                 say(&[a.2, " ", core::str::from_utf8(&p[f(&p)..]).unwrap_or(""), " - ", h.2, " ", core::str::from_utf8(&q[f(&q)..]).unwrap_or("")], [255, 200, 60]) }
             (6, _, Some(a)) => say(&[a.1, ": ", a.3], a.4),
-            _ => { let f = FIRMS[any % 12]; say(&[f.0], f.1) }
+            (7, Some(h), _) => say(&[h.1], h.4),
+            _ => say(&["EA SPORTS"], [255, 255, 255]),
         }
         let wide = self.length(&text, i % EACH); let long = SIZE[i / EACH][i % EACH];
         self.shows[i] = Show { turn: t + 1, x: long, hold: if wide <= long - 6 { 170 } else { 0 }, text, wide, colour };
