@@ -125,13 +125,13 @@ fn device(x: &mut X, n: &str) -> u32 {
         "SetViewport" => { d.changed = 1; let p = x.a(0); for k in 0..4 { d.s.view[k as usize] = x.r(p + 4 * k) as f32 } for k in 4..6 { d.s.view[k as usize] = f32::from_bits(x.r(p + 4 * k)) } 0 }
         "GetViewport" => { let p = x.a(0); for k in 0..4 { x.p(p + 4 * k, d.s.view[k as usize] as u32) } for k in 4..6 { x.p(p + 4 * k, d.s.view[k as usize].to_bits()) } 0 }
         "SetClipPlane" => { d.changed = 1; for k in 0..4 { d.s.clip[x.a(0) as usize % 6][k as usize] = f32::from_bits(x.r(x.a(1) + 4 * k)) } 0 }
-        "DrawPrimitive" => { gpu::draw(d, x.m, x.a(0), gpu::Source::Plain { start: x.a(1) }, x.a(2)); 0 }
+        "DrawPrimitive" => { if d.gpu.trace && d.gpu.bound == 1 && std::env::var("HALT").is_ok() { unsafe { let b = d.buf[&d.s.stream[0].0].mem + x.a(1) * d.s.stream[0].1; let v: Vec<String> = (0..7).map(|k| format!("{:x}", l32(x.m, b + 4 * k))).collect(); fail(x.c, x.m, &v.join(" ")) } } gpu::draw(d, x.m, x.a(0), gpu::Source::Plain { start: x.a(1) }, x.a(2)); 0 }
         "DrawIndexedPrimitive" => { gpu::draw(d, x.m, x.a(0), gpu::Source::Index { min: x.a(1), count: x.a(2), start: x.a(3) }, x.a(4)); 0 }
         "DrawPrimitiveUP" => { gpu::draw(d, x.m, x.a(0), gpu::Source::Given { mem: x.a(2), stride: x.a(3) }, x.a(1)); d.s.stream[0] = (0, 0); 0 }
         "DrawIndexedPrimitiveUP" => { gpu::draw(d, x.m, x.a(0), gpu::Source::GivenIndex { min: x.a(1), count: x.a(2), index: x.a(4), wide: x.a(5) == 102, mem: x.a(6), stride: x.a(7) }, x.a(3)); d.s.stream[0] = (0, 0); d.s.index = (0, 0); 0 }
         "Clear" => { let mut r = vec![]; for k in 0..x.a(0) { let p = x.a(1) + 16 * k; r.push([x.r(p) as i32, x.r(p + 4) as i32, x.r(p + 8) as i32, x.r(p + 12) as i32]) } gpu::clear(d, &r, x.a(2), x.a(3), x.f(4), x.a(5)); 0 }
         "BeginScene" | "EndScene" | "ResourceManagerDiscardBytes" | "SetCursorProperties" | "SetCursorPosition" | "ShowCursor" | "SetClipStatus" | "GetClipStatus" | "TestCooperativeLevel" | "ValidateDevice" => { if n == "ValidateDevice" { x.p(x.a(0), 1) } 0 }
-        "Present" => { let seen = x.c.seen; x.c.seen = 0; w().menu = seen & 1 != 0; let world = seen & 2 != 0; gpu::present(d); os::tick(x); if w().cfg.fixed_clock { let o = &mut w().os; o.fake = (o.fake / 16667 + 1) * 16667 } let f = &mut w().present as *mut Box<dyn FnMut(&mut World)>; unsafe { (*f)(w()) } w().frame += 1; let g = &mut w().d3d.gpu; if world != g.world { g.world = world; if !g.cached_off() { g.forget() } }
+        "Present" => { let seen = x.c.seen; x.c.seen = 0; w().menu = seen & 1 != 0; if w().cfg.log { peek(x) } w().film = x.r(0x757904) & 255 != 0; w().note = x.r(0x73df49) & 255 != 0; { let k = x.r(0x61fa44) as i32; let t = if k < 0 { 0 } else { x.r(0x70fd70 + 4 * k as u32) }; if t != w().state { if w().cfg.log { eprintln!("[{}] state {:x} → {t:x} depth {k} menu {} film {} note {}", w().frame, w().state, w().menu, w().film, w().note) } w().state = t } } let world = seen & 2 != 0; gpu::present(d); os::tick(x); if w().cfg.fixed_clock { let o = &mut w().os; o.fake = (o.fake / 16667 + 1) * 16667 } let f = &mut w().present as *mut Box<dyn FnMut(&mut World)>; unsafe { (*f)(w()) } w().frame += 1; let g = &mut w().d3d.gpu; if world != g.world { g.world = world; if !g.cached_off() { g.forget() } }
             // a wider view: the game's dots count as broader, and its angle of view grows to match
             if g.wide > 1. { unsafe { let f = lf32(x.m, 0x913294).clamp(5., 150.).to_radians(); let k = 2. * ((f * 1.11 / 2.).tan() * g.wide).atan() / f; sf32(x.m, 0x676734, if world { k } else { 1.11 }); sf32(x.m, 0x9131c4, if world { 1. / g.wide } else { 1. }) } } 0 }
         "CreateTexture" => { let (f, p) = (x.a(4), x.a(6)); let t = d.texture(x, I_DTEXTURE8, x.a(0), x.a(1), 1, x.a(2), x.a(3), f, x.a(5)); say!("texture {}×{} {} levels usage {:x} format {f:x}", x.a(0), x.a(1), x.a(2), x.a(3)); x.p(p, t); 0 }
@@ -154,7 +154,7 @@ fn device(x: &mut X, n: &str) -> u32 {
         "GetDisplayMode" => { let p = x.a(0); for (k, v) in [d.width, d.height, 60, 22].into_iter().enumerate() { x.p(p + 4 * k as u32, v) } 0 }
         "GetDirect3D" => give(x, x.a(0), d.d3d), "GetAvailableTextureMem" => 128 << 20,
         "Reset" => { d.changed = 1; d.setup(x, x.a(0)); 0 }
-        "SetGammaRamp" => { d.gamma = x.bytes(x.a(1), 1536).to_vec(); d.gpu.gamma(&d.gamma); 0 } "GetGammaRamp" => { let g = d.gamma.clone(); x.bytes(x.a(0), 1536).copy_from_slice(&g); 0 }
+        "SetGammaRamp" => { if std::env::var("GAMMA").is_ok() { unsafe { let mut t = String::new(); let mut a = x.c.esp & !3; let e = a + 400; while a < e { let v = l32(x.m, a); if (0x401000..0x5f5000).contains(&v) && l8(x.m, v.wrapping_sub(5)) == 0xe8 { t += &format!(" {v:x}") } a += 4 } eprintln!("[{}] gamma top {} from{t}", w().frame, l16(x.m, x.a(1) + 510)) } } d.gamma = x.bytes(x.a(1), 1536).to_vec(); d.gpu.gamma(&d.gamma); 0 } "GetGammaRamp" => { let g = d.gamma.clone(); x.bytes(x.a(0), 1536).copy_from_slice(&g); 0 }
         "BeginStateBlock" => { once("state blocks being recorded".into()); let i = d.id(); d.blocks.insert(i, Box::new(d.s.clone())); 0 }
         "CreateStateBlock" => { let i = d.id(); d.blocks.insert(i, Box::new(d.s.clone())); x.p(x.a(1), i); 0 } "CaptureStateBlock" => { d.changed = 1; d.blocks.insert(x.a(0), Box::new(d.s.clone())); 0 } "ApplyStateBlock" => { if let Some(s) = d.blocks.get(&x.a(0)) { d.s = (**s).clone(); d.changed = 1 } 0 } "DeleteStateBlock" => { d.blocks.remove(&x.a(0)); 0 }
         "GetRasterStatus" => { x.p(x.a(0), 1); x.p(x.a(0) + 4, 0); 0 }
@@ -171,4 +171,14 @@ fn copy(x: &mut X, d: &mut D3d, a: u32, b: u32, r: &[([u32; 4], [u32; 2])]) -> u
     let (p, sp_) = d.surf_mem(a); let (q, dp_) = d.surf_mem(b); let f = d.surf[&a].fmt; let g = d.surf[&b].fmt; if f != g { once(format!("copy between formats {f} and {g}")) }
     for (r, t) in r { let (y, z, n, rows) = if dxt(f) { let k = if f >> 24 == 0x31 { 8 } else { 16 }; (r[1] / 4 * sp_ + r[0] / 4 * k, t[1] / 4 * dp_ + t[0] / 4 * k, (r[2] - r[0]).div_ceil(4) * k, (r[3] - r[1]).div_ceil(4)) } else { let k = measure(f, 1024, 1).0 / 1024; (r[1] * sp_ + r[0] * k, t[1] * dp_ + t[0] * k, (r[2] - r[0]) * k, r[3] - r[1]) }; for i in 0..rows { let v = x.bytes(p + y + i * sp_, n).to_vec(); x.bytes(q + z + i * dp_, n).copy_from_slice(&v) } }
     if let Where::Tex(t, l) = dp { let t = d.tex.get_mut(&t).unwrap(); t.sub[l as usize].dirty = true; t.dirty = true; d.changed = 1 } 0
+}
+
+/// tests: PEEK=pointer:first:last:every shows what changes among the numbers there
+fn peek(x: &mut X) {
+    static mut OLD: Vec<u32> = Vec::new();
+    let Ok(t) = std::env::var("PEEK") else { return }; let v: Vec<u32> = t.split(':').map(|v| u32::from_str_radix(v, 16).unwrap()).collect();
+    if w().frame % v[3] != 0 { return } let p = x.r(v[0]); if p < 0x10000 { return }
+    let new: Vec<u32> = (v[1]..v[2]).step_by(4).map(|o| x.r(p + o)).collect(); let mut t = String::new();
+    #[allow(static_mut_refs)] unsafe { for (i, (a, b)) in OLD.iter().zip(&new).enumerate() { if a != b { let (f, g) = (f32::from_bits(*a), f32::from_bits(*b)); if f.abs() < 1e6 && g.abs() < 1e6 && (f.abs() > 1e-5 || g.abs() > 1e-5) { t += &format!(" {:x}:{f:.3}→{g:.3}", v[1] + 4 * i as u32) } } } OLD = new; }
+    eprintln!("[{}] peek {p:x}{t}", w().frame);
 }

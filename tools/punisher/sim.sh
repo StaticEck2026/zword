@@ -1,0 +1,4 @@
+# sim.sh TEST: one test of the app in the simulator
+P=.; cd $P/sim; A=$P/../coi/hdgame/adl; W=$(cat $P/t/android/apk/last)/classes; CP=$A/stubs_c:tc:$W:$(ls $A/rob/lib/*.jar | tr '\n' ':')$A/android-all-14.jar
+unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS; [ "$1" = build ] && { cp $P/t/rs/quick/libpunisher_android.so jl/libpunisher.so; exec javac -nowarn -d tc -cp $CP $P/rs/android/test/app/AppTest.java; }
+WINDOW=1920x1200 LP_NUM_THREADS=2 exec timeout ${T:-58} java -Xmx3g -Djava.library.path=$PWD/jl -Drobolectric.offline=true -Drobolectric.dependency.dir=$A/allj -Drobolectric.usePreinstrumentedJars=false -Dout=$PWD/shots -Diso=$P/iso/game.iso $(for p in java.lang java.util java.io java.net java.security java.text jdk.internal.access; do echo --add-opens java.base/$p=ALL-UNNAMED; done) --add-opens java.desktop/java.awt.font=ALL-UNNAMED -cp $CP one.punisher.AppTest $1

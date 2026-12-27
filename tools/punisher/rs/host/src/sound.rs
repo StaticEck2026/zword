@@ -102,7 +102,7 @@ pub fn mm_advance(x: &mut X) -> u32 { let e = mm_set(x); if e != 0 { return e } 
 pub struct Acm { block: u32, chans: u32, per: u32, coef: Vec<(i32, i32)> }
 pub fn acm_metrics(x: &mut X) -> u32 { say!("acmMetrics {}", x.a(1)); x.p(x.a(2), if x.a(1) == 50 { 50 } else { 1 }); 0 }
 pub fn acm_enum(x: &mut X) -> u32 { let (f, u) = (x.a(0), x.a(1)); unsafe { guest(x.c, x.m, f, &[0x4243, u, 1], true); } 0 }
-pub fn acm_details(x: &mut X) -> u32 { let a = x.a(1); x.bytes(a + 4, 912).fill(0); x.p(a + 4, u32::from_le_bytes(*b"audc")); x.p(a + 12, 1 | 2 << 16); x.p(a + 24, 1); x.p(a + 28, 2); x.bytes(a + 40, 8).copy_from_slice(b"MSADPCM\0"); x.bytes(a + 72, 16).copy_from_slice(b"Microsoft ADPCM\0"); 0 }
+pub fn acm_details(x: &mut X) -> u32 { let a = x.a(1); x.bytes(a + 4, 912).fill(0); x.p(a + 4, u32::from_le_bytes(*b"audc")); x.p(a + 12, 1 | 2 << 16); x.p(a + 24, 1); x.p(a + 28, 2); x.bytes(a + 40, 9).copy_from_slice(b"MS-ADPCM\0"); x.bytes(a + 72, 16).copy_from_slice(b"Microsoft ADPCM\0"); 0 }
 pub fn acm_open(x: &mut X) -> u32 {
     let (s, d) = (x.a(2), x.a(3)); let h = |a: u32| unsafe { l16(x.m, a) as u32 }; if h(s) != 2 || h(d) != 1 { once(format!("sound conversion {} to {}", h(s), h(d))); return 512 }
     let coef = (0..h(s + 20)).map(|k| (h(s + 22 + 4 * k) as i16 as i32, h(s + 24 + 4 * k) as i16 as i32)).collect(); if x.a(7) & 1 != 0 { return 0 }

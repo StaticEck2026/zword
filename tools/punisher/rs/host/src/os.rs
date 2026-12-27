@@ -5,7 +5,7 @@ pub struct Import { pub name: String, pub args: u8, pub run: fn(&mut X) -> u32 }
 pub struct Timer { id: u32, every: u64, next: u64, f: u32, user: u32, again: bool }
 pub struct Mmio { pub data: std::borrow::Cow<'static, [u8]>, pub pos: usize, pub buf: u32, pub blen: u32, pub start: usize }
 pub struct Os {
-    start: Instant, pub fake: u64, pub error: u32, pub keys: BTreeMapS, pub reg: HashMap<u32, String>, tls: Vec<Option<u32>>, pub timers: Vec<Timer>, next: u32,
+    start: Instant, fast: Option<Instant>, pub fake: u64, pub error: u32, pub keys: BTreeMapS, pub reg: HashMap<u32, String>, tls: Vec<Option<u32>>, pub timers: Vec<Timer>, next: u32,
     pub proc_: u32, pub queue: std::collections::VecDeque<(u32, u32, u32)>, cmd: u32, env: u32, pub mmio: HashMap<u32, Mmio>, pub acm: HashMap<u32, sound::Acm>,
 }
 pub type BTreeMapS = std::collections::BTreeMap<String, (u32, Vec<u8>)>;
@@ -14,9 +14,13 @@ impl Os {
     pub fn new() -> Os {
         let mut keys = BTreeMapS::new(); let s = |t: &str| (1, [t.as_bytes(), b"\0"].concat());
         for r in ["HKLM", "HKCU"] { let k = format!("{r}\\SOFTWARE\\THQ\\THE PUNISHER\\"); keys.insert(k.clone() + "INSTALL_ROOT", s("C:\\PUN\\")); keys.insert(k.clone() + "VERSION", (4, 0x0100_0000u32.to_le_bytes().to_vec())); keys.insert(k + "DISPLAYVERSION", s("1.00.0000")); }
-        Os { start: Instant::now(), fake: 0, error: 0, keys, reg: HashMap::new(), tls: vec![], timers: vec![], next: 0x100, proc_: 0, queue: Default::default(), cmd: 0, env: 0, mmio: HashMap::new(), acm: HashMap::new() }
+        Os { start: Instant::now(), fast: None, fake: 0, error: 0, keys, reg: HashMap::new(), tls: vec![], timers: vec![], next: 0x100, proc_: 0, queue: Default::default(), cmd: 0, env: 0, mmio: HashMap::new(), acm: HashMap::new() }
     }
-    pub fn micro(&mut self) -> u64 { if w().cfg.fixed_clock { self.fake += 5; self.fake } else { self.start.elapsed().as_micros() as u64 } }
+    /// the clock runs three times as fast from now on, or as usual again
+    pub fn haste(&mut self, on: bool) { if let Some(t) = self.fast.take() { if let Some(s) = self.start.checked_sub(t.elapsed() * 2) { self.start = s } } if on { self.fast = Some(std::time::Instant::now()) } }
+    /// time the app was away does not count
+    pub fn rest(&mut self, d: std::time::Duration) { if d.as_millis() > 200 { self.start += d } }
+    pub fn micro(&mut self) -> u64 { if w().cfg.fixed_clock { self.fake += 5; self.fake } else { (self.start.elapsed() + self.fast.map_or(std::time::Duration::ZERO, |t| t.elapsed() * 2)).as_micros() as u64 } }
     pub fn id(&mut self) -> u32 { self.next += 4; self.next }
     pub fn settings(&mut self) { if let Some(v) = std::fs::read(w().files.saves_dir().join("registry.txt")).ok() { for l in String::from_utf8_lossy(&v).lines() { let p: Vec<&str> = l.split('\t').collect(); if p.len() == 3 { let b = (0..p[2].len() / 2).filter_map(|k| u8::from_str_radix(&p[2][2 * k..2 * k + 2], 16).ok()).collect(); self.keys.insert(p[0].into(), (p[1].parse().unwrap_or(1), b)); } } } }
     fn keep(&self) { let t: String = self.keys.iter().map(|(k, (t, v))| format!("{k}\t{t}\t{}\n", v.iter().map(|b| format!("{b:02x}")).collect::<String>())).collect(); let _ = std::fs::write(w().files.saves_dir().join("registry.txt"), t); }
@@ -56,10 +60,10 @@ table! {
 "GetFileAttributesA" 1 |x| { let r = w().files.kind(&x.text(0)); if r == u32::MAX { error(2) } r };
 "InterlockedExchange" 2 |x| { let o = x.r(x.a(0)); x.p(x.a(0), x.a(1)); o };
 "GetModuleHandleA" 1 |x| { if x.a(0) == 0 { IMAGE } else { let t = x.text(0).to_uppercase(); say!("module {t}"); if t.contains("KERNEL32") { 0x7700_0000 } else { 0 } } };
-"LoadLibraryA" 1 |x| { once(format!("library {}", x.text(0))); 0 };
+"LoadLibraryA" 1 |x| { if x.text(0).eq_ignore_ascii_case("msacm32.dll") { return 0x0ac0_0000 } once(format!("library {}", x.text(0))); 0 };
 "FreeLibrary" 1 |_| 1;
 "GetProcAddress" 2 |x| { say!("wants {}", x.text(1)); 0 };
-"Sleep" 1 |x| { let ms = x.a(0); if w().cfg.fixed_clock { w().os.fake += ms as u64 * 1000 + 100 } else { std::thread::sleep(std::time::Duration::from_micros(if ms == 0 { 50 } else { ms as u64 * 1000 })) } tick(x); 0 };
+"Sleep" 1 |x| { let ms = x.a(0); if w().cfg.fixed_clock { w().os.fake += ms as u64 * 1000 + 100 } else { std::thread::sleep(std::time::Duration::from_micros(if ms == 0 { 50 } else { ms as u64 * if w().os.fast.is_some() { 333 } else { 1000 } })) } tick(x); 0 };
 "CloseHandle" 1 |x| { w().files.open.remove(&x.a(0)); 1 };
 "GetLastError" 0 |_| w().os.error;
 "SetLastError" 1 |x| { error(x.a(0)); 0 };

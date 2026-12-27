@@ -1,7 +1,7 @@
 //! The game's files straight from the disc image, and what it writes in a folder of the app.
 use std::{collections::*, fs::*, io::*, os::unix::fs::FileExt, path::PathBuf};
 pub enum Open { Disc { at: u64, size: u64, pos: u64 }, Save { file: File } }
-pub struct Files { iso: File, map: Option<&'static [u8]>, pub disc: BTreeMap<String, (u64, u64)>, saves: PathBuf, pub open: HashMap<u32, Open>, next: u32, pub finds: HashMap<u32, Vec<(String, u64, bool)>> }
+pub struct Files { /** for tests: the first mission is this part instead */ pub instead: Option<String>, iso: File, map: Option<&'static [u8]>, pub disc: BTreeMap<String, (u64, u64)>, saves: PathBuf, pub open: HashMap<u32, Open>, next: u32, pub finds: HashMap<u32, Vec<(String, u64, bool)>> }
 /// C:\PUN\Data\x → DATA/X
 pub fn plain(p: &str) -> String {
     let p = p.replace('\\', "/").to_uppercase(); let p = p.strip_prefix("//?/").unwrap_or(&p).to_string(); let p = if p.as_bytes().get(1) == Some(&b':') { p[2..].to_string() } else { p };
@@ -20,7 +20,7 @@ pub fn iso_files(f: &File) -> BTreeMap<String, (u64, u64)> {
 /// the folder on the disc with the program in it, and the program itself
 pub fn program(f: &File) -> Option<(String, Vec<u8>)> { let d = iso_files(f); let (k, &(a, n)) = d.iter().find(|(k, _)| k.ends_with("PUN.EXE"))?; let mut v = vec![0; n as usize]; f.read_exact_at(&mut v, a).ok()?; Some((k[..k.len() - 7].to_string(), v)) }
 impl Files {
-    pub fn new(iso: File, saves: PathBuf) -> Files { let all = iso_files(&iso); let root = all.keys().find(|k| k.ends_with("PUN.EXE")).map(|k| k[..k.len() - 7].to_string()).unwrap_or_default(); let disc = all.into_iter().filter_map(|(k, v)| k.strip_prefix(&root).map(|k| (k.to_string(), v))).collect(); let _ = create_dir_all(&saves); Files { iso, map: None, disc, saves, open: HashMap::new(), next: 0x100, finds: HashMap::new() } }
+    pub fn new(iso: File, saves: PathBuf) -> Files { let all = iso_files(&iso); let root = all.keys().find(|k| k.ends_with("PUN.EXE")).map(|k| k[..k.len() - 7].to_string()).unwrap_or_default(); let disc = all.into_iter().filter_map(|(k, v)| k.strip_prefix(&root).map(|k| (k.to_string(), v))).collect(); let _ = create_dir_all(&saves); Files { instead: None, iso, map: None, disc, saves, open: HashMap::new(), next: 0x100, finds: HashMap::new() } }
     pub fn saves_dir(&self) -> &PathBuf { &self.saves }
     fn save(&self, p: &str) -> PathBuf { self.saves.join(p) }
     /// a file of the disc without reading it in, where the system can show the image as memory
@@ -43,7 +43,7 @@ impl Files {
     pub fn make(&mut self, p: &str) -> u32 { let p = plain(p); if self.folder(&p) { return 183 } match create_dir_all(self.save(&p)) { Ok(_) => 0, _ => 3 } }
     pub fn remove(&mut self, p: &str) -> bool { remove_file(self.save(&plain(p))).is_ok() }
     pub fn kind(&self, p: &str) -> u32 { let p = plain(p); if self.save(&p).is_file() || self.disc.contains_key(&p) { 0x80 } else if self.folder(&p) { 0x10 } else { u32::MAX } }
-    pub fn read(&mut self, h: u32, b: &mut [u8]) -> Option<u32> { match self.open.get_mut(&h)? { Open::Disc { at, size, pos } => { let n = (b.len() as u64).min(size.saturating_sub(*pos)); self.iso.read_exact_at(&mut b[..n as usize], *at + *pos).ok()?; *pos += n; Some(n as u32) } Open::Save { file } => { let mut n = 0; while n < b.len() { match file.read(&mut b[n..]) { Ok(0) | Err(_) => break, Ok(k) => n += k } } Some(n as u32) } } }
+    pub fn read(&mut self, h: u32, b: &mut [u8]) -> Option<u32> { match self.open.get_mut(&h)? { Open::Disc { at, size, pos } => { let n = (b.len() as u64).min(size.saturating_sub(*pos)); self.iso.read_exact_at(&mut b[..n as usize], *at + *pos).ok()?; *pos += n; if let Some(s) = &self.instead { swap(&mut b[..n as usize], s) } Some(n as u32) } Open::Save { file } => { let mut n = 0; while n < b.len() { match file.read(&mut b[n..]) { Ok(0) | Err(_) => break, Ok(k) => n += k } } Some(n as u32) } } }
     pub fn write(&mut self, h: u32, b: &[u8]) -> bool { match self.open.get_mut(&h) { Some(Open::Save { file }) => file.write_all(b).is_ok(), _ => false } }
     pub fn seek(&mut self, h: u32, to: i64, from: u32) -> Option<u64> { match self.open.get_mut(&h)? { Open::Disc { size, pos, .. } => { let b = match from { 0 => 0, 1 => *pos as i64, _ => *size as i64 }; if b + to < 0 { return None } *pos = (b + to) as u64; Some(*pos) } Open::Save { file } => file.seek(match from { 0 => SeekFrom::Start(to as u64), 1 => SeekFrom::Current(to), _ => SeekFrom::End(to) }).ok() } }
     pub fn cut(&mut self, h: u32) -> bool { match self.open.get_mut(&h) { Some(Open::Save { file }) => { let p = file.stream_position().unwrap_or(0); file.set_len(p).is_ok() } _ => false } }
@@ -55,6 +55,21 @@ impl Files {
         if let Ok(r) = read_dir(self.save(&d)) { for e in r.flatten() { let n = e.file_name().to_string_lossy().to_string(); let t = e.metadata().ok()?; v.insert(n, (t.len(), t.is_dir())); } }
         let mut l: Vec<_> = v.into_iter().filter(|(k, _)| fits(&pat, k)).map(|(k, (n, d))| (k, n, d)).collect(); if l.is_empty() { return None } l.reverse(); self.next += 4; self.finds.insert(self.next, l); Some(self.next)
     }
+}
+fn swap(b: &mut [u8], s: &str) {
+    let find = |b: &[u8], t: &[u8]| b.windows(t.len()).position(|v| v == t);
+    let (Some(i), Some(j)) = (find(b, b"\"intera.rfl\""), find(b, b"\"nycrackb.rfl\"")) else { return }; if j < i || j - i > 400 { return }
+    // "7": the seventh mission and the first change places
+    if let Ok(n) = s.parse::<usize>() {
+        let at: Vec<usize> = b.windows(7).enumerate().filter(|(k, v)| *v == b"$Level:" && (*k == 0 || b[k - 1] == b'\n')).map(|v| v.0).collect(); if n < 2 || n > at.len() { return } let end = at.get(n).copied().unwrap_or_else(|| b.windows(4).enumerate().skip(at[n - 1]).find(|(_, v)| *v == b"#End").map_or(b.len(), |v| v.0));
+        // (a condition may only name a mission further up)
+        if let Some(k) = b[at[n - 1]..end].windows(10).position(|v| v == b"$Unlocked:") { let k = at[n - 1] + k; let e = b[k..end].iter().position(|&c| c == b'\n').map_or(end, |e| k + e); b[k..e].fill(b' ') }
+        let new = [&b[at[n - 1]..end], &b[at[1]..at[n - 1]], &b[at[0]..at[1]]].concat(); b[at[0]..end].copy_from_slice(&new); eprintln!("instead: mission {n} of {}", at.len()); return
+    }
+    // "a+c:b": part a, then the cutscene b
+    let t = s.split('+').map(|v| match v.strip_prefix("c:") { Some(v) => format!("$Cutscene: \"{v}.rfl\"\r\n\t"), None => format!("$Section: \"{v}.rfl\"\r\n\t") }).collect::<String>().into_bytes();
+    let k = b[..i].iter().rposition(|&c| c == b'$').unwrap(); let n = j + 14 - k; if t.len() > n { return }
+    b[k..k + n].fill(b' '); b[k..k + t.len()].copy_from_slice(&t); eprintln!("instead: {s}")
 }
 fn write_(p: &std::path::Path, b: &[u8]) -> std::io::Result<()> { std::fs::write(p, b) }
 fn fits(p: &str, n: &str) -> bool { if p == "*.*" || p == "*" { return true } fn go(p: &[u8], n: &[u8]) -> bool { match p.first() { None => n.is_empty(), Some(b'*') => (0..=n.len()).any(|k| go(&p[1..], &n[k..])), Some(b'?') => !n.is_empty() && go(&p[1..], &n[1..]), Some(c) => n.first() == Some(c) && go(&p[1..], &n[1..]) } } go(p.as_bytes(), n.as_bytes()) }

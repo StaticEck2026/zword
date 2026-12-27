@@ -11,6 +11,8 @@ pub mod gl;
 pub mod shade;
 pub mod input;
 pub mod bink;
+pub mod binkt;
+pub mod binkv;
 pub mod sound;
 use cpu::*;
 use std::collections::HashMap;
@@ -26,7 +28,7 @@ pub const METHOD: u32 = 0xf100_0000;
 pub struct Config { pub log: bool, pub fixed_clock: bool, pub width: u32, pub height: u32, /** breadth to height of the whole picture; the game itself only knows 4:3 */ pub shape: f32 }
 pub struct World {
     pub m: *mut u8, pub cfg: Config, pub heap: mem::Heap, pub files: files::Files, pub os: os::Os, pub com: com::Com, pub d3d: d3d::D3d, pub input: input::Input, pub sound: sound::Sound,
-    pub imports: Vec<os::Import>, pub seen: HashMap<String, u32>, pub frame: u32, pub busy: bool, pub menu: bool,
+    pub imports: Vec<os::Import>, pub seen: HashMap<String, u32>, pub frame: u32, pub busy: bool, pub menu: bool, /** what the game is at: its own number */ pub state: u32, /** a cutscene runs; a notice waits for Enter */ pub film: bool, pub note: bool,
     /// the front end: called with every finished picture
     pub present: Box<dyn FnMut(&mut World)>,
 }
@@ -94,7 +96,9 @@ pub unsafe fn fail(c: &mut Cpu, m: *mut u8, why: &str) -> ! {
     eprintln!("{t}"); if let Some(f) = ONFAIL { f(&t) } std::process::exit(9)
 }
 fn clock() -> u64 { w().os.micro() * 1000 }
-extern "C" fn crash(_s: i32, i: *mut libc::siginfo_t, _u: *mut libc::c_void) { unsafe { libc::signal(libc::SIGSEGV, libc::SIG_DFL); libc::signal(libc::SIGBUS, libc::SIG_DFL); let a = (*i).si_addr() as usize; let c = CPU; let g = a.wrapping_sub(w().m as usize); fail(&mut *c, w().m, &if g < 1 << 32 { format!("the game touched {g:x}") } else { format!("host fault at {a:x}") }) } }
+/// who looked after such faults before; a computer's Java makes some of its own (Android's gets them before us)
+static mut BEFORE: [Option<libc::sigaction>; 2] = [None; 2];
+extern "C" fn crash(s: i32, i: *mut libc::siginfo_t, u: *mut libc::c_void) { unsafe { let a = (*i).si_addr() as usize; if cfg!(not(target_os = "android")) && a.wrapping_sub(w().m as usize) >= 1 << 32 { if let Some(b) = BEFORE[(s == libc::SIGBUS) as usize].as_ref().filter(|b| b.sa_sigaction > 1) { let f: extern "C" fn(i32, *mut libc::siginfo_t, *mut libc::c_void) = std::mem::transmute(b.sa_sigaction); return f(s, i, u) } } libc::signal(libc::SIGSEGV, libc::SIG_DFL); libc::signal(libc::SIGBUS, libc::SIG_DFL); let a = (*i).si_addr() as usize; let c = CPU; let g = a.wrapping_sub(w().m as usize); fail(&mut *c, w().m, &if g < 1 << 32 { format!("the game touched {g:x}") } else { format!("host fault at {a:x}") }) } }
 pub static mut CPU: *mut Cpu = std::ptr::null_mut();
 
 /// starts the game; comes back only when it ends
@@ -106,7 +110,7 @@ pub unsafe fn run(exe: &[u8], iso: std::fs::File, saves: std::path::PathBuf, cfg
     bytes(m, IMAGE, 0x1000).copy_from_slice(&exe[..0x1000]);
     mem::open(m, STACK.0, STACK.1); mem::open(m, VT, 0x20000); mem::open(m, TEB, 0x2000);
     let entry = IMAGE + u(h + 24 + 16);
-    let shape = cfg.shape; let mut world = Box::new(World { m, cfg, heap: mem::Heap::new(m), files: files::Files::new(iso, saves), os: os::Os::new(), com: com::Com::default(), d3d: d3d::D3d::new(), input: input::Input::new(), sound: sound::Sound::new(), imports: vec![], seen: HashMap::new(), frame: 0, busy: false, menu: false, present });
+    let shape = cfg.shape; let mut world = Box::new(World { m, cfg, heap: mem::Heap::new(m), files: files::Files::new(iso, saves), os: os::Os::new(), com: com::Com::default(), d3d: d3d::D3d::new(), input: input::Input::new(), sound: sound::Sound::new(), imports: vec![], seen: HashMap::new(), frame: 0, busy: false, menu: false, state: 0, film: false, note: false, present });
     world.d3d.gpu.wide = (shape / (4. / 3.)).max(1.);
     WORLD = Box::into_raw(world);
     w().os.settings(); begin(w());
@@ -125,6 +129,6 @@ pub unsafe fn run(exe: &[u8], iso: std::fs::File, saves: std::path::PathBuf, cfg
     CPU = c;
     // a fault still has to be able to say where
     let s = libc::mmap(std::ptr::null_mut(), 0x40000, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1, 0); let st = libc::stack_t { ss_sp: s, ss_flags: 0, ss_size: 0x40000 }; libc::sigaltstack(&st, std::ptr::null_mut());
-    let mut sa: libc::sigaction = std::mem::zeroed(); sa.sa_sigaction = crash as *const () as usize; sa.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK; libc::sigaction(libc::SIGSEGV, &sa, std::ptr::null_mut()); libc::sigaction(libc::SIGBUS, &sa, std::ptr::null_mut());
+    let mut sa: libc::sigaction = std::mem::zeroed(); sa.sa_sigaction = crash as *const () as usize; sa.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK; for (k, n) in [libc::SIGSEGV, libc::SIGBUS].into_iter().enumerate() { let mut o: libc::sigaction = std::mem::zeroed(); libc::sigaction(n, &sa, &mut o); BEFORE[k] = Some(o) }
     s32(m, c.esp, BACK); call(c, m, entry);
 }

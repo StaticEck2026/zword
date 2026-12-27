@@ -1,0 +1,11 @@
+[package]
+name = "punisher_android"
+version = "1.0.0"
+edition = "2021"
+[features]
+desk = []
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+host = { path = "../host" }
+libc = "0.2"

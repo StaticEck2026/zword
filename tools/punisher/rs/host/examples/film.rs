@@ -1,0 +1,4 @@
+//! film FILE.bik OUT.yuv: every picture's three layers, to compare with another decoder
+fn main() { let a: Vec<String> = std::env::args().collect(); let d = std::fs::read(&a[1]).unwrap(); let u = |o: usize| u32::from_le_bytes(d[o..o + 4].try_into().unwrap()); let (n, w, h, tr) = (u(8) as usize, u(20) as usize, u(24) as usize, u(40) as usize); let mut v = host::binkv::Video::new(d[3], w, h, u(36) & 0x100000 != 0); let mut o = vec![];
+    for k in 0..n { let at = (u(44 + 12 * tr + 4 * k) & !1) as usize; let z = if k + 1 < n { (u(48 + 12 * tr + 4 * k) & !1) as usize } else { d.len() }; let mut p = &d[at..z]; for _ in 0..tr { let n = u32::from_le_bytes(p[..4].try_into().unwrap()) as usize; p = &p[4 + n..] } v.frame(p); for l in 0..3 { let (w, h) = if l > 0 { (w / 2, h / 2) } else { (w, h) }; for y in 0..h { o.extend_from_slice(&v.p[l].d[y * v.p[l].w..][..w]) } } }
+    std::fs::write(&a[2], o).unwrap() }

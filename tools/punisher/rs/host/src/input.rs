@@ -31,7 +31,7 @@ pub fn method(x: &mut X, k: u32, n: &str, this: u32, id: u32) -> u32 {
                 _ => { for k in 0..6 { x.p(a + 4 * k, (32767.5 + i.pad.axes[k as usize] * 32767.5) as u32) } for k in 0..4 { if 32 + 4 * k < n { x.p(a + 32 + 4 * k, if k == 0 { i.pad.hat as u32 } else { u32::MAX }) } } for k in 0..n.saturating_sub(48).min(32) { b[48 + k as usize] = if i.pad.buttons >> k & 1 != 0 { 0x80 } else { 0 } } } } 0
         }
         "GetDeviceData" => { let (one, a, p) = (x.a(0), x.a(1), x.a(2)); let max = x.r(p); let mut n = 0; let t = (w().os.micro() / 1000) as u32; let mut rest = vec![]; let c = i.count; for e in i.events.drain(..) { if e.0 == id && n < max { if a != 0 { let o = a + one * n; x.p(o, e.1); x.p(o + 4, e.2); x.p(o + 8, t); x.p(o + 12, c + n); if one >= 20 { x.p(o + 16, 0) } } n += 1 } else { rest.push(e) } } i.events = rest; if i.events.len() > 500 { i.events.clear() } x.p(p, n); 0 }
-        "GetProperty" => { let (p, a) = (x.a(0), x.a(1)); say!("GetProperty {p}"); match p { 4 => { x.p(a + 16, 0); x.p(a + 20, 65535) } _ => x.p(a + 16, 0) } 0 }
+        "GetProperty" => { let (p, a) = (x.a(0), x.a(1)); say!("GetProperty {p}"); match p { 4 => { x.p(a + 16, 0); x.p(a + 20, 65535) } 3 => x.p(a + 16, if id == 2 { 120 } else { 1 }), _ => x.p(a + 16, 0) } 0 }
         "EnumObjects" => { say!("EnumObjects of {id} kinds {:x}", x.a(2)); 0 }
         "QueryInterface" => { com::add(this); x.p(x.a(1), this); 0 }
         "SetProperty" | "Acquire" | "Unacquire" | "SetCooperativeLevel" | "Poll" | "SetEventNotification" => 0,
