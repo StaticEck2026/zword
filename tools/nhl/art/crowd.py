@@ -19,19 +19,19 @@ def finish(side):
     src=np.roll(A,26,0);src[:26]=A[:26];zone=(Y>=30)&(Y<62)&(X>96)&(X<288);back[zone]=src[zone]
     # nothing of the old grey wall shows through round the corners
     wall=np.isin(I,(5,6,7,3))&~zone;back[wall]=C(24,28,46)
-    tint=back*.62+C(22,36,52);sl=g["s"]*np.where(g["R"],-1,1)+D*np.where(ny>.5,1.,1.6);q=np.mod(sl,64);sh=((q>8)&(q<14))|((q>17)&(q<19));tint=np.where(sh[...,None],tint*.8+C(46,60,72),tint)
+    tint=back*.62+C(22,36,52);sl=g["lean"]*np.where(g["R"],-1,1)+D*np.where(ny>.5,1.,1.6);q=np.mod(sl,64);sh=((q>8)&(q<14))|((q>17)&(q<19));tint=np.where(sh[...,None],tint*.8+C(46,60,72),tint)
     out[pane]=tint[pane]
-    P=np.mod(np.round(g["s"]),32);out[pane&(P<1)]=C(134,150,170);out[pane&(P>=1)&(P<2)]*=.7
+    P=np.mod(np.round(g["lean"]),32);w=np.where(ny<.8,2,1);out[pane&(P<w)]=C(134,150,170);out[pane&(P>=w)&(P<2*w)]*=.7
     edge=pane&((f>=1-1.01/reach));out[edge]=C(158,186,206)
     mid=np.floor(D)==np.round(reach*(1-.5*(1-.366)));m=pane&mid&(ny>.35);out[m]=out[m]*.55+C(46,56,66)
     # boards mirrored in the ice
     ins=g["inside"]&~low;t=-r-2;top=ny>.6;bk={}
-    far=np.where(top,14,10);k=ins&(t>=0)&(t<far)&~g["bench"]
+    far=np.where(top,14,8);k=ins&(t>=0)&(t<far)&~g["bench"]
     mir=np.zeros((H,W,3))
     ys,xs=np.nonzero(k);d=t[k]*2+3
     # straight across the foot: up at the far end, sideways along the sides, both round the corners
     ang=np.arctan2(np.sqrt(ny)*WY,np.sqrt(1-ny)*WX)[k];nyy,nxx=np.where(ny[k]>.999,1,np.where(ny[k]<.001,0,np.sin(ang))),np.where(ny[k]>.999,0,np.where(ny[k]<.001,1,np.cos(ang)))
-    yy=np.round(ys-d*nyy).astype(int).clip(0,H-1);xx=np.round(xs+d*nxx*np.where(g["R"][k],1,-1)).astype(int).clip(0,W-1)
+    yy=np.round(ys-d*nyy-2*d*(1-ny[k])).astype(int).clip(0,H-1);xx=np.round(xs+d*nxx*np.where(g["R"][k],1,-1)).astype(int).clip(0,W-1)
     mir[ys,xs]=np.where(g["face"][yy,xx][:,None],out[yy,xx],out[ys,xs])
     a=.46*(1-t/far);a=(np.round(a*6+(bay(H,W)-.5)*.8)/6).clip(0,.5)[...,None];out[k]=(out*(1-a)+mir*a)[k]
     sn=ins&(t>=0)&(t<3)&(rng.random((H,W))<.5-.14*t);out[sn]=C(240,251,255)
