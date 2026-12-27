@@ -8,7 +8,7 @@ pub struct Cpu {
     pub top: usize, pub st: [f64; 48],
     pub routines: *const Option<Routine>, pub first: u32, pub count: u32,
     pub outside: unsafe fn(&mut Cpu, *mut u8, u32), pub bad: unsafe fn(&mut Cpu, u32), pub clock: fn() -> u64,
-    pub trail: [u32; 64], pub step: usize,
+    pub trail: [u32; 64], pub step: usize, pub seen: u32,
 }
 #[cfg(feature = "trail")]
 #[inline(always)] pub unsafe fn enter(c: &mut Cpu, a: u32) { c.trail[c.step & 63] = a; c.step += 1; leak(c, a) }

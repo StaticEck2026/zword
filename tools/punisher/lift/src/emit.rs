@@ -252,6 +252,8 @@ pub fn function(x: &Exe, f: &Func, starts: &HashSet<u32>, calls: &mut BTreeSet<u
     let all = body.concat() + &f.blocks.iter().filter_map(|b| b.code.last()).map(|i| cond(i.condition_code())).collect::<String>();
     for v in ["cf", "zf", "sf", "of", "pf", "lf"] { if all.contains(v) { write!(o, "let mut {v}=false;").unwrap() } }
     write!(o, "\nenter(c,0x{:x});\n", f.at).unwrap();
+    // routines the layer around the game wants to know about: the first gives the pointer's place and only menus ask for it, the second sets the camera
+    if let Some(k) = [0x5350c0, 0x515890].iter().position(|a| *a == f.at) { write!(o, "c.seen|={};\n", 1 << k).unwrap() }
     let test = |b: usize| -> String { let i = f.blocks[b].code.last().unwrap(); match i.mnemonic() { Mnemonic::Jecxz => "c.ecx==0".into(), Mnemonic::Loop => "{c.ecx-=1;c.ecx!=0}".into(), Mnemonic::Loope => "{c.ecx-=1;c.ecx!=0&&zf}".into(), Mnemonic::Loopne => "{c.ecx-=1;c.ecx!=0&&!zf}".into(), _ => cond(i.condition_code()).into() } };
     let through = |b: usize| -> String { let i = f.blocks[b].code.last().unwrap(); format!("l32(m,{})", ea(i)) };
     if s.tangled || depth(&s) > 400 {

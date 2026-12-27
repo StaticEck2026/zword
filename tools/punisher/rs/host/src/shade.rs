@@ -22,7 +22,7 @@ pub fn vertex(k: &Key) -> String {
     s += "layout(location=0) in vec4 aP;layout(location=1) in vec4 aB;layout(location=2) in vec3 aN;layout(location=3) in vec4 aC;layout(location=4) in vec4 aS;layout(location=5) in vec4 aT0;layout(location=6) in vec4 aT1;layout(location=7) in vec4 aT2;layout(location=8) in vec4 aT3;layout(location=9) in vec4 aI;layout(location=10) in float aZ;\n";
     if k.blend > 0 { s += "uniform vec4 w[12];\n" }
     s += "void main(){\n";
-    if rhw { s += "float iw=aP.w!=0.0?1.0/aP.w:1.0;vec4 p=vec4((aP.x+0.5)*u[30].x-1.0,(aP.y+0.5)*u[30].y-1.0,aP.z*2.0-1.0,1.0);gl_Position=p*iw;vec3 e=vec3(0.0,0.0,iw);vec3 n=vec3(0.0);\n" }
+    if rhw { s += "float iw=aP.w!=0.0?1.0/aP.w:1.0;vec4 p=vec4((aP.x+0.5)*u[30].x-1.0+u[34].w,(aP.y+0.5)*u[30].y-1.0,aP.z*2.0-1.0,1.0);gl_Position=p*iw;vec3 e=vec3(0.0,0.0,iw);vec3 n=vec3(0.0);\n" }
     else {
         s += "vec4 q=vec4(aP.xyz,1.0);\nvec3 e=vec3(dot(q,u[4]),dot(q,u[5]),dot(q,u[6]));vec4 h=vec4(dot(q,u[0]),dot(q,u[1]),dot(q,u[2]),dot(q,u[3]));\n";
         s += if has(0x10) { "vec3 n=vec3(dot(aN,u[4].xyz),dot(aN,u[5].xyz),dot(aN,u[6].xyz));\n" } else { "vec3 n=vec3(0.0);\n" };

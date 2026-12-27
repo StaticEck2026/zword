@@ -135,7 +135,9 @@ table! {
 "GetStartupInfoA" 1 |x| { x.bytes(x.a(0), 68).fill(0); x.p(x.a(0), 68); 0 };
 "RegCreateKeyExA" 9 |x| { let k = format!("{}\\{}", root(x.a(0)), x.text(1).to_uppercase()); let h = w().os.id(); w().os.reg.insert(h, k); x.p(x.a(7), h); if x.a(8) != 0 { x.p(x.a(8), 2) } 0 };
 "RegOpenKeyExA" 5 |x| { let k = format!("{}\\{}", root(x.a(0)), x.text(1).to_uppercase()); let p = k.clone() + "\\"; if !w().os.keys.keys().any(|q| q.starts_with(&p)) { say!("no key {k}"); return 2 } let h = w().os.id(); w().os.reg.insert(h, k); x.p(x.a(4), h); 0 };
-"RegQueryValueExA" 6 |x| { let k = format!("{}\\{}", root(x.a(0)), x.text(1).to_uppercase()); let Some((t, v)) = w().os.keys.get(&k) else { once(format!("no setting {k}")); return 2 }; if x.a(3) != 0 { x.p(x.a(3), *t) } let n = if x.a(5) != 0 { x.r(x.a(5)) } else { 0 }; if x.a(5) != 0 { x.p(x.a(5), v.len() as u32) } if x.a(4) != 0 { if n < v.len() as u32 { return 234 } x.bytes(x.a(4), v.len() as u32).copy_from_slice(v) } 0 };
+"RegQueryValueExA" 6 |x| { let k = format!("{}\\{}", root(x.a(0)), x.text(1).to_uppercase());
+    // the size of the picture is the app's business, not the game's
+    if let Some(n) = k.strip_prefix("HKCU\\SOFTWARE\\THQ\\THE PUNISHER\\RESOLUTION ") { let v = match n { "WIDTH" => w().cfg.width, "HEIGHT" => w().cfg.height, _ => 32u32 }; w().os.keys.insert(k.clone(), (4, v.to_le_bytes().to_vec())); } let Some((t, v)) = w().os.keys.get(&k) else { once(format!("no setting {k}")); return 2 }; if x.a(3) != 0 { x.p(x.a(3), *t) } let n = if x.a(5) != 0 { x.r(x.a(5)) } else { 0 }; if x.a(5) != 0 { x.p(x.a(5), v.len() as u32) } if x.a(4) != 0 { if n < v.len() as u32 { return 234 } x.bytes(x.a(4), v.len() as u32).copy_from_slice(v) } 0 };
 "RegSetValueExA" 6 |x| { let k = format!("{}\\{}", root(x.a(0)), x.text(1).to_uppercase()); let v = x.bytes(x.a(4), x.a(5)).to_vec(); w().os.keys.insert(k, (x.a(3), v)); w().os.keep(); 0 };
 "RegCloseKey" 1 |x| { w().os.reg.remove(&x.a(0)); 0 };
 "GetStockObject" 1 |_| 0x99;

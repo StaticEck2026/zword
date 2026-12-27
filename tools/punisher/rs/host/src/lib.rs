@@ -23,12 +23,16 @@ pub const BACK: u32 = 0xf000_0000;
 pub const IMPORT: u32 = 0xf010_0000;
 pub const METHOD: u32 = 0xf100_0000;
 
-pub struct Config { pub log: bool, pub fixed_clock: bool, pub width: u32, pub height: u32 }
+pub struct Config { pub log: bool, pub fixed_clock: bool, pub width: u32, pub height: u32, /** breadth to height of the whole picture; the game itself only knows 4:3 */ pub shape: f32 }
 pub struct World {
     pub m: *mut u8, pub cfg: Config, pub heap: mem::Heap, pub files: files::Files, pub os: os::Os, pub com: com::Com, pub d3d: d3d::D3d, pub input: input::Input, pub sound: sound::Sound,
-    pub imports: Vec<os::Import>, pub seen: HashMap<String, u32>, pub frame: u32, pub busy: bool,
+    pub imports: Vec<os::Import>, pub seen: HashMap<String, u32>, pub frame: u32, pub busy: bool, pub menu: bool,
     /// the front end: called with every finished picture
     pub present: Box<dyn FnMut(&mut World)>,
+}
+impl World {
+    /// the menus' pointer straight to a place, both counted 0 to 1 over the picture
+    pub fn point(&mut self, x: f32, y: f32) { let x = ((x - 0.5) * self.d3d.gpu.wide.max(1.) + 0.5).clamp(0., 1.); unsafe { let (a, b) = (l32(self.m, 0xcc3274), l32(self.m, 0xcc3270)); if a > 0 && a < 10000 && b > 0 && b < 10000 { s32(self.m, 0xcc31b0, (x * a as f32) as u32); s32(self.m, 0xcc31ac, (y * b as f32) as u32) } } }
 }
 pub static mut WORLD: *mut World = std::ptr::null_mut();
 #[inline(always)] pub fn w() -> &'static mut World { unsafe { &mut *WORLD } }
@@ -102,7 +106,8 @@ pub unsafe fn run(exe: &[u8], iso: std::fs::File, saves: std::path::PathBuf, cfg
     bytes(m, IMAGE, 0x1000).copy_from_slice(&exe[..0x1000]);
     mem::open(m, STACK.0, STACK.1); mem::open(m, VT, 0x20000); mem::open(m, TEB, 0x2000);
     let entry = IMAGE + u(h + 24 + 16);
-    let world = Box::new(World { m, cfg, heap: mem::Heap::new(m), files: files::Files::new(iso, saves), os: os::Os::new(), com: com::Com::default(), d3d: d3d::D3d::new(), input: input::Input::new(), sound: sound::Sound::new(), imports: vec![], seen: HashMap::new(), frame: 0, busy: false, present });
+    let shape = cfg.shape; let mut world = Box::new(World { m, cfg, heap: mem::Heap::new(m), files: files::Files::new(iso, saves), os: os::Os::new(), com: com::Com::default(), d3d: d3d::D3d::new(), input: input::Input::new(), sound: sound::Sound::new(), imports: vec![], seen: HashMap::new(), frame: 0, busy: false, menu: false, present });
+    world.d3d.gpu.wide = (shape / (4. / 3.)).max(1.);
     WORLD = Box::into_raw(world);
     w().os.settings(); begin(w());
     // the outside functions get addresses nobody else has
@@ -116,7 +121,7 @@ pub unsafe fn run(exe: &[u8], iso: std::fs::File, saves: std::path::PathBuf, cfg
     MAP = vec![None; 0x200000]; for (a, f) in table::LIST.iter() { MAP[(*a - IMAGE) as usize] = Some(*f) }
     let top = STACK.0 + STACK.1 - 0x100;
     s32(m, TEB, 0xffff_ffff); s32(m, TEB + 4, STACK.0 + STACK.1); s32(m, TEB + 8, STACK.0); s32(m, TEB + 0x18, TEB); s32(m, TEB + 0x30, TEB + 0x1000);
-    let c = Box::leak(Box::new(Cpu { eax: 0, ecx: 0, edx: 0, ebx: 0, esp: top, ebp: 0, esi: 0, edi: 0, fsw: 0, cw: 0x27f, fs: TEB, id: 0, df: false, top: 40, st: [0.0; 48], routines: MAP.as_ptr(), first: IMAGE, count: 0x200000, outside, bad: wrong, clock, trail: [0; 64], step: 0 }));
+    let c = Box::leak(Box::new(Cpu { eax: 0, ecx: 0, edx: 0, ebx: 0, esp: top, ebp: 0, esi: 0, edi: 0, fsw: 0, cw: 0x27f, fs: TEB, id: 0, df: false, top: 40, st: [0.0; 48], routines: MAP.as_ptr(), first: IMAGE, count: 0x200000, outside, bad: wrong, clock, trail: [0; 64], step: 0, seen: 0 }));
     CPU = c;
     // a fault still has to be able to say where
     let s = libc::mmap(std::ptr::null_mut(), 0x40000, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1, 0); let st = libc::stack_t { ss_sp: s, ss_flags: 0, ss_size: 0x40000 }; libc::sigaltstack(&st, std::ptr::null_mut());
