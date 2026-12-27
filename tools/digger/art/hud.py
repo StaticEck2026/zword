@@ -122,6 +122,10 @@ def hud():
         D[n]=(q,0,0)
     im=lifehelmet();D["life"]=crop_(im)
     # middle: belt with four pouches
+    for n_,w_ in(("sign_pause",176),("sign_over",280),("sign_go",300)):
+        a=plank8(w_,60,len(n_),2,(6,w_-18));o_=np.zeros((60+28,w_,4),"u1")
+        for q in(24,w_-32):paste(o_,chain8(32),q,0)
+        paste(o_,a,0,28);D[n_]=(o_,-(w_//2),0)
     D["belt"]=(belt8(),0,0);D["pouch0"]=(pouch8(0),0,0);D["pouch1"]=(pouch8(1),0,0)
     for n,im in icons().items():D["i_"+n]=crop_(im,center=True)
     import things as T;g=T.allof()["gem4_0"][0];D["i_rocks"]=(g,-(g.shape[1]//2),-(g.shape[0]//2))   # the fourth tool is a gem

@@ -1,5 +1,5 @@
 [workspace]
-members = ["game", "check", "look", "bench"]
+members = ["game", "check", "look", "bench", "android", "android/copy"]
 default-members = ["game", "check", "look", "bench"]
 resolver = "2"
 [profile.release]

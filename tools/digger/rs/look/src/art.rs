@@ -1,4 +1,5 @@
 //! What was drawn: textures, colours, pictures.
+#[allow(unused_imports)] use crate::prelude::*;
 static ART: &[u8] = include_bytes!("../data/art.dat");
 
 pub struct Reader { pub b: Vec<u8>, pub at: usize }

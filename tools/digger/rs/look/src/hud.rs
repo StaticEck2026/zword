@@ -1,7 +1,8 @@
 //! The panel: energy, lives, tools, score, depth, and the time the way out stays open. Also all writing.
+#[allow(unused_imports)] use crate::prelude::*;
 use crate::art::{chapter, sheets, Sheet};
 use crate::view::{Moment, Paper, WIDE};
-use std::collections::HashMap;
+use alloc::collections::BTreeMap as HashMap;
 #[derive(Default)]
 pub struct Hud { sheets: Vec<Sheet>, names: HashMap<String, usize>, score: [f32; 6], slide: i32, energy: i32, hurt: i32, time: i32, pick: i32, picked: u8, had: [u8; 4], new: [i32; 4] }
 /// colours of the letters

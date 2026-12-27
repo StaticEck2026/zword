@@ -1,4 +1,5 @@
 //! The new picture: 768 x 432 dots, twice as fine as the game's own. The rules run on unchanged; this only looks at what the game remembers.
+#[allow(unused_imports)] use crate::prelude::*;
 use crate::art::{sheets, Sheet};
 use crate::cave::{Cave, FINE};
 use crate::figures::{Figures, Spot};
@@ -68,6 +69,15 @@ impl Paper<'_> {
         } }
     }
 }
+/// The picture in the dots of the game: 384 x 216.
+pub const SMALL: (usize, usize) = (WIDE / 2, TALL / 2);
+impl View {
+    pub fn small(&self, out: &mut Vec<u32>) { out.clear(); for y in 0..SMALL.1 { let row = &self.picture[y * 2 * WIDE..][..WIDE]; out.extend(row.iter().step_by(2)) } }
+}
+/// A tool taken with a finger: only one that he has, and not in the bonus caves.
+pub fn take(ram: &mut [u8; 0x800], tool: u32) { if (1..=4).contains(&tool) && ram[7] & 0x80 == 0 && matches!(ram[0] as u16 | (ram[1] as u16) << 8, 0x8394..=0x8418) && (tool == 1 || ram[0x17c + tool as usize] != 0) && ram[0x181] != tool as u8 - 1 { ram[0x181] = tool as u8 - 1; ram[0x13] |= 4 } }
+/// PAUSE, GAME OVER, CONTINUE and its number: not things of the cave
+fn word(f: &Figure) -> bool { f.kind == 1 && (0xc6ba..0xc7aa).contains(&f.table) }
 /// Everything stands on the dots of the game, also what moves in smaller steps.
 fn grid(d: &mut [u32]) {
     for two in d.chunks_exact_mut(WIDE * 2) {
@@ -84,12 +94,12 @@ impl Moment<'_> {
     pub fn camera(&self) -> (i32, i32) { (self.two(0x1c), self.two(0x1e)) }
 }
 #[derive(Default)]
-pub struct View { pub picture: Vec<u32>, pub time: i32, cave: Option<Cave>, far: Vec<Sheet>, figures: Figures, village: Vec<Sheet>, homes: Vec<(usize, i32, i32)>, life: Life, door: i32, last: Vec<Figure>, boom: bool, pub lamp: bool, pub hud: Hud, pages: Pages, light: f32, page: u16, beat: i32 }
+pub struct View { pub seen: (i32, i32), sign: i32, pub picture: Vec<u32>, pub time: i32, cave: Option<Cave>, far: Vec<Sheet>, figures: Figures, village: Vec<Sheet>, homes: Vec<(usize, i32, i32)>, life: Life, door: i32, last: Vec<Figure>, boom: bool, pub lamp: bool, pub hud: Hud, pages: Pages, light: f32, page: u16, beat: i32 }
 impl View {
     pub fn new() -> View { 
         let mut village = sheets(46); for s in &mut village { for c in &mut s.colours { *c &= 0xfeffffff } }
         let homes = crate::art::chapter(47).map(|mut r| (0..r.u16()).map(|_| (r.u16(), r.i16(), r.i16())).collect()).unwrap_or_default();
-        View { picture: vec![0; WIDE * TALL], figures: Figures::load(), village, homes, life: Life::load(), lamp: true, hud: Hud::load(), pages: Pages::load(), ..Default::default() }
+        View { seen: (0, 0), sign: 140, picture: vec![0; WIDE * TALL], figures: Figures::load(), village, homes, life: Life::load(), lamp: true, hud: Hud::load(), pages: Pages::load(), ..Default::default() }
      }
     /// one picture for every beat of the game
     pub fn show(&mut self, m: &Moment) {
@@ -124,7 +134,7 @@ impl View {
     /// a cave as it is before anybody has dug in it
     fn still(&mut self, m: &Moment, k: usize, at: (i32, i32)) {
         if self.pages.maps.is_empty() { return }
-        let (w, h, map) = std::mem::take(&mut self.pages.maps[k]); self.cave(m, k, w, h, &map, at, false); self.pages.maps[k] = (w, h, map);
+        let (w, h, map) = core::mem::take(&mut self.pages.maps[k]); self.cave(m, k, w, h, &map, at, false); self.pages.maps[k] = (w, h, map);
     }
     fn cave(&mut self, m: &Moment, k: usize, w: i32, h: i32, map: &[u8], camera: (i32, i32), live: bool) {
         if self.cave.as_ref().map_or(true, |c| c.number != k || c.w != w + 2 * c.pad) { let c = Cave::load(k, w, h, &mut self.figures); self.life.dress(&c); self.door = -1; self.cave = Some(c); self.far = sheets(30 + k); if self.far.is_empty() { self.far = sheets(30) } }
@@ -142,7 +152,7 @@ impl View {
             let (dx, dy) = if n == 0 { (vx * 5 / 20, vy * 5 / 20) } else { (vx * 9 / 20, vy * 9 / 20) };
             for y in 0..TALL as i32 {
                 let row = &s.dots[((y + dy).rem_euclid(s.h) * s.w) as usize..][..s.w as usize];
-                for x in 0..WIDE as i32 { let c = row[((x + dx) & (s.w - 1)) as usize]; if c != 0 { p.dots[y as usize * WIDE + x as usize] = s.colours[c as usize] & 0xfeffffff } }
+                for x in 0..WIDE as i32 { let c = row[((x + dx) & (s.w - 1)) as usize]; if c != 0 { p.dots[y as usize * WIDE + x as usize] = s.colours[c as usize] & 0xfdffffff } }
             }
         }
         self.life.distance(p, cave, vx, vy, self.time);
@@ -165,9 +175,10 @@ impl View {
         let feet = digger.map_or((-999, -999), |f| (f.x as i32 + 16 + cx, f.y as i32 + 32 + cy));
         self.life.show(p, cave, vx, vy, self.time, feet);
         // figures; the first lies on top
+        self.seen = (vx, vy);
         let spot = Spot { sx: cx * FINE - vx, sy: cy * FINE - vy, cx, cave: k, time: self.time };
         for f in m.screen.around.iter().rev().filter(|_| live) { self.figures.draw(p, f, spot, m.screen) }
-        for f in self.last.iter().rev().filter(|f| f.table != 0xc6ba && f.table != 0xc6f2) { self.figures.draw(p, f, spot, m.screen) }
+        for f in self.last.iter().rev().filter(|f| !word(f)) { self.figures.draw(p, f, spot, m.screen) }
         self.life.fly(p, cave, vx, vy);
         // light
         let mut boom = false;
@@ -178,7 +189,8 @@ impl View {
         self.boom = boom;
         if self.lamp { if let Some(f) = digger { if f.look & 0x20 == 0 { let left = f.look & 0x40 != 0; beam(p, spot.sx + f.x as i32 * 2 + if left { 8 } else { 26 }, spot.sy + f.y as i32 * 2 + 8, if left { -1 } else { 1 }) } } }
         if !live { return }
+        let says = self.last.iter().find(|f| f.kind == 1 && matches!(f.table, 0xc6ba | 0xc6f2 | 0xc72e)).map(|f| f.table);
+        match says { Some(t) => { self.sign = (self.sign - 14).max(0); Pages::talk(p, &self.hud, t, m.ram[0x3f9], self.sign) } None => self.sign = 140 }
         self.hud.show(p, m);
-        for f in &self.last { if f.kind == 1 { Pages::talk(p, &self.hud, f, spot.sx + f.x as i32 * 2, spot.sy + f.y as i32 * 2); } }
     }
 }

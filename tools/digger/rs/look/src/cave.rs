@@ -1,5 +1,6 @@
 //! The cave itself. The game keeps one byte for each block of 32 x 32; digging changes them. This paints rock, earth, sand and all the rest
 //! from materials, with edges that end at whole stones, and paints anew what was changed.
+#[allow(unused_imports)] use crate::prelude::*;
 use crate::art::{chapter, luck, Reader, Sheet};
 use crate::figures::Figures;
 

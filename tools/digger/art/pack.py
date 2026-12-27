@@ -139,13 +139,15 @@ def job(n):
     if n=="decor":a,b=decor();return {48:a,49:b}
     if n=="pages":a,b,c=pages();return {52:a,53:b,54:c}
     if n=="hud":a,b=hud();return {50:a,51:b}
+    if n=="pads":
+        import pads as Z;return {56:sheets([rgba(a) for a in Z.pads()])}
     if n=="village":a,b=village();return {46:a,47:b}
     if n=="look":return {20+k:look(k) for k in looks.LOOK}
     k=int(n[3:]);return {30+k:far(k)}
 def work(n):b=job(n);open("cache_%s.pkl"%n,"wb").write(__import__("pickle").dumps(b));return n
 if __name__=="__main__":
     import pickle,multiprocessing as mp,glob
-    A=["base","tex","hero","beasts","things","village","decor","hud","pages"]+["look"]+["far%d"%k for k in looks.LOOK];L=[n for n in A if n in sys.argv[1:] or "far" in sys.argv[1:] and n[:3]=="far" or not os.path.exists("cache_%s.pkl"%n)]
+    A=["base","tex","hero","beasts","things","village","decor","hud","pages","pads"]+["look"]+["far%d"%k for k in looks.LOOK];L=[n for n in A if n in sys.argv[1:] or "far" in sys.argv[1:] and n[:3]=="far" or not os.path.exists("cache_%s.pkl"%n)]
     with mp.Pool(4) as p:print(p.map(work,L,1))
     for n in A:CH.update(pickle.load(open("cache_%s.pkl"%n,"rb")))
     write()

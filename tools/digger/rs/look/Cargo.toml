@@ -5,3 +5,4 @@ edition = "2021"
 [dependencies]
 digger_game = { path = "../game" }
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+libm = "0.2"

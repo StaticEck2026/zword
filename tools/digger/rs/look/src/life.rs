@@ -1,9 +1,10 @@
 //! What lives and grows in the caves without having a part in the game: plants, icicles, drips, bats, glow-worms, torches; crumbs of what
 //! was dug away; light of lamps and fire. The rules know nothing of it.
+#[allow(unused_imports)] use crate::prelude::*;
 use crate::art::{chapter, luck, sheets, Sheet};
 use crate::cave::{Cave, AIR};
 use crate::view::{Paper, TALL, WIDE};
-use std::collections::HashMap;
+use alloc::collections::BTreeMap as HashMap;
 
 const B4: [f32; 16] = [0.031, 0.531, 0.156, 0.656, 0.781, 0.281, 0.906, 0.406, 0.219, 0.719, 0.094, 0.594, 0.969, 0.469, 0.844, 0.344];
 pub struct Bit { x: f32, y: f32, vx: f32, vy: f32, left: i32, c: u32, big: bool, heavy: f32 }

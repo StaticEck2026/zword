@@ -1,11 +1,12 @@
 //! Everything outside the caves: title, credits, cavern card, names, scores and the lost city itself.
+#[allow(unused_imports)] use crate::prelude::*;
 use crate::art::{chapter, luck, sheets, Sheet};
 use crate::figures::Figures;
 use crate::hud::{Hud, BONE, GOLD, ICE, RED};
 use crate::life::shine;
 use crate::view::{Moment, Paper, TALL, WIDE};
 use digger_game::Figure;
-use std::collections::HashMap;
+use alloc::collections::BTreeMap as HashMap;
 const MID: i32 = WIDE as i32 / 2;
 #[derive(Default)]
 pub struct Pages { sheets: Vec<Sheet>, names: HashMap<String, usize>, pub maps: Vec<(i32, i32, Vec<u8>)>, row: Vec<u8>, slip: f32, stars: Vec<(i32, i32, i32)> }
@@ -122,5 +123,10 @@ impl Pages {
             let g = c.to_string(); hud.write(p, &g, 177 + (i as i32 - 3) * 15 + 7 - hud.wide(&g, 1) / 2, y, if r == 25 { GOLD } else { ICE }, 1);
         } }
     }
-    pub fn talk(p: &mut Paper, hud: &Hud, f: &Figure, x: i32, y: i32) -> bool { match f.table { 0xc6ba => { hud.middle(p, "USE", x + 16, y, GOLD, 1); true } 0xc6f2 => { hud.middle(p, "GAME OVER", MID, TALL as i32 / 2 - 14, RED, 2); true } _ => false } }
+    /// words the game puts in front of a cave: here they hang on chains
+    pub fn talk(p: &mut Paper, hud: &Hud, table: u16, count: u8, drop: i32) {
+        let (sign, t) = match table { 0xc6ba => ("sign_pause", "PAUSE".to_string()), 0xc6f2 => ("sign_over", "GAME OVER".to_string()), _ => ("sign_go", format!("CONTINUE {}", count.min(9))) };
+        let y = 50 - drop & !1;
+        hud.put(p, sign, MID, y); hud.middle(p, &t, MID + 2, y + 41, if table == 0xc6f2 { RED } else { GOLD }, 2);
+    }
 }

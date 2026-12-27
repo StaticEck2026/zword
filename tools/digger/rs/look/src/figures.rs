@@ -1,8 +1,9 @@
 //! The figures: which of them the game has put where, and their new drawings.
+#[allow(unused_imports)] use crate::prelude::*;
 use crate::art::{chapter, sheets, Sheet};
 use crate::view::Paper;
 use digger_game::{inside::DATA, Figure, Screen};
-use std::collections::HashMap;
+use alloc::collections::BTreeMap as HashMap;
 
 /// how the console drew it: place, tile, colours and turn of each part
 pub fn parts(f: &Figure) -> Vec<(i32, i32, usize, u8)> {
