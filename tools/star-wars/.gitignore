@@ -21,3 +21,6 @@ rs/game/src/figures.rs
 rs/game/src/play.rs
 rs/game/src/base.rs
 rs/game/src/flight.rs
+*.z
+*.raw
+art/out/

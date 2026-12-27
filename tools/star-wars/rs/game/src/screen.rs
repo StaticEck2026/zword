@@ -29,13 +29,15 @@ pub struct Screen {
     restart: bool,
     /// the picture in the old size as colour numbers; only drawn if somebody wants it
     pub old: Option<Box<[u8]>>,
+    /// the new picture (see `wide`), empty if there is none
+    pub wide: alloc::vec::Vec<u32>,
     /// how each line was set up: scroll place, fine scroll, what is shown, settings
     pub lines: [(u16, u8, u8, u8); 240],
 }
 impl Screen {
     pub fn new() -> Screen {
         Screen { map: [0; 0x800], colours: [0; 32], figures: [0; 256], settings: 0, shown: 0, tiles: [0, 2, 4, 5, 6, 7], choice: 0, side_by_side: true, place: 0, scroll: 0, fine: 0, second: false, kept: 0,
-            over: false, asked: false, line_wanted: 0, line_on: false, line_due: false, count: 0, restart: false, old: None, lines: [(0, 0, 0, 0); 240] }
+            over: false, asked: false, line_wanted: 0, line_on: false, line_due: false, count: 0, restart: false, old: None, wide: alloc::vec::Vec::new(), lines: [(0, 0, 0, 0); 240] }
     }
     pub fn keep_old(&mut self) { self.old = Some(vec![0; WIDTH * HEIGHT].into_boxed_slice()) }
     pub fn spot(&self, a: u16) -> usize { let a = a as usize & 0xfff; if self.side_by_side { a & 0x7ff } else { a & 0x3ff | (a >> 1) & 0x400 } }

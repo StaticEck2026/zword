@@ -13,6 +13,7 @@ pub fn next_picture(g: &mut Game) {
     g.pads_read = 0;
     g.input = {
         g.host.look(&mut g.ram, &mut g.card);
+        if let Some(w) = &mut g.wide { w.show(&g.ram, &g.card, g.data, &g.screen); core::mem::swap(&mut g.screen.wide, &mut w.picture) }
         g.host.show(&mut g.screen, &mut g.sound)
     };
     g.screen.over = true;

@@ -46,6 +46,8 @@ pub struct Game {
     pub pads_read: u8,
     pads: [u8; 2],
     pub fixes: bool,
+    /// the new picture, if it is wanted
+    pub wide: Option<Box<crate::wide::Wide>>,
     pub screen: Screen,
     pub sound: Sound,
     pub input: Input,
@@ -56,7 +58,7 @@ pub struct Game {
 impl Game {
     pub fn new(host: Box<dyn Host>) -> Game {
         Game { a: 0, x: 0, y: 0, zero: false, minus: false, carry: false, saved: Vec::new(), hold_lines: true, ram: [0; 0x800], card: [0; 0x2000], data: DATA,
-            bank_a: 0, bank_c: 0, pads_read: 0, pads: [0; 2], fixes: false, screen: Screen::new(), sound: Sound::new(), input: Input::default(), host, nothing: 0 }
+            bank_a: 0, bank_c: 0, pads_read: 0, pads: [0; 2], fixes: false, wide: None, screen: Screen::new(), sound: Sound::new(), input: Input::default(), host, nothing: 0 }
     }
     pub fn bank_of(&self, address: u16) -> u8 {
         match address >> 13 { 4 => 14, 5 => self.bank_a & 15, 6 => self.bank_c & 15, 7 => 15, _ => 16 }
