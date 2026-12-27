@@ -1,0 +1,6 @@
+[package]
+name = "hear"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+sw_game = { path = "../game" }

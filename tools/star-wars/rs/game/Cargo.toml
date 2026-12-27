@@ -2,3 +2,6 @@
 name = "sw_game"
 version = "0.1.0"
 edition = "2021"
+[dependencies]
+libm = "0.2"
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }

@@ -89,6 +89,7 @@ fn main() {
         let e = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut g = Box::new(Game::new(Box::new(h)));
             if n % 4 == 0 { g.screen.keep_old() }
+            if n % 4 != 3 { sw_game::inside::new_look(&mut g) }
             sw_game::inside::reset(&mut g);
         }));
         let q = run.borrow();

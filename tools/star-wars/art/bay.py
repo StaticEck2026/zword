@@ -60,8 +60,8 @@ def bay(l=4):
     def under(x0,x1,y,k=.45):                              # the shadow on the ground
         a=p.c[y:y+9,x0:x1].astype(float);xx=np.linspace(-1,1,x1-x0);e=np.clip((1-xx**2)*3,0,1)[None,:,None]*np.clip(1-np.arange(9)/9,0,1)[:,None,None];p.c[y:y+9,x0:x1]=(a*(1-k*e)).astype("u1")
     for a in((40,280),(352,552),(640,832),(896,1090),(1170,1600)):under(*a,992)
-    ship(p,L,(32,928,288,992),SH,R,R2,(0,45));
-    for a in((352,928,560,992),(640,928,836,992),(896,928,1090,992)):ship(p,L,a,SH,R,R2,(0,44),7)
+    ship(p,L,(32,928,288,992),SH,R,R2,(0,54));
+    for a in((352,928,560,992),(640,928,836,992),(896,928,1090,992)):ship(p,L,a,SH,R,R2,(0,54),7)
     fm=ship(p,L,(1152,832,1648,992),FAL,R,R2,(0,111),9,.16)
     O=Out(p,(0,0),(0,w,0,h));O.solid=(k==1)|(k==2)|(k==3)&~np.roll(k==3,1,0);back_town(O,r,420,20);common(O,r);far_n=3
     for i,(n_,y,v) in enumerate((("a",90,.34),("b",120,-.55),("c",70,.16),("b",150,.7))):O.add(n_,2,1+i%2,i*260,y,v,.1,2.)

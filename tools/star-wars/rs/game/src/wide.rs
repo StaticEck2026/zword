@@ -79,6 +79,14 @@ pub struct Wide {
     pub(crate) figures: Vec<Figure>,
     /// the figures with light and shade: kind, place of the frame in the data, picture
     people: Vec<(u8, u16, Sheet)>,
+    scenes: crate::scene::Scenes,
+    /// status bar: plate, three portraits, energy (good, middling, low, spent), a spare shield
+    bar: Vec<Sheet>,
+    /// the energy as it is shown: it runs after the real one
+    energy: i32,
+    last: usize,
+    /// the last fully lit picture of a level
+    shot: Vec<u32>,
 }
 impl Default for Wide { fn default() -> Self { Wide::new() } }
 
@@ -136,20 +144,53 @@ impl Wide {
     pub fn new() -> Wide {
         let mut people = Vec::new();
         if let Some(mut r) = chapter(60) { for _ in 0..r.u16() { people.push((r.u8() as u8, r.u16() as u16, Sheet::read(&mut r))) } people.sort_by_key(|p| (p.0, p.1)) }
-        Wide { picture: Vec::new(), time: 0, land: None, figures: Vec::new(), people } }
+        let bar = chapter(96).map(|mut r| (0..r.u8()).map(|_| Sheet::read(&mut r)).collect()).unwrap_or_default();
+        Wide { bar, energy: 0, picture: Vec::new(), time: 0, land: None, figures: Vec::new(), people, scenes: crate::scene::Scenes::new(), last: 0, shot: Vec::new() } }
     /// Called when a picture is due.
     pub fn show(&mut self, ram: &[u8; 0x800], card: &[u8; 0x2000], data: &[u8; 0x40000], screen: &Screen) {
         let m = Moment { ram: Box::new(*ram), card: Box::new(*card) };
         self.time += 1;
         self.picture.clear();
-        if m.work() != 0x8460 || screen.shown & 0x18 == 0 { return }
+        self.picture.resize(WIDE * TALL, 0);
+        if m.work() != 0x8460 {
+            if self.last == 0x8460 && self.land.is_some() { self.scenes.kept = core::mem::take(&mut self.shot) }
+            self.last = m.work() as usize;
+            self.scenes.draw(&mut Paper { dots: &mut self.picture }, &m, screen, self.time);
+            return
+        }
+        self.last = 0x8460;
+        if !screen.lines.iter().any(|l| l.2 & 0x18 != 0) { self.picture.iter_mut().for_each(|d| *d = NEAR); return }
         let l = m.level();
         if self.land.as_ref().map_or(true, |x| x.level != l) { self.land = Land::load(l).map(Box::new) }
-        let Some(land) = &mut self.land else { return };
+        let Some(land) = &mut self.land else { self.scenes.draw(&mut Paper { dots: &mut self.picture }, &m, screen, self.time); return };
         let people = &self.people;
         self.figures = (0..36).filter_map(|i| figure(&m, data, screen, people, i)).collect();
-        self.picture.resize(WIDE * TALL, 0);
-        let mut p = Paper { dots: &mut self.picture };
-        land.draw(&mut p, &m, screen, &self.figures, self.time);
+        // hit a moment ago: the hero flashes
+        if m.get(0x4a4) != 0 && self.time & 4 != 0 { for f in self.figures.iter_mut().filter(|f| f.number == 0) { for d in f.dots.iter_mut().filter(|d| **d != NONE) { *d = NEAR | (*d >> 1 & 0x7f7f7f) + 0x7f7f7f } } }
+        land.draw(&mut Paper { dots: &mut self.picture }, &m, screen, &self.figures, self.time);
+        if m.get(0x48f) != 0 && !self.bar.is_empty() { status(&mut Paper { dots: &mut self.picture }, &m, &self.bar, &mut self.energy, self.time) }
+        // the colours of the level when it is fully lit are in the data: how far is it now?
+        let at = |bank: usize, a: usize| data[bank * 0x2000 + (a & 0x1fff)] as usize;
+        let place = at(13, 0xdae5 + 2 * l) | at(13, 0xdae6 + 2 * l) << 8;
+        let bank = at(13, 0xd9f5 + l);
+        let sum = |f: &dyn Fn(usize) -> usize| (0..16).filter(|i| i & 3 != 0).map(|i| { let v = TV[f(i) & 63]; (v >> 16) + (v >> 8 & 255) + (v & 255) }).sum::<u32>();
+        let light = sum(&|i| screen.colours[i] as usize) * 256 / sum(&|i| at(bank, place + i)).max(1);
+        if light < 200 { let f = |v: u32, s: u32| ((v >> s & 255) * light >> 8) << s; for d in self.picture.iter_mut() { *d = *d & 0xff00_0000 | f(*d, 16) | f(*d, 8) | f(*d, 0) } }
+        else { self.shot.clone_from(&self.picture) }
     }
+}
+
+/// The status bar of a level: who it is, their energy, Luke's spare shields.
+fn status(p: &mut Paper, m: &Moment, bar: &[Sheet], energy: &mut i32, time: i32) {
+    let (x, y) = (6, 5);
+    let who = (m.get(0x48e) as usize).min(2);
+    let mut put = |s: &Sheet, x: i32, y: i32, whole: bool| for j in 0..s.h { for i in 0..s.w { let c = s.dots[(j * s.w + i) as usize]; if c != 0 && (whole || i < 34 || j < 19) { p.dot(x + i, y + j, s.colours[c as usize] | NEAR) } } };
+    put(&bar[0], x, y, who == 0);
+    let mut put = |s: &Sheet, x: i32, y: i32| put(s, x, y, true);
+    put(&bar[1 + who], x + 5, y + 4);
+    let real = m.get(0x729 + who) as i32 & 0x7f;
+    if (*energy - real).abs() > 32 { *energy = real } else if *energy != real && time & 1 == 0 { *energy += (real - *energy).signum() }
+    let k = if *energy < 16 { if time & 8 != 0 { 7 } else { 6 } } else if *energy < 33 { 5 } else { 4 };
+    for i in 0..16 { put(&bar[if i * 4 < *energy { k } else { 7 }], x + 38 + i * 5, y + 6) }
+    if who == 0 { let n = m.get(0x6df); for i in 0..if n > 7 { 0 } else { n as i32 } { put(&bar[8], x + 39 + i * 10, y + 21) } }
 }

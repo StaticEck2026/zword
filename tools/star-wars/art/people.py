@@ -119,7 +119,12 @@ def two(v,ty):
         for i,s in enumerate(find_objects(L2),1):
             q=L2[s]==i
             if (v[s][q]==1).all() and q.sum()>40:sh[s]|=q
-        o=paintf(np.clip(np.where(v==1,.12,l),0,.99),mat,m,R);o[sh,:3]=(16,18,28);return o
+        ship_=m&~sh;P=np.pad(ship_,3);fillup=(binary_closing_(ship_)&dil(ship_,np.ones((3,3))))|ero(dil(P,np.ones((3,3))),np.ones((3,3)))[3:-3,3:-3];lab,n=label(~(ship_|fillup));size=np.bincount(lab.ravel());full=ship_|fillup|((~(ship_|fillup))&(size[lab]<14));full&=~sh
+        g=form(full,3.);L_=np.where(v==0,.34+g*.5,np.where(v==1,.20+g*.3,np.where(v==2,.80+g*.2,.62+g*.2)));mat=np.where(v==3,1,0);e=full&~ero(np.pad(full,1))[1:-1,1:-1]&(v==0);L_=np.where(e,.22,L_)
+        o=paintf(np.clip(L_,0,.99),mat,full,[ramp("0a0c14","343c50","707c90","b4c0cc","f0f4f4","ffffff",n=10),R[1]]);o[sh,:3]=(1,1,1);o[sh,3]=255;return o
+    if ty==37:
+        P=np.pad(m,3);full=m|ero(dil(P,np.ones((3,3))),np.ones((3,3)))[3:-3,3:-3];lab,n=label(~full);size=np.bincount(lab.ravel());full|=(~full)&(size[lab]<40);full|=binary_closing_(m)&(np.cumsum(m,0)>0)&(np.cumsum(m[::-1],0)[::-1]>0);g=form(full,3.);L_=np.array([.24,.12,.66,.86])[v]+g*.35
+        return paintf(np.clip(L_,0,.99),np.zeros(v.shape,int),full,[ramp("04060e","141c34","2c3c64","5068a0","88a4d0","c8dcf0","ffffff",n=11)])
     if ty==35:return hero(v,6)[0]
     if ty==36:return mono(v,ramp("140c0c","402418","7c5030","b89068","f0dcb8","ffffff",n=9),(0,.25,.92,.58),dark=0)
     if ty==34:return hero(v,7)[0]
@@ -132,7 +137,7 @@ def build():
             v,pal=f[0],f[3]
             if ty in(6,7,10,63):
                 door=v.shape==(48,32) and (v[2:46,0:4]>0).mean()>.8;e=lift(ty,v,fr,ty) if door else hero(v,ty)[0]
-            elif ty in(34,35,36,48):e=two(v,ty)
+            elif ty in(34,35,36,37,48):e=two(v,ty)
             elif ty in RM and not(pal>0).any() or ty in RM:c,kw=RM[ty];e=mono(v,ramp(*c,n=10),**kw)
             else:continue
             out[ty,p]=(e,f[1],f[2],ty)

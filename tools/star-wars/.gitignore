@@ -24,3 +24,15 @@ rs/game/src/flight.rs
 *.z
 *.raw
 art/out/
+key.p12
+*.apk
+*.exe
+star-wars-hd.html
+*.ppm
+__pycache__/
+rs/game/src/bank_05.rs
+rs/game/src/bank_08.rs
+rs/game/src/bank_12.rs
+rs/game/src/bank_13.rs
+rs/game/src/doors.rs
+rs/game/src/drawing.rs

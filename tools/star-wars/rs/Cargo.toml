@@ -1,5 +1,6 @@
 [workspace]
-members = ["game", "check", "bench"]
+members = ["hear", "heap", "game", "check", "bench", "desktop", "web", "android", "android/copy"]
+default-members = ["game", "hear", "check", "bench"]
 resolver = "2"
 [profile.release]
 opt-level = 3

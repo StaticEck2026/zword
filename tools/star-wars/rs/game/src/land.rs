@@ -1,7 +1,7 @@
 //! The levels: painted scenery, what moves in it, and how all of it comes on the screen.
 use crate::screen::Screen;
 use crate::wide::{luck, rest, wind, Figure, Moment, Paper, Reader, FIRST, NEAR, TALL, WIDE};
-use alloc::{vec, vec::Vec};
+use alloc::vec::Vec;
 use libm::{floorf, sinf};
 
 static ART: &[u8] = include_bytes!("../data/art.dat");
@@ -42,6 +42,8 @@ pub struct Land {
     camera: (i32, i32),
     /// which cells of 8 x 8 carry somebody
     solid: (i32, i32, Vec<u8>),
+    /// how high the flood stands, as a place in the level
+    flood: i32,
 }
 impl Land {
     pub fn load(level: usize) -> Option<Land> {
@@ -54,7 +56,7 @@ impl Land {
         let things = (0..r.u16()).map(|_| Thing { sprite: r.u8(), way: r.u8() as u8, layer: r.u8() as u8, x: r.f32(), y: r.f32(), v: [r.f32(), r.f32(), r.f32(), r.f32()] }).collect();
         let (w, h) = (r.u16() as i32, r.u16() as i32);
         let solid = (w, h, r.b[r.at..].to_vec());
-        Some(Land { level, main, origin, room, far, sprites, things, camera: (0, 0), solid })
+        Some(Land { level, main, origin, room, far, sprites, things, camera: (0, 0), solid, flood: 1000 })
     }
     /// the place in the level that is at the upper left of the picture
     pub fn view(&self, m: &Moment) -> (i32, i32) {
@@ -66,6 +68,8 @@ impl Land {
     pub fn draw(&mut self, p: &mut Paper, m: &Moment, screen: &Screen, figures: &[Figure], time: i32) {
         let (vx, vy) = self.view(m);
         self.camera = (vx, vy);
+        // the original shows the other half of its map from the line where the flood begins
+        self.flood = m.camera().1 + (0..240).find(|l| screen.lines[*l].0 & 0x400 != 0).unwrap_or(400) as i32;
         // the depth, layer by layer
         for (k, (s, fx, fy, drift)) in self.far.iter().enumerate() {
             let dx = floorf(vx as f32 * fx + time as f32 * drift) as i32;
@@ -93,7 +97,26 @@ impl Land {
         for f in figures.iter().filter(|f| f.number < 16) { self.shadow(p, f) }
         for f in figures.iter().rev() { put_figure(p, f, f.x - vx, f.y - vy) }
         self.things(p, 9, time, figures);
-        let _ = screen;
+    }
+    /// for a painting that fills the picture: what lies behind it
+    pub fn far_away(&self, p: &mut Paper, time: i32) {
+        for (k, f) in self.far.iter().enumerate() {
+            for (d, c) in p.dots.iter_mut().zip(&f.0.dots) { if *c != 0 { *d = f.0.colours[*c as usize] | 4 << 24 } }
+            self.things(p, k as u8, time, &[]);
+        }
+    }
+    /// and the painting itself, moved by some dots, with what lives in it
+    pub fn near(&self, p: &mut Paper, dx: i32, dy: i32, time: i32) {
+        let (w, h) = (self.main.w, self.main.h);
+        for y in 0..TALL as i32 { for x in 0..WIDE as i32 {
+            let (mut sx, sy) = (x - dx + self.origin.0, y - dy + self.origin.1);
+            if w == 512 { sx &= 511 } // a hall that goes on and on
+            if sx < 0 || sy < 0 || sx >= w || sy >= h { continue }
+            let c = self.main.dots[(sy * w + sx) as usize];
+            if c != 0 { p.dots[y as usize * WIDE + x as usize] = self.main.colours[c as usize] | 2 << 24 }
+        } }
+        self.things(p, 8, time, &[]);
+        self.things(p, 9, time, &[]);
     }
     /// is this place of the level firm ground?
     pub fn firm(&self, x: i32, y: i32) -> bool {
@@ -105,6 +128,7 @@ impl Land {
     }
     /// the shadow of a figure on the ground under it, fainter the higher it is
     fn shadow(&self, p: &mut Paper, f: &Figure) {
+        if self.solid.0 == 1 && f.kind == 48 { return } // brings its own shadow
         if self.solid.0 == 1 { // seen from above: the shape itself lies on the ground beside it
             for j in 0..f.h { for i in 0..f.w { if f.dots[(j * f.w + i) as usize] != 0 { p.dim(f.x + i + 4 - self.camera.0, f.y + j + 5 - self.camera.1, 150) } } }
             return
@@ -196,6 +220,10 @@ impl Land {
                 },
                 // blinks: a on for, b off for
                 7 => if seen(sx, sy) && rest(t + luck(n, 4) * (a + b), a + b) < a { self.put(p, &s[0], sx, sy, false, 2 << 24) },
+                // blinks in time with others: a on for, b off for, c where it begins
+                11 => if seen(sx, sy) && rest(t + c, a + b) < a { self.put(p, &s[0], sx, sy, false, 2 << 24) },
+                // rises and falls with the flood: y counts from its surface; a: pictures for each frame, b: starts at
+                12 => { let sy = sy + self.flood as f32; if sy < TALL as f32 { let f = ((t / a + b) as i32).rem_euclid(count); self.put(p, &s[f as usize], sx, sy, false, if layer == 9 { NEAR } else { 2 << 24 }) } },
                 // lies in the picture and is lit: the frames are masks of light. a: slowness, b: how strong
                 8 => if seen(sx, sy) {
                     let g = &s[0];
@@ -218,5 +246,5 @@ impl Land {
     }
 }
 pub fn put_figure(p: &mut Paper, f: &Figure, x: i32, y: i32) {
-    for j in 0..f.h { for i in 0..f.w { let c = f.dots[(j * f.w + i) as usize]; if c != 0 { p.dot(x + i, y + j, c) } } }
+    for j in 0..f.h { for i in 0..f.w { let c = f.dots[(j * f.w + i) as usize]; if c & 0xff_ffff == 0x01_0101 { p.dim(x + i, y + j, 140) } else if c != 0 { p.dot(x + i, y + j, c) } } }
 }

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Star Wars HD</title>
+<style>
+*{box-sizing:border-box;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#05070e;color:#e9e4f5;font:600 15px/1.35 system-ui,sans-serif;overflow:hidden;touch-action:none}
+#all{position:fixed;inset:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#view{position:relative;line-height:0}
+canvas{display:block;image-rendering:pixelated;background:#000}
+#t{display:none}.crt #t{display:block}.crt #c{display:none}
+#go{position:absolute;inset:0;width:100%;border:0;background:rgba(12,11,20,.72);color:#fff;font:700 22px/1.3 system-ui,sans-serif;cursor:pointer}
+#go small{display:block;margin-top:8px;font:500 14px/1.5 system-ui,sans-serif;color:#cfc6e6}
+#pads{display:none;width:100%;max-width:560px;padding:0 18px;justify-content:space-between;align-items:center}
+.touch #pads{display:flex}
+#pads{--c:min(230px,50vmin)}
+#cross{position:relative;width:var(--c);height:var(--c);border-radius:50%;background:#1b1830;box-shadow:inset 0 0 0 3px #f2ecff88}
+#cross i{position:absolute;background:#3a3460;border-radius:9px}
+#cross i:nth-child(1){left:34%;top:6%;width:32%;height:88%}
+#cross i:nth-child(2){left:6%;top:34%;width:88%;height:32%}
+#cross b{position:absolute;left:39%;top:39%;width:22%;height:22%;border-radius:50%;background:#554c8a;pointer-events:none}
+.bt{border:3px solid #f2ecff88;border-radius:50%;background:#7a2f4d;color:#ffe9f1;font:700 28px/1 system-ui,sans-serif;width:calc(var(--c)*.5);height:calc(var(--c)*.5)}
+.bt.on{background:#c24c79}
+#two{display:flex;gap:16px;align-items:flex-end}#one_{margin-bottom:0}#two .bt:last-child{margin-bottom:30px}
+#pause,#crt,#set,#team{position:absolute;border:0;padding:0;font-size:0;z-index:2;cursor:pointer;background:center/100% 100% no-repeat;image-rendering:pixelated}
+#pause{right:calc(14px + env(safe-area-inset-right));top:calc(46px + env(safe-area-inset-top));width:63px;height:63px;background-image:var(--b2)}
+#set{right:calc(86px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:38px;height:34px;background-image:var(--b3)}
+#team{right:calc(90px + env(safe-area-inset-right));top:calc(54px + env(safe-area-inset-top));width:100px;height:43px;background-image:var(--b10)}#team.on{background-image:var(--b11)}
+body:not(.touch) #pause,body:not(.touch) #set,body:not(.touch) #team{display:none}
+/* the touch controls of metal; .basic: the plain ones; .off: none; .away: somebody plays with a controller */
+body:not(.basic) #cross{background:var(--b4) center/100% 100% no-repeat;box-shadow:none;border-radius:0;image-rendering:pixelated}
+body:not(.basic) #cross i{display:none}
+body:not(.basic) #cross b{left:36%;top:36%;width:28%;height:28%;border-radius:0;background:var(--b5) center/100% 100% no-repeat;image-rendering:pixelated}
+body:not(.basic) .bt{border:0;border-radius:0;font-size:0;background:var(--b6) center/100% 100% no-repeat;image-rendering:pixelated;width:calc(var(--c)*.5625);height:calc(var(--c)*.5625)}
+body:not(.basic) #b1.on{background-image:var(--b7)}body:not(.basic) #b2{background-image:var(--b8)}body:not(.basic) #b2.on{background-image:var(--b9)}
+.off #pads,.away #pads,.away #pause,.away #team,.away #set,.away #crt{visibility:hidden}
+#shade{display:none;position:fixed;inset:0;background:#0009;z-index:3;align-items:center;justify-content:center}
+#shade.open{display:flex}
+#board{background:none}
+#crt{right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:72px;height:34px;background-image:var(--b0)}
+.crt #crt{background-image:var(--b1)}
+@media (orientation:portrait){.touch #pads{margin-top:6vh}}
+@media (orientation:landscape){.touch #pads{position:fixed;left:0;right:0;bottom:calc(16vh + env(safe-area-inset-bottom));max-width:none;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}.touch #pads>*{pointer-events:auto;opacity:.8}.basic #pads>*{opacity:.66}#two{flex-direction:column-reverse;align-items:flex-end;gap:12px}#two .bt:last-child{margin:0}#two #b1{margin:0 calc(var(--c)*.42) 0 0}}
+</style>
+</head>
+<body>
+<div id="all">
+  <button id="crt" title="The look of an old television (C)">CRT</button>
+  <button id="set" title="Settings">Settings</button>
+  <button id="pause">Start</button>
+  <button id="team">Team</button>
+  <div id="view"><canvas id="c" width="384" height="216"></canvas><canvas id="t"></canvas>
+    <button id="go">Play<small id="how">Arrow keys move &middot; X jumps (A) &middot; Z fires (B) &middot; Enter starts and pauses &middot; T shows the team<br>F full screen &middot; C old television &middot; G soft distance &middot; controllers work too, V flips their A and B</small></button></div>
+  <div id="pads"><div id="cross"><i></i><i></i><b></b></div><div id="two"><button class="bt" id="b1">B</button><button class="bt" id="b2">A</button></div></div>
+  <div id="shade"><canvas id="board" width="168" height="172"></canvas></div>
+</div>
+<script>
+const GAME = "@@WASM@@";
+const $ = i => document.getElementById(i), canvas = $("c"), ctx = canvas.getContext("2d"), now = (() => { const w = 384, h = 216, dots = ctx.createImageData(w, h); return { w, h, dots, px: new Uint32Array(dots.data.buffer) }; })();
+let dof = false;   // what lies far behind is a very little softer
+try { dof = localStorage.getItem("sw-dof") === "on"; } catch (e) {}
+function distance(on) { dof = on; try { localStorage.setItem("sw-dof", dof ? "on" : "off"); } catch (e) {} if (x && state) show(); }
+let flip = false;   // a controller's A and B the other way round
+try { flip = localStorage.getItem("sw-flip") === "on"; } catch (e) {}
+function flipped(on) { flip = on; try { localStorage.setItem("sw-flip", flip ? "on" : "off"); } catch (e) {} }
+const PICTURE = 1000 / 60.0988;
+let x, aside, state = 0, held = 0;            // state: 0 not started, 1 waiting for the next picture, 2 coming back
+const touch = matchMedia("(pointer:coarse)").matches || "ontouchstart" in window;
+if (touch) { document.body.classList.add("touch"); $("how").innerHTML = "A jumps, B fires. TEAM shows the team<br>and lets you choose who leads it"; }
+
+const page = { next() {
+  if (state === 2) { x.asyncify_stop_rewind(); state = 1; return held; }
+  state = 1; x.asyncify_start_unwind(aside); return 0;
+} };
+function run() {
+  held = buttons();
+  if (state === 0) { x.play(); x.asyncify_stop_unwind(); }
+  else { state = 2; x.asyncify_start_rewind(aside); x.play(); x.asyncify_stop_unwind(); }
+  sound();
+}
+function show() {
+  const k = now, at = x.picture(dof), p = new Uint32Array(x.memory.buffer, at, k.w * k.h);   // in this order: the memory may grow
+  k.px.set(p);
+  if (crt) tube(k); else ctx.putImageData(k.dots, 0, 0);
+}
+
+// ---- the look of an old television: curved glass, dark lines between the rows of dots, shaded corners.
+// The idea and the strength of the curve are those of the CRT mode in github.com/GOROman/famicom-rf-hackrf-decoder (MIT licence).
+const glass = $("t"), gl = glass.getContext("webgl", { alpha: false, antialias: false });
+let crt = false, set = null;   // off until one switches it on
+try { crt = !!gl && localStorage.getItem("sw-tv") === "on"; } catch (e) {}
+if (gl) {
+  const make = (kind, text) => { const q = gl.createShader(kind); gl.shaderSource(q, text); gl.compileShader(q); return q; };
+  const prepare = () => {
+    const p = gl.createProgram();
+    gl.attachShader(p, make(gl.VERTEX_SHADER, "attribute vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }"));
+    gl.attachShader(p, make(gl.FRAGMENT_SHADER, `precision highp float;
+      uniform sampler2D dots; uniform vec2 size, view;
+      void main() {
+        vec2 n = (gl_FragCoord.xy / view * 2. - 1.) * vec2(1., -1.) * .95060;
+        float r2 = dot(n, n), wide = size.x / size.y;
+        vec2 s = n * (1. + .055 * r2), at = (s * .5 + .5) * size, z = view / size;
+        // every dot keeps its hard edges
+        vec2 f = fract(at), uv = (floor(at) + clamp(f * z, 0., .5) + clamp((f - 1.) * z + .5, 0., .5)) / size;
+        vec2 q = max(vec2((abs(s.x) - 1.) * wide, abs(s.y) - 1.) + .07, 0.);
+        float inside = clamp(.5 - (length(q) - .07) * view.y * .5, 0., 1.);
+        float row = 2. * abs(f.y - .5), deep = .36 * clamp((z.y - 1.) * .5, 0., 1.);
+        gl_FragColor = vec4(texture2D(dots, uv).rgb * (1. - deep * row * row) * (1. - .10 * r2 * r2) * inside, 1.);
+      }`));
+    gl.linkProgram(p); gl.useProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.bindAttribLocation(p, 0, "a");
+    gl.vertexAttribPointer(gl.getAttribLocation(p, "a"), 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return { size: gl.getUniformLocation(p, "size"), view: gl.getUniformLocation(p, "view") };
+  };
+  set = prepare(); if (!set) crt = false;
+  glass.addEventListener("webglcontextlost", e => e.preventDefault());
+  glass.addEventListener("webglcontextrestored", () => { set = prepare(); });
+}
+function tube(k) {
+  if (!set) return;
+  gl.viewport(0, 0, glass.width, glass.height);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, k.w, k.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(k.dots.data.buffer));
+  gl.uniform2f(set.size, k.w, k.h); gl.uniform2f(set.view, glass.width, glass.height);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function television(on) {
+  crt = on && !!set; document.body.classList.toggle("crt", crt);
+  try { localStorage.setItem("sw-tv", crt ? "on" : "off"); } catch (e) {}
+  size(); if (crt) tube(now); else ctx.putImageData(now.dots, 0, 0);
+}
+if (!set) $("crt").remove(); else $("crt").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); television(!crt); });
+
+// ---- sound
+let ac = null, ring = new Float32Array(32768), wr = 0, rd = 0, part = 0, going = false;
+function startSound() {
+  const A = window.AudioContext || window.webkitAudioContext;
+  if (!A) return;
+  try {
+    ac = new A();
+    const n = ac.createScriptProcessor(1024, 0, 1);
+    n.onaudioprocess = e => {
+      const o = e.outputBuffer.getChannelData(0);
+      if (!going && wr - rd > 2600) going = true;
+      if (wr - rd > 9000) rd = wr - 3500;      // too far behind: catch up
+      for (let i = 0; i < o.length; i++) { if (going && rd < wr) o[i] = ring[rd++ & 32767]; else { o[i] = 0; going = false; } }
+    };
+    n.connect(ac.destination); window.keepNode = n;
+  } catch (e) { ac = null; }
+}
+function sound() {
+  const rate = ac ? ac.sampleRate : 44100;
+  part += rate * PICTURE / 1000; const n = Math.min(4096, part | 0); part -= n;
+  const s = new Float32Array(x.memory.buffer, x.samples(n), n);
+  if (ac && ac.state === "running") for (let i = 0; i < n; i++) ring[wr++ & 32767] = s[i];
+}
+
+// ---- buttons: up 1, down 2, left 4, right 8, B 16, A 32, start 64, select 128
+const KEYS = { ArrowUp: 1, KeyW: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 4, KeyA: 4, ArrowRight: 8, KeyD: 8, KeyZ: 16, KeyY: 16, KeyJ: 16, KeyX: 32, KeyK: 32, Space: 32, Enter: 64, KeyP: 64, KeyT: 128, Tab: 128, Backspace: 128 };
+const down = new Set(); let fingers = 0;
+addEventListener("keydown", e => {
+  if (e.code === "Escape" && still) settings(false);
+  if (!state && e.code === "Enter") { begin(); e.preventDefault(); return; }
+  if (KEYS[e.code]) { down.add(e.code); e.preventDefault(); if (touch) away(true); }
+  if (e.repeat) return;
+  if (e.code === "KeyC") television(!crt);
+  if (e.code === "KeyG") distance(!dof);
+  if (e.code === "KeyV") flipped(!flip);
+  if (e.code === "KeyF") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
+});
+addEventListener("keyup", e => down.delete(e.code));
+addEventListener("blur", () => { down.clear(); fingers = 0; });
+function buttons() {
+  let b = fingers;
+  for (const k of down) b |= KEYS[k];
+  let list = []; try { list = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) {}
+  const own = b;
+  for (const g of list) if (g && g.connected) {
+    const on = i => g.buttons[i] && g.buttons[i].pressed, a = i => g.axes[i] || 0;
+    if (on(12) || a(1) < -.45) b |= 1; if (on(13) || a(1) > .45) b |= 2; if (on(14) || a(0) < -.45) b |= 4; if (on(15) || a(0) > .45) b |= 8;
+    if (on(1) || on(2)) b |= flip ? 32 : 16; if (on(0) || on(3)) b |= flip ? 16 : 32; if (on(9)) b |= 64; if (on(8)) b |= 128;
+  }
+  if (b !== own) away(true);
+  if ((b & 3) === 3) b &= ~3; if ((b & 12) === 12) b &= ~12;
+  return b;
+}
+const cross = $("cross"), knob = cross.querySelector("b"), T = new Map();
+function fingersNow() {
+  fingers = 0; let kx = 0, ky = 0;
+  for (const [id, t] of T) {
+    if (t.what === "cross") {
+      const r = cross.getBoundingClientRect(), dx = t.x - r.left - r.width / 2, dy = t.y - r.top - r.height / 2, d = Math.hypot(dx, dy);
+      if (d > 14) { const w = Math.atan2(dy, dx) * 180 / Math.PI; if (Math.abs(w) < 62) fingers |= 8; if (Math.abs(w) > 118) fingers |= 4; if (w > 38 && w < 142) fingers |= 2; if (w < -38 && w > -142) fingers |= 1; }
+      const k = Math.min(1, cross.clientWidth * .26 / (d || 1)); kx = dx * k; ky = dy * k;
+    } else fingers |= { b1: 16, b2: 32, pause: 64, team: 128 }[t.what];
+  }
+  knob.style.transform = `translate(${kx}px,${ky}px)`;
+  $("b1").classList.toggle("on", !!(fingers & 16)); $("b2").classList.toggle("on", !!(fingers & 32)); $("team").classList.toggle("on", !!(fingers & 128));
+}
+for (const [el, what] of [[cross, "cross"], [$("b1"), "b1"], [$("b2"), "b2"], [$("pause"), "pause"], [$("team"), "team"]]) {
+  el.addEventListener("pointerdown", e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {} T.set(e.pointerId, { what, x: e.clientX, y: e.clientY }); fingersNow(); });
+  el.addEventListener("pointermove", e => {
+    const t = T.get(e.pointerId); if (!t) return; t.x = e.clientX; t.y = e.clientY;
+    if (what === "b1" || what === "b2") for (const b of ["b1", "b2"]) { const r = $(b).getBoundingClientRect(); if (e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom) t.what = b; }
+    fingersNow();
+  });
+  for (const v of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(v, e => { T.delete(e.pointerId); fingersNow(); });
+}
+// ---- the settings: how the touch controls look (0 metal, 1 basic, 2 off), the television look, the soft distance, and a controller's A and B
+let controls = 0, still = false; const boards = [];
+try { controls = +localStorage.getItem("sw-touch") || 0; } catch (e) {}
+function dress() { document.body.classList.toggle("basic", controls === 1); document.body.classList.toggle("off", controls === 2); }
+function settings(open) {
+  still = open; $("shade").classList.toggle("open", open); T.clear(); fingersNow();
+  if (!open) return;
+  const b = $("board"), z = Math.max(1, Math.floor(Math.min(innerWidth * .94 / 168, innerHeight * .96 / 172, 5) * 2) / 2);
+  b.style.width = 168 * z + "px"; b.style.height = 172 * z + "px";
+  b.getContext("2d").putImageData(boards[(flip ? 12 : 0) + 4 * controls + (dof ? 2 : 0) + (crt ? 1 : 0)], 0, 0);
+}
+$("set").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (x) settings(true); });
+$("shade").addEventListener("pointerdown", e => {
+  e.preventDefault(); e.stopPropagation();
+  const r = $("board").getBoundingClientRect(), k = 168 / r.width, c = x.choice(Math.floor((e.clientX - r.left) * k), Math.floor((e.clientY - r.top) * k));
+  if (c >= 1 && c <= 3) { controls = c - 1; try { localStorage.setItem("sw-touch", controls); } catch (_) {} dress(); size(); }
+  if (c === 4 || c === 5) television(c === 4);
+  if (c === 6 || c === 7) distance(c === 6);
+  if (c === 9 || c === 10) flipped(c === 9);
+  settings(c !== 8 && e.target.id === "board");
+});
+dress();
+// with a controller or a keyboard nothing on the screen is needed; a touch, or the controller going away, brings it back
+function away(on) { if (on === document.body.classList.contains("away")) return; document.body.classList.toggle("away", on); if (on) settings(false); }
+addEventListener("gamepadconnected", () => away(true));
+addEventListener("gamepaddisconnected", () => { let any = false; try { any = [...navigator.getGamepads()].some(g => g && g.connected); } catch (e) {} if (!any) away(false); });
+addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" && document.body.classList.contains("away")) { away(false); e.preventDefault(); e.stopPropagation(); } }, true);
+for (const v of ["touchstart", "touchmove", "contextmenu", "gesturestart", "dblclick"]) document.addEventListener(v, e => { if (!(e.target.closest && (e.target.closest("#go") || e.target.closest("#crt") || e.target.closest("#set")))) e.preventDefault(); }, { passive: false });
+
+function size() {
+  const t = document.body.classList.contains("touch"), wide = innerWidth > innerHeight, w = innerWidth, w_ = w, h = innerHeight - (t && !wide ? Math.min(230, w_ * .5) + 40 : 0), d = devicePixelRatio || 1;
+  let z = Math.min(w / now.w, h / now.h) * d; if (z > 2 && !crt) z = Math.floor(z);
+  const pw = Math.round(now.w * z), ph = Math.round(now.h * z);
+  for (const c of [canvas, glass]) { c.style.width = pw / d + "px"; c.style.height = ph / d + "px"; }
+  if (glass.width !== pw || glass.height !== ph) { glass.width = pw; glass.height = ph; if (crt) tube(now); }
+}
+addEventListener("resize", size); document.body.classList.toggle("crt", crt); size();
+
+// ---- 60.10 pictures a second, whatever the screen does
+let last = 0, owed = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  let d = t - last; last = t;
+  if (still) return;
+  if (d > 200) d = PICTURE;                    // was in the background
+  if (Math.abs(d - PICTURE) < 1.2) d = PICTURE; // a 60 Hz screen: exactly one each
+  owed += d; let n = 0;
+  while (owed >= PICTURE * .98 && n < 4) { owed -= PICTURE; run(); n++; }
+  if (owed > PICTURE * 4) owed = 0;
+  if (n) show();
+}
+let begun = false;
+function begin() {
+  if (begun || !x) return; begun = true;
+  startSound(); if (ac && ac.resume) ac.resume();
+  x.start(ac ? ac.sampleRate : 44100);
+  $("go").remove(); down.clear(); last = performance.now(); requestAnimationFrame(frame);
+}
+$("go").addEventListener("click", begin);
+document.addEventListener("pointerdown", () => { if (ac && ac.state !== "running") ac.resume(); });
+document.addEventListener("visibilitychange", () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+
+(async () => {
+  const s = atob(GAME), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
+  x = (await WebAssembly.instantiate(b, { page })).instance.exports; aside = x.aside();
+  // the buttons in the corner are drawn by the game, of the same metal as its row of figures
+  for (let i = 0; i < 36; i++) {
+    const at = x.button(i), n = x.button_size(), c = document.createElement("canvas"); c.width = n & 65535; c.height = n >> 16;
+    const dots = new ImageData(new Uint8ClampedArray(x.memory.buffer.slice(at, at + c.width * c.height * 4)), c.width, c.height);
+    if (i > 11) { boards.push(dots); continue; }
+    c.getContext("2d").putImageData(dots, 0, 0);
+    document.documentElement.style.setProperty("--b" + i, `url(${c.toDataURL()})`);
+  }
+  window.game = { x, run, show, get state() { return state; } };
+})();
+</script>
+</body>
+</html>

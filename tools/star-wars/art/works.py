@@ -68,7 +68,7 @@ def window(M,X,Y,W,H,C,t,bars=0):
     "an opening through which the depth is seen"
     M.plate(X-5,Y-5,W+10,H+10,C,.62,.2,True,6);M.plate(X-2,Y-2,W+4,H+4,t.D,.34,-.2,True,4);a,b,c,d=M.box(X,Y,W,H);yy,xx=np.mgrid[b:d,a:c];u,v=xx-X,yy-Y;k=(u+v>=4)&(W-1-u+v>=4)&(u+H-1-v>=4)&(W-1-u+H-1-v>=4);M.m[b:d,a:c][k]=-1
     for q in range(bars):x=X+(q+1)*W//(bars+1)-2;M.fill(x,Y,4,H,C,.5);M.fill(x,Y,1,H,C,.75);M.fill(x+3,Y,1,H,C,.22)
-def ship(p,L,box,ids,R,R2,rows=None,seed=5,lift=.13,close=2,warm=False):
+def ship(p,L,box,ids,R,R2,rows=None,seed=5,lift=.13,close=2,warm=False,stern=0):
     "a craft from the game's drawing on the finished picture; rows: between these it is solid from its first to its last dot"
     x0,y0,x1,y1=box;keep=up32(np.isin(L["m"],list(ids)))[y0:y1,x0:x1];im=L["im"][y0:y1,x0:x1].astype(float);v=im.max(2)/255;sat=im.max(2)-im.min(2);yel=(im[...,0]>im[...,2]+60);m=(v>0)&keep&(~yel|warm);h,w=v.shape
     # the lights on it are drawn by themselves
@@ -78,10 +78,12 @@ def ship(p,L,box,ids,R,R2,rows=None,seed=5,lift=.13,close=2,warm=False):
         for x in range(w):
             q=np.flatnonzero(m[a:b,x])
             if len(q):s[a+q[0]:a+q[-1]+1,x]=True
+    if stern:                                              # its end is an open rim: the machinery lies further in
+        Yy,Xx=np.mgrid[:h,:w];s&=m|(Xx<stern-3*np.abs((Yy-88)/20.)**2.)|(Yy<62)
     P_=close+2;s=ero(dil(np.pad(s,P_),iterations=close),iterations=close)[P_:-P_,P_:-P_]|m;lab,n=label(np.pad(~s,1,constant_values=True));s=~((lab==lab[0,0])[1:-1,1:-1])
     lab,n=label(s,np.ones((3,3)));sz=np.bincount(lab.ravel());s&=sz[lab]>14
     d=np.minimum(edt(np.pad(s,1))[1:-1,1:-1],20)/20;Y=np.arange(h)[:,None]/h;g=gauss(np.sqrt(d),2.4);gy,gx=np.gradient(g);r=G(seed);vs=gauss(v*s,.7)/np.maximum(gauss(s.astype(float),.7),.2)
-    l=.13+lift+(v*.7+vs*.3)*.60-gy*1.6-gx*.7-(Y-.42)*.26+noise(h,w,3,r)*.03+noise(h,w,14,r,2)*.05;top=s&~np.roll(s,1,0);l=np.where(top,l+.16,l);under=s&~np.roll(s,-1,0);l=np.where(under,l-.12,l);l=np.where(v==0,np.minimum(l,.30+lift*.5),l)
+    l=.13+lift+(v*.7+vs*.3)*.60-gy*1.6-gx*.7-(Y-.42)*.26+noise(h,w,3,r)*.03+noise(h,w,14,r,2)*.05;top=s&~np.roll(s,1,0);l=np.where(top,l+.16,l);under=s&~np.roll(s,-1,0);l=np.where(under,l-.12,l);l=np.where(v==0,np.minimum(l,.17+lift*.3+(vs*.2)),l)
     c=np.where((sat>70)[...,None],tone(np.clip(l,.02,.99),R2),tone(np.clip(l,.02,.99),R));a=p.c[y0:y1,x0:x1];a[s]=c[s];p.a[y0:y1,x0:x1]|=s;return s
 def back_town(O,r,hh=330,y=0,k=.35):
     "the same evening over the town as in the street"

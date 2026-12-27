@@ -7,21 +7,36 @@ const TV: [u32; 64] = [0x626262, 0x001fb2, 0x2404c8, 0x5200b2, 0x730076, 0x80002
     0xffffff, 0x53aeff, 0x9085ff, 0xd365ff, 0xff57ff, 0xff5dcf, 0xff7757, 0xfa9e00, 0xbdc700, 0x7ae700, 0x43f611, 0x26ef7e, 0x2cd5f6, 0x4e4e4e, 0, 0, 0xffffff, 0xb6e1ff, 0xced1ff, 0xe9c3ff, 0xffbcff, 0xffbdf4, 0xffc6c3, 0xffd59a, 0xe9e681, 0xcef481, 0xb6fb9a, 0xa9fac3, 0xa9f0f4, 0xb8b8b8, 0, 0];
 impl Host for B {
     fn look(&mut self, ram: &mut [u8; 0x800], card: &mut [u8; 0x2000]) {
+        if std::env::var("PASSIVE").is_ok() { self.nmi = u16::from_le_bytes([ram[0x318], ram[0x319]]); self.ram = ram[..].to_vec(); return }
         if self.phase == 0 && ram[0x31c] == 1 && ram[0x1a] > 30 { if self.stage == 0 { self.phase = 2 } else { ram[0x494] = 0x43; self.phase = 1 } }
         else if self.phase == 1 && ram[0x300] == 6 { ram[0x300] = self.stage as u8; self.phase = 2; self.at = self.f }
         let nmi = u16::from_le_bytes([ram[0x318], ram[0x319]]);
         if self.phase == 2 && self.f > self.at + 120 && (nmi == 0x8460 || nmi == 0xa1c4 || self.stage >= 200) { self.phase = 3; self.at = self.f; for (a, v) in &self.pokes { if *a < 0x2000 { ram[*a] = *v } else { card[a - 0x6000] = *v } } }
         if self.phase == 3 && !self.info { ram[0x729] = 0x40 }
+        if self.phase == 3 && std::env::var("HERO").is_ok() && self.f % 20 == 0 { eprintln!("hero {} {}", ram[0x345] as u32 | (ram[0x36a] as u32) << 8, ram[0x423] as u32 | (ram[0x448] as u32) << 8) }
+        if self.phase == 3 && std::env::var("FLAGS").is_ok() { for i in 0..36 { let k = card[0x1ac8 + i]; if k != 0 && card[0x1aa3 + i] & 0x30 == 0x30 { println!("level {} type {} number {}", ram[0x31c], k, if i == 0 { 0 } else if i < 16 { 1 } else { 16 }) } } }
         self.nmi = nmi;
         self.ram = ram[..].to_vec();
     }
     fn show(&mut self, s: &mut Screen, _: &mut Sound) -> Input {
         self.f += 1;
+        if let Ok(e) = std::env::var("SURVEY") {
+            let e: u32 = e.parse().unwrap();
+            if self.f % e == 0 {
+                if let Ok(d) = std::env::var("DUMP") { let mut v = s.map.to_vec(); v.extend(s.colours); v.extend(s.figures); v.extend([s.settings, s.shown]); v.extend(s.tiles); v.push(s.choice); for l in s.lines { v.extend([l.0 as u8, (l.0 >> 8) as u8, l.1, l.2, l.3]) } v.extend(&self.ram); std::fs::write(format!("{d}/{:06}.bin", self.f), v).unwrap() }
+                let mut o = Vec::new();
+                if std::env::var("NEW").is_ok() { if s.wide.is_empty() { s.wide.resize(384 * 216, 0) } for c in &s.wide { o.extend(&c.to_be_bytes()[1..]) } } else {
+                for c in s.old.as_ref().unwrap().iter() { o.extend(&TV[*c as usize & 63].to_be_bytes()[1..]) } }
+                self.out.write_all(&o).unwrap();
+                println!("{} {:04x} {} {}", self.f, self.nmi, self.ram[0x300], self.ram[0x31c]);
+            }
+            if self.f >= self.n { std::process::exit(0) }
+        }
         let mut p = 0;
-        if self.phase < 3 { if self.f % 40 < 3 && self.f > 60 && (self.phase == 0 || self.nmi != 0x8460) { p = 8 } }
+        if self.phase < 3 { if std::env::var("PASSIVE").as_deref() != Ok("2") && self.f % 40 < 3 && self.f > 60 && (self.phase == 0 || self.nmi != 0x8460) { p = 8 } }
         else {
             let k = self.f - self.at - 1;
-            if k % self.every == 0 {
+            if k % self.every == 0 && std::env::var("SURVEY").is_err() {
                 let mut o = Vec::new();
                 if self.old { for c in s.old.as_ref().unwrap().iter() { o.extend(&TV[*c as usize & 63].to_be_bytes()[1..]) } }
                 if s.wide.is_empty() { s.wide.resize(384 * 216, 0) }

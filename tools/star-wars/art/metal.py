@@ -38,7 +38,7 @@ class Metal:
             g=np.mod(t,rings);ok2=(g<4);z=np.where(ok2,z+.08,z);z=np.where((g>=4)&(g<5),z-.22,z)
         s.l[b:d,a:c][ok]=z[ok];s.m[b:d,a:c][ok]=m
     def disc(s,x,y,r,m,l=.5,k=.35):
-        a,b,c,d=s.box(x-r-1,y-r-1,2*r+3,2*r+3);Y,X=np.mgrid[b:d,a:c];u,v=(X-x)/r,(Y-y)/r;q=u*u+v*v;ok=q<=1;z=l-k*(u*.5+v*.7)*np.sqrt(q)-(q>.8)*.12;s.l[b:d,a:c][ok]=z[ok];s.m[b:d,a:c][ok]=m
+        a,b,c,d=s.box(x-r-1,y-r-1,2*r+3,2*r+3);c,d=max(a,c),max(b,d);Y,X=np.mgrid[b:d,a:c];u,v=(X-x)/r,(Y-y)/r;q=u*u+v*v;ok=q<=1;z=l-k*(u*.5+v*.7)*np.sqrt(q)-(q>.8)*.12;s.l[b:d,a:c][ok]=z[ok];s.m[b:d,a:c][ok]=m
     def vent(s,x,y,w,h,m,l=.42,step=3):
         s.sunk(x,y,w,h,m,.12)
         for yy in range(int(y)+2,int(y+h)-2,step):s.add(x+2,yy,w-4,1,l)

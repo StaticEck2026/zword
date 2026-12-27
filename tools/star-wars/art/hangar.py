@@ -148,7 +148,7 @@ def hang(l):
     # ships
     R=ramp("08080e","1c2028","343a44","555c64","808890","b0b6b8","dce0dc","fcfcf4",n=12);R2=ramp("040a18","0c2444","1c4c80","3c84b8","90d0e8","ecfcff",n=9);ims=L["im"]
     if l==13:
-        keep=set(craftb);ship(p,L,(160,832,656,980),keep,R,R2,(0,111),9,.16)
+        keep=set(craftb);ship(p,L,(160,832,656,980),keep,R,R2,(0,111),9,.16,stern=472)
         for a in(736,896,1056):ship(p,L,(a,864,a+128,980),keep,ramp("06080e","181e2c","303a50","505e78","8090a8","c0ccd8","f8fcff",n=12),R2,None,a,.12,2)
         ship(p,L,(1184,736,1408,980),keep,R,R2,None,5,.16,3)
     else:ship(p,L,(1216,64,1536,212),set(craftb),R,R2,(0,111),9,.16)

@@ -12,14 +12,14 @@ def gear(r,n,R,frames=4,hole=.28,spokes=5,k=.52):
             if r>16:m=m&~((np.cos(an*spokes)<.25)&(d<r*.58)&(d>r*hole+2))
         z=np.where(d<r*hole,z+.14,z);e=m&~np.roll(np.roll(m,1,0),1,1);z=np.where(e,z+.20,z);e=m&~np.roll(np.roll(m,-1,0),-1,1);z=np.where(e,z-.22,z);a=np.zeros((*m.shape,4),"u1");a[m,:3]=tone(np.clip(z,.02,.98),R,dith=.4)[m];a[m,3]=255;o.append(a)
     return o
-def belt(R,Rc,w=32,h=9,dir_=1,rollers=True,frames=8):
+def belt(R,Rc,w=32,h=9,dir_=1,rollers=True,frames=5):
     "a strip of a conveyor: treads that run, wheels under them"
     o=[]
     for t in range(frames):
-        a=np.zeros((h+7,w,4),"u1");Y,X=np.mgrid[:h+7,:w];q=(X-dir_*t)%8;l=np.where(Y<1,.80,np.where(Y<2,.62,np.where(Y<4,.40,.22)));l=np.where((q<2)&(Y<4),l+.20,l);l=np.where((q==2)&(Y<4),l-.18,l);l=np.where(Y>=4,.07,l)
+        a=np.zeros((h+7,w,4),"u1");Y,X=np.mgrid[:h+7,:w];mv=round(t*3.2);q=(X-dir_*mv)%16;l=np.where(Y<1,.80,np.where(Y<2,.62,np.where(Y<4,.40,.22)));l=np.where((q%8<2)&(Y<4),l+np.where(q<2,.26,.10),l);l=np.where((q%8==2)&(Y<4),l-.18,l);l=np.where(Y>=4,.07,l)
         for cx in(4,12,20,28):
-            d=np.hypot(X-cx+.5,Y-8.5);an=np.arctan2(Y-8.5,X-cx+.5)-dir_*t*np.pi/16;l=np.where(d<4,.45-(X-cx+Y-8.5)*.045,l);l=np.where((d<4)&(d>1.2)&(abs(np.sin(an*2))<.32),l-.22,l);l=np.where(d<1.2,.9,l)
-        l=np.where(Y>=13,np.where(Y==13,.40,.24),l);q2=(X+dir_*t)%8;l=np.where((Y>=13)&(q2<2),l+.16,l);m=np.ones(l.shape,bool);c=tone(np.clip(l,.02,.98),R,dith=.2);a[...,:3]=c;a[...,3]=255;o.append(a)
+            d=np.hypot(X-cx+.5,Y-8.5);an=np.arctan2(Y-8.5,X-cx+.5)-dir_*t*np.pi/10;l=np.where(d<4,.45-(X-cx+Y-8.5)*.045,l);l=np.where((d<4)&(d>1.2)&(abs(np.sin(an*2))<.32),l-.22,l);l=np.where(d<1.2,.9,l)
+        l=np.where(Y>=13,np.where(Y==13,.40,.24),l);q2=(X+dir_*mv)%16;l=np.where((Y>=13)&(q2<2),l+.16,l);m=np.ones(l.shape,bool);c=tone(np.clip(l,.02,.98),R,dith=.2);a[...,:3]=c;a[...,3]=255;o.append(a)
     return o
 def works_far(w,h,R,r):
     "the depth of the machine: furnaces, shafts, wheels standing in the glow; repeats sideways"
@@ -148,9 +148,9 @@ def crawler(l):
     for x_,y_ in bt:shine(p,x_,y_+20,30,T["N"][3],16,4,.45)
     O=Out(p,(0,0),(0,w,0,h));O.solid=np.isin(k,(1,2,5,6));O.back(works_far(768,420,T["far"],r),.4,.25);common(O,r);far=ramp(*T["far"],n=9);Rg=ramp(*T["C"],n=9);Rb=ramp(*T["B"],n=9)
     for n_,(rr,te,R,kk) in dict(g8=(8,10,Rg,.55),g13=(13,14,Rb,.38),g20=(20,18,Rg,.33),g34=(34,28,ramp(*T["far"][:4],n=8),.45),g26=(26,22,ramp(*T["far"][:5],n=8),.42)).items():f=gear(rr,te,R,4,k=kk);O.sprite(n_,f);O.sprite(n_+"r",f[::-1])
-    for kd,dr in((5,-1),(6,1)):O.sprite("belt%d"%kd,belt(ramp(*T["cap"],n=10),Rg,dir_=dr))
+    for kd,dr in((5,1),(6,-1)):O.sprite("belt%d"%kd,belt(ramp(*T["cap"],n=10),Rg,dir_=dr))
     for X,Y,N_,kd in belts:
-        for q in range(0,N_,32):O.add("belt%d"%kd,0,8,X+q,Y,2.,0)
+        for q in range(0,N_,32):O.add("belt%d"%kd,0,8,X+q,Y,1.,0)
     # wheels seen through the openings and on the wall
     for X,Y,A_,B_ in win:
         g=("g34","g26","g34r","g26r")[int(r.integers(4))];O.add(g,0,0,X+r.uniform(0,A_)-30,Y+r.uniform(.2,.9)*B_-30,7.,0);
