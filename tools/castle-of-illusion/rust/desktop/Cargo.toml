@@ -1,0 +1,8 @@
+[package]
+name = "castle-of-illusion"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+castle_game = { path = "../game" }
+sdl2 = { version = "0.37", features = ["bundled", "static-link"] }

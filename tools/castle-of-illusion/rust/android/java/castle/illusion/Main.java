@@ -1,0 +1,98 @@
+package castle.illusion;
+
+import android.app.Activity;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+/** The one screen of the app: the picture, with the touch buttons on top of it. */
+public class Main extends Activity {
+    Game game;
+    Pad pad;
+    private long back;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+        Window w = getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        if (Build.VERSION.SDK_INT >= 28) w.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        FrameLayout all = new FrameLayout(this);
+        all.setBackgroundColor(Color.BLACK);
+        game = new Game(this);
+        pad = new Pad(this, game);
+        all.addView(game);
+        all.addView(pad);
+        setContentView(all);
+        wholeScreen();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void wholeScreen() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+    @Override public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) wholeScreen(); else { game.keys = 0; game.stick = 0; pad.letGo(); }
+    }
+    @Override protected void onResume() { super.onResume(); game.resume(); }
+    @Override protected void onPause() { game.pause(); super.onPause(); }
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        // the game's own loop has no end, so the program ends with its screen
+        if (isFinishing()) android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        long now = System.currentTimeMillis();
+        if (now - back < 2500) { finish(); return; }
+        back = now;
+        Toast.makeText(this, "Press back again to leave", Toast.LENGTH_SHORT).show();
+    }
+
+    // ---- keyboards and controllers
+    private static int button(int key) {
+        switch (key) {
+            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_W: return Game.UP;
+            case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_S: return Game.DOWN;
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_A: return Game.LEFT;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_D: return Game.RIGHT;
+            case KeyEvent.KEYCODE_BUTTON_X: case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_Z: case KeyEvent.KEYCODE_Y: case KeyEvent.KEYCODE_J: return Game.ONE;
+            case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_BUTTON_Y: case KeyEvent.KEYCODE_X: case KeyEvent.KEYCODE_K: case KeyEvent.KEYCODE_SPACE: return Game.TWO;
+            case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_P: return Game.PAUSE;
+            case KeyEvent.KEYCODE_R: return Game.RESTART;
+        }
+        return 0;
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        int b = button(e.getKeyCode());
+        if (b == 0) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            pad.hide();
+            if (b >= Game.PAUSE) { if (e.getRepeatCount() == 0) game.once(b); } else game.keys |= b;
+        } else if (e.getAction() == KeyEvent.ACTION_UP) game.keys &= ~b;
+        return true;
+    }
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK || e.getAction() != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(e);
+        float x = strong(e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_HAT_X)), y = strong(e.getAxisValue(MotionEvent.AXIS_Y), e.getAxisValue(MotionEvent.AXIS_HAT_Y));
+        int b = (x < -.45f ? Game.LEFT : x > .45f ? Game.RIGHT : 0) | (y < -.45f ? Game.UP : y > .45f ? Game.DOWN : 0);
+        if (b != 0) pad.hide();
+        game.stick = b;
+        return true;
+    }
+    private static float strong(float a, float b) { return Math.abs(a) > Math.abs(b) ? a : b; }
+}

@@ -1,4 +1,4 @@
-import sys,random,time,os
+import numpy as np,sys,random,time,os
 os.environ["EV"]="4000000000";os.environ["LIM"]="0"
 import cmpt,sms
 from collections import Counter
@@ -28,5 +28,5 @@ for j,J in enumerate(jobs):
         ty|=set(int(v) for v in s.ram[0x300:0x580:32])
         if r==-2:ex.append(hex(s.l.g_lastbad()))
         if r:bad[hex(r&0xffffffff)]+=1;ex.append((J,f,hex(r&0xffffffff),int(s.ram[0x60])));break
-import pickle;pickle.dump((tot,done,dict(bad),ex,rooms,ty,states),open("wh%d_%d.pkl"%(SD,job),"wb"))
+os.makedirs('dcov',exist_ok=True);np.save('dcov/w%d_%d.npy'%(SD,job),np.array(s.cov));import pickle;pickle.dump((tot,done,dict(bad),ex,rooms,ty,states),open("wh%d_%d.pkl"%(SD,job),"wb"))
 print(job,"frames",tot,"starts",done,"of",len(jobs)//4,"bad",dict(bad),ex[:6],"rooms",len(rooms),"types",len(ty))
