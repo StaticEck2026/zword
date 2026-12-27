@@ -1,0 +1,9 @@
+[package]
+name = "desk"
+version = "0.1.0"
+edition = "2021"
+[features]
+trail = ["cpu/trail"]
+[dependencies]
+host = { path = "../host" }
+cpu = { path = "../cpu" }

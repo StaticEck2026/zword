@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["cpu", "gen/*", "probe", "host", "desk"]
+[profile.release]
+overflow-checks = false
+debug = 0
+panic = "abort"
+codegen-units = 4
+opt-level = 2
+[profile.quick]
+inherits = "release"
+opt-level = 1
+codegen-units = 16
+incremental = true
