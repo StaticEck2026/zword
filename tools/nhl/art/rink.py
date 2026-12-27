@@ -24,35 +24,10 @@ def shape(H,W):
     s=np.where(Y>=CY,-(Y-CY),np.where(x>=CX,A+x-CX,np.interp(th,q,arc)))   # nought where the corner starts
     zone=np.where(Y>=CY,np.where(R,2,0),np.where(x>=CX,1,3))
     return f,s,ny,zone,R,x
-def strip(n,items,length):
-    """one straight run of adverts: 14 rows, the bottom one first"""
-    A=np.zeros((14,length,3));A[:]=C(228,236,244);A[0]=C(150,164,184);A[12]=C(38,78,168);A[13]=C(120,166,236)
-    P=[]
-    for i in items:
-        t,ic,bg,fg,ico=ADS[i%len(ADS)];m=words(t,True);k=icon(ic);P.append((m,k,bg,fg,ico,m.shape[1]+(17 if n==14 else 5)))
-    gap=(length-sum(p[5] for p in P))/(len(P)+1);assert gap>=0,(items,gap);x=gap
-    for m,k,bg,fg,ico,w in P:
-        a=int(round(x));x+=w+gap;q=A[:,a:a+w];lo,hi=(1,12) if n==14 else (1,10);q[lo:hi]=C(*bg);q[lo]*=.72;q[hi-1]=q[hi-1]*.75+60;q[lo:hi,0]*=.7;q[lo:hi,-1]*=.7
-        b=3 if n==14 else 2
-        def lay(mm,xx,col):
-            for r in range(7):q[b+6-r,xx:xx+mm.shape[1]][mm[r]]=C(*col)
-        if n==14:lay(k,4,ico);lay(m,12,fg)
-        else:lay(m,3,fg)
-    return A.clip(0,255)
-def slim(items,length):
-    """a run of adverts on a side: seen from high up only seven rows are left of the fourteen"""
-    A=np.zeros((7,length,3));A[:]=C(228,236,244);A[0]=C(160,174,194);A[5]=C(236,242,248);A[6]=C(62,108,196);P=[]
-    for t in items:
-        _,ic,bg,fg,ico=next(a for a in ADS if t in a[0]);m=np.repeat(words(t,False),3,1);P.append((m,bg,fg,m.shape[1]+8))
-    gap=(length-sum(p[3] for p in P))/(len(P)+1);assert gap>=0,(items,gap);x=gap
-    for m,bg,fg,w in P:
-        a=int(round(x));x+=w+gap;q=A[:,a:a+w];q[0:6]=C(*bg);q[0]*=.66;q[:6,0]*=.7;q[:6,-1]*=.7
-        for r in range(5):q[5-r,4:4+m.shape[1]][m[r]]=C(*fg)
-    return A.clip(0,255)
-def paint(side):
-    I=z[side][:680];H,W=I.shape;rng=np.random.default_rng(94);Y,X=np.mgrid[:H,:W];pal=z["pal"].astype(float)
+def paint(view):
+    I=z[view][:680];H,W=I.shape;rng=np.random.default_rng(94);Y,X=np.mgrid[:H,:W];pal=z["pal"].astype(float)
     lb,rb=(210,490),(270,440)
-    if side=="back":lb,rb=rb,lb
+    if view=="back":lb,rb=rb,lb
     f,s,ny,zone,R,x=shape(H,W);low=Y>=600
     l,_=label(np.isin(I,(0,1,2,8,9,10,11,13,15,4))&(Y>=596)&(X>54)&(X<329)&(Y<666));
     from scipy.ndimage import binary_fill_holes
@@ -108,20 +83,21 @@ def paint(side):
     face=(f>=0)&(r<nb)&~low|side_&(r<nb);lean=s-39*np.maximum(f,0)*(1-ny);u=np.where(ny>.999,r,np.round((r+.5)*(14/np.maximum(nb,1))-.5).astype(int)).clip(0,13)
     plain=np.array([(150,164,184),(228,236,244),(236,242,248),(236,242,248),(214,60,72),(214,60,72),(236,242,248),(38,78,168),(38,78,168),(236,242,248),(228,236,244),(220,228,238),(38,78,168),(120,166,236)],float)
     board=plain[u]
-    def put(A,mask,at):
-        k=at[mask];ok=(k>=0)&(k<A.shape[1]);t=np.zeros((H,W),bool);t[mask]=ok;v=u[mask].copy()
-        if len(A)==7:v=r[mask].clip(0,6)
-        board[t]=A[v[ok],k[ok]]
-    q=1 if side=="front" else 4;pair=(2,6) if side=="front" else (7,10)
-    put(strip(14,pair,140),(zone==1),X-122)
-    def sidead(right,y0,y1,items):
-        F=Y+2*r;m=(zone==(2 if right else 0))&(F>=y0)&(F<y1)&face;put(slim(items,y1-y0),m,np.where(right,F-y0,y1-1-F))   # what is higher up stands further out and further up the picture
-    L2=((138,209,("MITT",)),(491,600,("ZIZZLE",))) if side=="front" else ((138,269,("SNORF",)),(441,600,("SODA","HONK")))
-    R2=((138,269,("MOOSE",)),(441,600,("HONK","SOAP"))) if side=="front" else ((138,209,("DOZY",)),(491,600,("WOBBLE",)))
-    for a in L2:sidead(False,*a)
-    for a in R2:sidead(True,*a)
+    # boards of lights: which one, which row from the foot, how far along (as one reads); led = board<<13 | row+1<<9 | along
+    led=np.zeros((H,W),np.uint16)
+    def lights(n,mask,at,length,slim):
+        k=at[mask].astype(int);v=(r if slim else u)[mask].clip(0,6 if slim else 13);top=6 if slim else 12
+        c=np.where(((k+v)%2==0)[:,None],C(20,19,30),C(29,27,42));c[v==0]=C(58,64,84);c[v>=top]=C(62,108,196)
+        if not slim:c[v==13]=C(120,166,236)
+        e=(k<2)|(k>=length-2);c[e&(v<top)]=C(58,64,84);board[mask]=c
+        on=(v>0)&(v<top)&~e;q=np.zeros(len(k),np.uint16);q[on]=n<<13|v[on]<<9|k[on];led[mask]=q
+    lights(1,(zone==1)&face&(X>=122)&(X<262),X-122,140,False)
+    def side(n,right,y0,y1):
+        F=Y+2*r;m=(zone==(2 if right else 0))&(F>=y0)&(F<y1)&face;lights(n,m,np.where(right,F-y0,y1-1-F),y1-y0,True)   # what is higher up stands further out and further up the picture
+    short,long=((138,209),(491,600)),((138,269),(441,600));L2,R2=(short,long) if view=="front" else (long,short)
+    for i in (0,1):side(2+i,False,*L2[i]);side(4+i,True,*R2[i])
     b=bench&face;board[b]=np.array([(150,164,184),(222,230,240),(236,242,248),(214,60,72),(236,242,248),(38,78,168),(120,166,236)],float)[r.clip(0,6)][b]
-    scuff=(rng.random((H,W))<.05)&face&(u>0)&(u<6);board[scuff]*=.74
+    scuff=(rng.random((H,W))<.05)&face&(u>0)&(u<6)&(board.sum(2)>400);board[scuff]*=.74
     out[face]=board[face]
     lw=low&(Y>=620);foot=((r==-1)&~lw|(r==-2)&~lw&(ny<.6));out[foot]=C(226,182,48);out[(r==-2)&foot|(r==-1)&(ny>=.6)&~lw]=C(196,148,34)
-    return dict(lean=lean,I=I,out=out,inside=inside&~foot,rim=rim,face=face,foot=foot,f=f,r=r,nb=nb,reach=reach,s=s,ny=ny,zone=zone,bench=bench,low=low,board=board,X=X,Y=Y,R=R,rng=rng,pal=pal,L=L)
+    return dict(led=led,lean=lean,I=I,out=out,inside=inside&~foot,rim=rim,face=face,foot=foot,f=f,r=r,nb=nb,reach=reach,s=s,ny=ny,zone=zone,bench=bench,low=low,board=board,X=X,Y=Y,R=R,rng=rng,pal=pal,L=L)

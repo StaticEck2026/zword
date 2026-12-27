@@ -6,7 +6,7 @@ impl Host for Test {
     fn show(&mut self, m: &mut M) {
         self.n += 1; if let Some(l) = &mut self.look { l.step(m); if self.wav.is_empty() && std::env::var_os("DRAW").is_some() { let mut p = vec![0u32; 320 * 224]; l.draw(m, &mut p); } }
         if self.hear { let k = (self.n as f64 * 44100.0 / 59.9227) as usize * 2; let p = self.wav.len(); self.wav.resize(k, 0); m.hear(44100.0, &mut self.wav[p..]); if self.n == self.end { save(&self.wav); } }
-        if self.shots.contains(&self.n) { let mut p = vec![0u32; 320 * 224]; let w = if let Some(l) = &mut self.look { l.draw(m, &mut p) } else { m.video.draw(&mut p) }; let mut b = format!("P6 {} 224 255\n", w).into_bytes(); for v in &p[..w * 224] { b.extend(&v.to_be_bytes()[1..]); } std::fs::write(format!("out/s{:05}.ppm", self.n), b).unwrap(); }
+        if self.shots.contains(&self.n) { let mut p = vec![0u32; 320 * 224]; let w = if let Some(l) = &mut self.look { l.draw(m, &mut p) } else { m.video.draw(&mut p) }; let mut b = format!("P6 {} 224 255\n", w).into_bytes(); for v in &p[..w * 224] { b.extend(&v.to_be_bytes()[1..]); } std::fs::write(format!("out/s{:05}.ppm", self.n), b).unwrap(); if std::env::var_os("RAM").is_some() { std::fs::write(format!("out/m{:05}.bin", self.n), &m.ram).unwrap(); } }
         if let Some(o) = &mut self.out { o.write_all(&m.ram).unwrap(); o.write_all(&m.video.mem).unwrap();
             for c in m.video.col { o.write_all(&c.to_be_bytes()).unwrap(); } for c in m.video.vs { o.write_all(&c.to_be_bytes()).unwrap(); } }
     }

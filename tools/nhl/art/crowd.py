@@ -33,12 +33,19 @@ def finish(side):
     ang=np.arctan2(np.sqrt(ny)*WY,np.sqrt(1-ny)*WX)[k];nyy,nxx=np.where(ny[k]>.999,1,np.where(ny[k]<.001,0,np.sin(ang))),np.where(ny[k]>.999,0,np.where(ny[k]<.001,1,np.cos(ang)))
     yy=np.round(ys-d*nyy-2*d*(1-ny[k])).astype(int).clip(0,H-1);xx=np.round(xs+d*nxx*np.where(g["R"][k],1,-1)).astype(int).clip(0,W-1)
     mir[ys,xs]=np.where(g["face"][yy,xx][:,None],out[yy,xx],out[ys,xs])
+    # what the boards of lights throw on the ice: the same dot of the board, and how strongly
+    led=g["led"];L=led[yy,xx];ok=L>0;led[ys[ok],xs[ok]]=L[ok];g["glow"]=np.zeros((H,W),np.uint8);g["glow"][ys[ok],xs[ok]]=((.62*(1-t/far))[ys[ok],xs[ok]]*8+bay(H,W)[ys[ok],xs[ok]]*1.2).astype(int).clip(1,8)
     a=.46*(1-t/far);a=(np.round(a*6+(bay(H,W)-.5)*.8)/6).clip(0,.5)[...,None];out[k]=(out*(1-a)+mir*a)[k]
     sn=ins&(t>=0)&(t<3)&(rng.random((H,W))<.5-.14*t);out[sn]=C(240,251,255)
     # near end: glass in front of the ice, the boards' backs below it
     n=g["inside"]&low;gl=n&(Y>=630)
     out[gl&(I==1)]=C(252,255,255);v=gl&(I==2);out[v]=out[v]*.6+C(100,102,102);out[n&(I==4)&(Y>=628)]=C(70,84,108);out[n&np.isin(I,(3,5,6,7))&(Y>640)]=C(120,140,166)
     b=g["rim"];y0=np.where(b.any(0),b.argmax(0),0);dy=(Y-y0[None,:]).clip(0,8);band=np.array([(120,166,236),(38,78,168),(222,230,240),(204,214,230),(204,214,230),(178,190,210),(140,152,178),(104,114,142),(84,94,122)],float);out[b]=band[dy][b]
+    # the outside of the near boards carries a slim strip of lights as well
+    from scipy.ndimage import median_filter
+    top=median_filter(y0,9);dy=(Y-top[None,:]);n=(X>=92)&(X<292)&(dy>=0)&(dy<8);out[n&(dy<1)]=C(120,166,236)
+    q=n&(dy>=1);g["inside"]&=~q;g["rim"]|=q;out[n&(dy==7)]=C(58,64,84);q&=dy<7;out[q]=np.where(((X+dy)%2==0)[...,None],C(20,19,30),C(29,27,42))[q]
+    q=n&(dy>=2)&(dy<7)&(X>=94)&(X<290);g["led"][q]=(6<<13|(7-dy)<<9|X-92)[q]
     # benches: rubber floor instead of ice
     fl=(I==0)&outer&~pane&~low;out[fl]=C(84,98,122);out[fl&((X+Y)%4==0)]=C(70,84,108)
     team=(I>=32)
@@ -53,8 +60,8 @@ if __name__=="__main__":
     from PIL import Image
     pack=b""
     for sd in ("front","back"):
-        o,k,g=finish(sd);T=z[sd+"_t"][:85].astype(">u2").tobytes();pack+=T+np.dstack([o,kinds(g,k)]).tobytes()
-    open("rink.dat","wb").write(pack+z["pal"][:16].tobytes())
+        o,k,g=finish(sd);T=z[sd+"_t"][:85].astype(">u2").tobytes();K=kinds(g,k)|g["glow"]<<4;pack+=T+np.dstack([o,K]).tobytes()+g["led"].astype(">u2").tobytes()
+    open("rink.dat","wb").write(pack+z["pal"][:16].tobytes()+packed())
     for sd in ("front","back"):
         o,k,g=finish(sd);o=o.copy();o[k]=g["pal"][g["I"][k]]
         im=Image.fromarray(o);im.save("out/new_%s.png"%sd);w=Image.new("RGB",(1536,1360))

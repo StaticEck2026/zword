@@ -1,20 +1,20 @@
 // The new rink: painted ice, boards and stands in place of the game's own, with skate marks,
 // spray, reflections, camera flashes and a moving crowd. It only reads the game, never changes it.
-use crate::machine::M;
+use crate::machine::M; use crate::led::{Boards, Match, EACH, LONG};
 use alloc::{vec, vec::Vec};
 const W: usize = 384; const H: usize = 680; const CELLS: usize = 48 * 85;
-struct Side { map: Vec<u16>, dots: Vec<[u8; 4]> }
+struct Side { map: Vec<u16>, dots: Vec<[u8; 4]>, led: Vec<u16> }
 #[derive(Clone, Copy)] struct Grain { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, left: u8 }
 #[derive(Clone, Copy, Default)] struct Skater { x: f32, y: f32, vx: f32, vy: f32, known: bool, rest: u8, bite: [i8; 2] }
-pub struct Look { side: [Side; 2], normal: [u32; 3], worn: Vec<u8>, grains: Vec<Grain>, men: [Skater; 12], flash: Vec<(i32, i32, u8)>, dice: u32, t: u32, period: u8, score: u32, cheer: u32, fig: Vec<u16>, pub on: bool, pub seen: bool, turned: bool }
+pub struct Look { side: [Side; 2], normal: [u32; 3], worn: Vec<u8>, grains: Vec<Grain>, men: [Skater; 12], flash: Vec<(i32, i32, u8)>, dice: u32, t: u32, period: u8, score: u32, cheer: u32, fig: Vec<u16>, pub on: bool, pub seen: bool, turned: bool, boards: Boards, goals: [u8; 2], scorer: u8 }
 fn root(v: f32) -> f32 { if v <= 0.0 { return 0.0; } let mut r = f32::from_bits((v.to_bits() >> 1) + 0x1fbd_1df5); for _ in 0..3 { r = 0.5 * (r + v / r); } r }
 fn mix(a: [i32; 3], b: [i32; 3], k: i32) -> [i32; 3] { let f = |i: usize| a[i] + (b[i] - a[i]) * k / 256; [f(0), f(1), f(2)] }
 impl Look {
     pub fn new(d: &[u8]) -> Look {
-        let n = CELLS * 2 + W * H * 4;
-        let side = |k: usize| { let p = &d[k * n..]; Side { map: (0..CELLS).map(|i| (p[i * 2] as u16) << 8 | p[i * 2 + 1] as u16).collect(), dots: p[CELLS * 2..n].chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect() } };
+        let n = CELLS * 2 + W * H * 6;
+        let side = |k: usize| { let p = &d[k * n..]; Side { map: (0..CELLS).map(|i| (p[i * 2] as u16) << 8 | p[i * 2 + 1] as u16).collect(), dots: p[CELLS * 2..CELLS * 2 + W * H * 4].chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect(), led: p[CELLS * 2 + W * H * 4..n].chunks(2).map(|c| (c[0] as u16) << 8 | c[1] as u16).collect() } };
         let mut normal = [0; 3]; for (i, v) in d[2 * n..2 * n + 48].iter().enumerate() { normal[i % 3] += *v as u32; }
-        Look { side: [side(0), side(1)], normal, worn: vec![0; W * H], grains: vec![], men: [Skater::default(); 12], flash: vec![], dice: 0x2545_f491, t: 0, period: 255, score: 0, cheer: 0, fig: vec![0; 256 * 224], on: true, seen: false, turned: false }
+        Look { side: [side(0), side(1)], normal, worn: vec![0; W * H], grains: vec![], men: [Skater::default(); 12], flash: vec![], dice: 0x2545_f491, t: 0, period: 255, score: 0, cheer: 0, fig: vec![0; 256 * 224], on: true, seen: false, turned: false, boards: Boards::new(&d[2 * n + 48..]), goals: [0; 2], scorer: 0 }
     }
     fn roll(&mut self, n: u32) -> u32 { let mut d = self.dice; d ^= d << 13; d ^= d >> 17; d ^= d << 5; self.dice = d; (d >> 8) % n }
     fn part(&mut self) -> f32 { self.roll(1024) as f32 / 1024.0 }
@@ -25,6 +25,9 @@ impl Look {
         let w = |a: usize| (m.ram[a] as i16) << 8 | m.ram[a + 1] as i16; let fine = |a: usize| w(a) as f32 + (w(a + 2) as u16) as f32 / 65536.0;
         let period = m.ram[0xc467]; if period != self.period { self.period = period; self.worn.fill(0); self.grains.clear(); }
         let score = m.ram[0xc6d5] as u32 + m.ram[0xca3f] as u32; if score > self.score { self.cheer = 420; } self.score = score; self.cheer = self.cheer.saturating_sub(1);
+        let goals = [m.ram[0xc6d5], m.ram[0xca3f]]; if goals[0] > self.goals[0] { self.scorer = 0; } else if goals[1] > self.goals[1] { self.scorer = 1; } self.goals = goals;
+        let at = |a: usize| (w(a) as u16 as u32) << 16 | w(a + 2) as u16 as u32;
+        self.boards.step(Match { home: at(0xc6ec), away: at(0xca50), goals, scorer: self.scorer, cheer: self.cheer });
         self.turned = m.ram[0xc2f4] & 16 != 0;
         for i in 0..12 {
             let a = 0xb04a + i * 0x80; let (x, y) = (192.0 + fine(a), 368.0 - fine(a + 0x14)); let s = self.men[i];
@@ -50,7 +53,7 @@ impl Look {
         self.grains.retain(|g| g.left > 0);
         for f in &mut self.flash { f.2 -= 1; } self.flash.retain(|f| f.2 > 0);
         let often = if self.cheer > 0 { 4 } else { 34 };
-        if self.roll(often) == 0 { for _ in 0..12 { let (x, y) = (self.roll(W as u32) as usize, self.roll(H as u32) as usize); if self.side[self.turned as usize].dots[y * W + x][3] == 2 { self.flash.push((x as i32, y as i32, 6)); break; } } }
+        if self.roll(often) == 0 { for _ in 0..12 { let (x, y) = (self.roll(W as u32) as usize, self.roll(H as u32) as usize); if self.side[self.turned as usize].dots[y * W + x][3] & 15 == 2 { self.flash.push((x as i32, y as i32, 6)); break; } } }
     }
     /// The close views of the ice, as behind the score board, get the new ice's colours.
     fn close(&self, m: &M, out: &mut [u32], wide: usize) {
@@ -93,6 +96,7 @@ impl Look {
                 for k in -16..=16i32 { let px = x + k + if i > 4 && (i / 2 + self.t as i32 / 12) % 4 == 0 { 1 } else { 0 }; if !(0..256).contains(&px) || !(0..256).contains(&(x + k)) { continue; } let c = self.fig[f as usize * 256 + (x + k) as usize]; if c & 63 >= 32 { let p = d as usize * 256 + px as usize; mirror[p] = c | ((20 - i) as u16) << 9; } } }
             for j in -3..=3i32 { for k in -9..=9i32 { if k * k + j * j * 9 <= 81 { let (px, py) = (x + k, y + j); if (0..256).contains(&px) && (0..224).contains(&py) { dark[py as usize * 256 + px as usize] = 1; } } } }
         }
+        let lit: Vec<Vec<[u8; 3]>> = (0..EACH).map(|b| self.boards.show(best.1, b)).collect();
         let wv = v.set[18] as usize & 31; let wh = (v.set[17] as usize & 31) * 16;
         for y in 0..224usize {
             let wy = if v.set[18] & 128 != 0 { y / 8 >= wv } else { y / 8 < wv };
@@ -105,12 +109,14 @@ impl Look {
                 let c = if let Some(c) = pick { pal[c] } else if rx >= W || ry >= H || side.map[ry / 8 * 48 + rx / 8] != tb as u16 { pal[if db != 0 { tb >> 9 & 48 | db as usize } else { v.set[7] as usize & 63 }] } else {
                     let mut d = side.dots[ry * W + rx];
                     if tb & 0x4000 != 0 && db != 0 { pal[tb >> 9 & 48 | db as usize] } else { // the badge in the middle and the teams on their benches
-                        if d[3] == 2 && ry > 0 { // somebody gets up
+                        if d[3] & 15 == 2 && ry > 0 { // somebody gets up
                             let who = (rx / 10) as u32 * 7919 + (ry / 11) as u32 * 104729; let beat = (self.t + (who >> 3) % 97) / if self.cheer > 0 { 9 } else { 26 };
-                            if (who ^ beat.wrapping_mul(2654435761)) >> 7 & 15 < if self.cheer > 0 { 9 } else { 1 } && ry + 1 < H { let e = side.dots[(ry + 1) * W + rx]; if e[3] == 2 { d = [e[0], e[1], e[2], 2]; } }
+                            if (who ^ beat.wrapping_mul(2654435761)) >> 7 & 15 < if self.cheer > 0 { 9 } else { 1 } && ry + 1 < H { let e = side.dots[(ry + 1) * W + rx]; if e[3] & 15 == 2 { d = [e[0], e[1], e[2], 2]; } }
                         }
                         let mut c = [d[0] as i32, d[1] as i32, d[2] as i32];
-                        if d[3] == 1 {
+                        let e = side.led[ry * W + rx] as usize; // a dot of a board of lights, or its shine on the ice
+                        if e != 0 { let l = lit[(e >> 13) - 1][(e >> 9 & 15) * LONG + (e & 255)]; if l != [0; 3] { let l = [l[0] as i32, l[1] as i32, l[2] as i32]; c = if d[3] & 15 == 1 { mix(c, l, (d[3] >> 4) as i32 * 26) } else { l }; } }
+                        if d[3] & 15 == 1 {
                             let (wx, wy) = if best.1 == 1 { (W - 1 - rx, (736 - ry as i32).clamp(0, H as i32 - 1) as usize) } else { (rx, ry) };
                             match self.worn[wy * W + wx] { 0 => (), 1 => c = mix(c, [240, 252, 255], 78), 2 => c = mix(c, [246, 254, 255], 118), _ => c = mix(c, [252, 255, 255], 160) }
                             // a gleam that slides over the ice as the view moves
