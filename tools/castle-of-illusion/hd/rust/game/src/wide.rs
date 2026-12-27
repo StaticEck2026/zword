@@ -130,8 +130,12 @@ pub struct Wide {
     /// while one room moves away and the next comes in
     ways: Vec<Way>, way_at: (i32, usize), slide: Option<Slide>, camera: i32, blocks: Vec<u8>,
     /// the signs at the top, and what stood on them when it last changed: score, power, tries
-    pub(crate) plates: Plates, pub(crate) seen: [(u32, i32); 3], /// tiles that show the dragon: column and row in the map, dots
-    dragon: Vec<(i32, i32, [u8; 64])>, /// pictures since the screen last showed the room
+    pub(crate) plates: Plates, pub(crate) seen: [(u32, i32); 3],
+    /// tiles that show the dragon: column and row in the map, dots
+    dragon: Vec<(i32, i32, [u8; 64])>,
+    /// the colour in which the dragon lights up when it is hit: its body is on the screen, its head is a figure, and both have to light up together
+    dragon_lit: Option<u8>,
+    /// pictures since the screen last showed the room
     behind: u8,
 }
 impl Default for Wide { fn default() -> Self { Wide::new() } }
@@ -184,7 +188,7 @@ fn in_room(state: u8) -> bool { matches!(state, 2 | 3 | 4 | 5 | 6 | 7 | 10 | 11 
 
 impl Wide {
     pub fn new() -> Wide {
-        Wide { picture: Vec::new(), figures: Vec::new(), before: None, time: 0, shown: false, land: None, figure_colours: [0; 16], same: 0, arena: false, list: 0, still: 0, objects: Objects::new(), last: Now::Nothing, ways: Vec::new(), way_at: (0, 0), slide: None, camera: 0, blocks: Vec::new(), boards: Vec::new(), plates: Plates::new(), seen: [(0, -99); 3], dragon: Vec::new(), behind: 0 }
+        Wide { picture: Vec::new(), figures: Vec::new(), before: None, time: 0, shown: false, land: None, figure_colours: [0; 16], same: 0, arena: false, list: 0, still: 0, objects: Objects::new(), last: Now::Nothing, ways: Vec::new(), way_at: (0, 0), slide: None, camera: 0, blocks: Vec::new(), boards: Vec::new(), plates: Plates::new(), seen: [(0, -99); 3], dragon: Vec::new(), dragon_lit: None, behind: 0 }
     }
 
     /// Called when the screen shows a picture. Leaves `picture` empty where there is no new one.
@@ -272,6 +276,7 @@ impl Wide {
 
     /// The dragon of the last tower is no figure: the game puts it straight onto the screen. What the screen shows there and the map does not know, is the dragon.
     fn dragon(&mut self, m: &[u8; 0x2000], screen: &Screen) {
+        self.dragon_lit = None;
         if m[0x6d] != TOWER || m[0x90] != 0 || m[0xab] == 1 && !matches!(m[0x60], 10 | 11) { self.dragon.clear(); return }
         // (at the edges the screen is only just being written)
         if m[0x60] == 3 {
@@ -280,6 +285,7 @@ impl Wide {
             colours.copy_from_slice(&m[FULL..FULL + 32]);
             // hit: the console let the wall behind it light up, here it is the dragon
             let lit = screen.colours[3] != colours[3] && screen.settings[1] & 0x40 != 0;
+            self.dragon_lit = lit.then_some(screen.colours[3]);
             if lit { for c in [4, 5, 18] { if colours[c] == 0 { colours[c] = screen.colours[3] } } }
             for x in (0..256).map(|x| x - camera % 8 + 16).step_by(8).take(30) {
                 for y in 0..20 {
@@ -331,6 +337,9 @@ impl Wide {
         let mut picture = core::mem::take(&mut self.picture);
         picture.resize(WIDE * TALL, 0);
         let mut figures = figures(moment, data, screen, &self.figure_colours, &self.objects, self.time as usize);
+        if let (Some(lit), true) = (self.dragon_lit, now == Now::Room && !self.arena) {
+            for f in figures.iter_mut().filter(|f| f.who.kind == 0x71) { for d in f.dots.dots.iter_mut().filter(|d| **d == 0) { *d = lit } }
+        }
         if now == Now::Room && !self.arena && m[0x60] == 3 { self.edges(&mut figures, m) } else if m[0x60] != 5 { self.ways.clear(); self.way_at.1 = 99 }
         if now == Now::Room {
             let Some(land) = &mut self.land else { return };

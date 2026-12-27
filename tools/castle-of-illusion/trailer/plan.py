@@ -46,7 +46,7 @@ def last(a):
     def f():
         q=best("b5/0");v=run(q,a if a else q["i"]+3,80);return lambda i:v[i]
     add(80,f)
-last(908);last(1186);last(0)
+clip("d/0",0,80);last(1186);last(0)
 # the rainbow and the title, with the end of its tune
 D=AT[-1];film("h3",684,144);LOGO=0
 def title():

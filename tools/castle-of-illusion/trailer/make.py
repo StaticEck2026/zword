@@ -11,7 +11,7 @@ def run(q,a,n,classic=False):
     key="c_%s_%x_%d_%d_%d.npy"%(q["r"].replace(":",""),hash_(str(q.get("x"))+q["s"]),a,n,classic)
     if not os.path.exists(key):
         w=q["r"] if q.get("x") is None else "%s@%s@%s"%(q["r"],q["x"],q["y"]);f=key+"r";s=q["s"];m=MORE
-        if q["r"]=="boss:5":s="0x640,"+s;m=MORE+["log","poke:200:23f:80"]
+        if q["r"]=="boss:5" and not q.get("real"):s="0x640,"+s;m=MORE+["log","poke:200:23f:80"]
         subprocess.run(["./ht",w,str(a+n),f,s,*m,*(["plain","full"] if classic else ["deep"])],stdout=subprocess.DEVNULL)
         if classic:
             c=np.memmap(f,"u1",mode="r").reshape(-1,192,256)[a:a+n];o=np.zeros((n,180,320),"u1");o[:,20:,32:288]=c[:,:160];o=P[o]

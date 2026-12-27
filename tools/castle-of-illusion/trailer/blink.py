@@ -9,4 +9,5 @@ def look(name,q,a,n):
 if __name__=="__main__":
     for r in("b0/0","b0/1","b0/2","b0/3","b1/0","b1/1","b1/2","b1/3","b2/0","b2/1","b2/2","b2/3","b3/0","b3/1","b4/0","b4/1"):q=plan.best(r);look(r,q,q["i"]+5,80)
     q=plan.best("b5/0")
-    for a in(908,1186,q["i"]+3):look("b5 %d"%a,q,a,80)
+    for a in(1186,q["i"]+3):look("b5 %d"%a,q,a,80)
+    d=plan.best("d/0");look("dragon",d,d["i"],80)
