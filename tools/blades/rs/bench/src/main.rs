@@ -27,6 +27,13 @@ impl Host for H {
         let screen = own.as_ref().unwrap_or(screen);
         self.v.show(&Moment { ram, screen, placed });
         if std::env::var("MOVES").is_ok() { for k in 0..23 { if self.v.moves.begun[k] != was[k] { let (w, c) = (self.v.moves.who, self.v.corner); let p = self.v.moves.place(w); println!("move {} {} {:x} {} {} {}", self.f, k + 1, ram[0x30], w, p.0 - c.0, p.1 - c.1); if let Ok(d) = std::env::var("CROP") { if self.v.moves.begun[k] <= 40 && self.v.moves.begun[k] % if self.v.moves.begun[k] > 4 { 9 } else { 1 } == 0 { self.film.push((k, self.v.moves.who, self.f, format!("{}/{:02}_{:05}.raw", d, k + 1, self.f), vec![])) } } } } }
+        // LOG=1: phases, saves, goals, movements, for finding something worth filming
+        if std::env::var("LOG").is_ok() { thread_local!(static L: std::cell::Cell<([u8; 4], [u8; 2], u32)> = std::cell::Cell::new(([0; 4], [0; 2], 0))); let (mut p, mut k, mut n) = L.get();
+            let q = [ram[0x18], ram[0x30], ram[0x31], 0]; if q != p { println!("p {} {:x} {:x}.{:x} score {} {} cam {:?}", self.f, q[0], q[1], q[2], ram[0x7e5], ram[0x7e9], self.v.corner); p = q }
+            for i in 0..2 { let a = screen.keepers[i].kind; if a != k[i] { if a > 1 { println!("k {} {} kind {} at {:.0} {:.0}", self.f, i, a, screen.keepers[i].x, screen.keepers[i].y) } k[i] = a } }
+            while n < screen.count { let e = screen.events[n as usize % 8]; println!("e {} {} {} {:.0} {:.0} {:.1} {:.2}", self.f, e.kind, e.who, e.x, e.y, e.z, e.force); n += 1 }
+            for i in 0..23 { if self.v.moves.begun[i] != was[i] { println!("m {} {} {}", self.f, i + 1, self.v.moves.who) } }
+            L.set((p, k, n)) }
         let (vx, vy) = self.v.corner; let (f, w, h) = (self.f, self.v.wide, self.v.high);
         for (_, i, t, name, o) in &mut self.film { if (f - *t) % 6 == 0 && f - *t < 84 { let p = self.v.moves.place(*i); for y in -40..16 { for x in -36..36 { let (a, b) = (p.0 - vx + x, p.1 - vy + y); let c = if a >= 0 && b >= 0 && a < w && b < h { self.v.picture[(b * w + a) as usize] } else { 0 }; o.extend([(c >> 16) as u8, (c >> 8) as u8, c as u8]) } } } if f - *t == 84 { std::fs::write(&name, &o).unwrap() } }
         // NEAR=n: 64 by 56 dots round one man in every picture, for a strip
@@ -49,6 +56,12 @@ impl Host for H {
             for j in -46..26 { for i in -48..48 { let (a, c) = (x - cx + i, y - cy + j); let v = if a >= 0 && c >= 0 && a < self.v.wide && c < self.v.high { self.v.picture[(c * self.v.wide + a) as usize] } else { 0 }; b.extend(&v.to_be_bytes()[1..]) } } std::io::stdout().write_all(&b).unwrap(); return }
         if std::env::var("EVEN").is_ok() && self.v.parts.on && ram[0x30] == 7 { let cam = ram[0x40] as i32 | (ram[0x41] as i32) << 8; println!("even {} {} {} {}", self.f, self.v.parts.to.0, (ram[0x3a8 + 2] as i32 | (ram[0x3b5 + 2] as i32) << 8) as f32 + ram[0x39b + 2] as f32 / 256.0, (cam + 128 - self.v.wide / 2).clamp(0, 840 - self.v.wide)) }
         let u = t.elapsed().as_micros(); self.time += u; self.worst = self.worst.max(u);
+        // TRACK=file: for each picture asked for: corner of the view, puck, its height, the two goalkeepers, the steered man, the ten; OLDPIC=file: the old picture and where it lies in the new one
+        if let (Ok(q), true) = (std::env::var("TRACK"), self.shots.contains(&self.f)) { use std::io::Write; let c = self.v.corner; let at = |i: usize| (ram[0x3a8 + i] as i32 + ram[0x3b5 + i] as i32 * 256 - c.0, ram[0x3cf + i] as i32 - c.1);
+            let mut o = std::fs::OpenOptions::new().create(true).append(true).open(q).unwrap(); let mut l = format!("{} {} {} {} {}", self.f, c.0, c.1, ram[0x96] as i32 + ram[0x97] as i32 * 256 - c.0, ram[0x99] as i32 - c.1);
+            for i in [10, 11, ram[0x602] as usize % 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9] { let p = at(i); l += &format!(" {} {}", p.0, p.1) } writeln!(o, "{l}").unwrap() }
+        if let (Ok(q), true, Some(p)) = (std::env::var("OLDPIC"), self.shots.contains(&self.f), &screen.old) { use std::io::Write; let c = self.v.corner; let mut o = std::fs::OpenOptions::new().create(true).append(true).open(q).unwrap();
+            for v in [(ram[0x40] as i32 | (ram[0x41] as i32) << 8) - c.0, ram[0x42] as i32 - c.1] { o.write_all(&v.to_le_bytes()).unwrap() } o.write_all(&p[..]).unwrap() }
         if self.shots.contains(&self.f) {
             if std::env::var("SCENES").is_ok() { println!("shot {} scene {:x} {:x} {:x} step {:x} 32:{:x} shown {:x} colours {:x?} placed {:?}", self.f, ram[0x18], ram[0x30], ram[0x31], ram[0x67], ram[0x32], screen.shown, screen.colours, placed.iter().filter(|f| f.kind == 1).map(|f| (f.id, f.x, f.y)).collect::<Vec<_>>()) }
             // Z=n: put together from its parts with n dots for each, for this picture (and with HALF also for the time between)
@@ -64,10 +77,12 @@ impl Host for H {
         }
     }
     fn show(&mut self, s: &mut Screen, snd: &mut Sound) -> [Input; 2] {
+        // WAV=file: what it sounds like, 800 samples of 32 bits for each picture, 48000 a second
+        if let Ok(q) = std::env::var("WAV") { ears(&q, snd) }
         snd.orders.clear(); snd.voice = None;
         if s.old.is_none() { s.keep_old() }
         self.f += 1;
-        if self.f > *self.shots.iter().max().unwrap() { println!("average {} us, longest {} us", self.time / self.f as u128, self.worst); std::process::exit(0) }
+        if self.f > *self.shots.iter().max().unwrap() { EARS.with(|e| *e.borrow_mut() = None); println!("average {} us, longest {} us", self.time / self.f as u128, self.worst); std::process::exit(0) }
         let mut k = String::new(); for (f, s) in &self.script { if self.f >= *f { k = s.clone() } }
         // K=n: any keys, from the match on
         if let (Ok(n), true) = (std::env::var("K").map(|n| n.parse::<u64>().unwrap()), self.f > 2300) {
@@ -98,6 +113,9 @@ impl Host for H {
         [Input { up: h('u'), down: h('d'), left: h('l'), right: h('r'), a: h('a'), b: h('b'), start: h('s'), select: h('e'), aim: 0 }, if std::env::var("TWO").is_ok() { Input { left: h('u'), right: h('b'), up: h('l'), down: h('d'), a: h('r'), b: h('a'), ..Default::default() } } else { Input::default() }]
     }
 }
+thread_local!(static EARS: std::cell::RefCell<Option<(blades_look::Synth, std::io::BufWriter<std::fs::File>)>> = std::cell::RefCell::new(None));
+fn ears(file: &str, snd: &mut Sound) { use std::io::Write; EARS.with(|e| { let mut e = e.borrow_mut(); let (y, o) = e.get_or_insert_with(|| (blades_look::Synth::new(48000.0), std::io::BufWriter::new(std::fs::File::create(file).unwrap())));
+    if let Some((v, c)) = snd.voice.take() { if std::env::var("VOICE").is_ok() { eprintln!("voice of {:.2} s", v.len() as f32 * c as f32 / 1_662_607.0) } y.speak(v, c) } for q in &snd.orders { y.order(*q) } let mut b = [0u8; 3200]; for k in 0..800 { b[k * 4..k * 4 + 4].copy_from_slice(&y.sample().to_le_bytes()) } o.write_all(&b).unwrap() }) }
 fn screen_on(s: &Screen) -> bool { s.brawl.on }
 thread_local!(static FROM: std::cell::Cell<usize> = std::cell::Cell::new(0));
 /// LAB=1: shots from everywhere at everywhere, nobody else about; 2: one across first, then at once a shot; 3: hard and close
@@ -131,6 +149,15 @@ fn main() {
             for i in 0..20 { b.step(&t, i) } t.kind = v[0] as u8; if v[0] == 0.0 { t.v = v[1] }
             for i in 0..66 { t.age = i as u8; b.step(&t, 20 + i); if i % 5 == 0 { let s = p.draw(&d, &b, t.right); for n in [s.w, s.h, s.ox, s.oy] { o.write_all(&n.to_le_bytes()).unwrap() } o.write_all(&s.dots).unwrap() } } }
         return
+    }
+    // TUNES=dir: every tune and sound of the game by its number, 40 seconds each, as WAV writes them
+    if let Ok(d) = std::env::var("TUNES") {
+        struct E(String); impl Host for E { fn figures(&mut self, _: &[Figure], _: &[u8; 0x800], _: &Screen) {} fn show(&mut self, _: &mut Screen, snd: &mut Sound) -> [Input; 2] { ears(&self.0, snd); snd.orders.clear(); snd.voice = None; Default::default() } }
+        use blades_game::inside as i; let q = std::env::var("PART").map_or((0, 1), |q| { let (a, b) = q.split_once('/').unwrap(); (a.parse::<u8>().unwrap(), b.parse::<u8>().unwrap()) });
+        for n in (1..0x57u8).filter(|n| n % q.1 == q.0) { EARS.with(|e| *e.borrow_mut() = None); let mut g = blades_game::Game::new(Box::new(E(format!("{d}/{n:02x}.f32")))); g.fixes = true; g.smooth = true; i::reset(&mut g);
+            let long = std::env::var("LONG").map_or(900, |n| n.parse().unwrap());
+            for f in 0..30 + long { i::next_picture(&mut g); g.placed.clear(); if f == 30 { g.a = 0x58; g.zero = false; i::sound(&mut g); } if f == 32 { g.a = n; g.zero = n == 0; i::sound(&mut g) } if f < 20 { i::every_picture(&mut g) } else { g.y = 6; i::see_part_again(&mut g); i::play_music(&mut g) } } }
+        EARS.with(|e| *e.borrow_mut() = None); return
     }
     let a: Vec<String> = std::env::args().collect();
     let mut v = View::new(); { let q: Vec<i32> = a[1].split('x').map(|n| n.parse().unwrap()).collect(); v.wide = q[0]; if q.len() > 1 { v.high = q[1] } }

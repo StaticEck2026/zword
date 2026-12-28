@@ -43,3 +43,9 @@ smooth movement switched off the game still equals the original. `rs/look/src/ke
 - `rs/game/src/puck.rs`: a tap is a wrist shot, holding a slap shot, the shot button before the pass arrives a one-timer; quicker passes that bend a little towards the mate.
 - `rs/look/src/net.rs` nets one can see through, `rs/look/src/sky.rs` the camera on its cables and the reflection of the big screen, dither in `art/rink.py`, `art/stands.py`, `art/near.py`.
 - `tr/slick.py` passes and shots in numbers, `tr/duel.py` how fights end at each level, `tr/fight.py` and `tr/sheet.py` contact sheets.
+
+## The trailer
+81 seconds, 1920x1080, 60 pictures a second, cut on the bars of the game's own tunes. Film, clips and sound are not in the repository; they come out of your own copy of the game.
+1. `LONG=2400 PART=0/1 TUNES=trl/t blades_bench` plays every tune and sound by its number into a file, `trl/beat.py` measures the bars; `WAV=trl/v.f32 blades_bench 256x240 v/zz_ "0:" 230` for the voice of the title.
+2. `LOG=1` in the bench tells phases, saves, goals and broken glass of a match; `trl/look.py` shows moments.
+3. `trl/plan.py [draft] [names]` says what is seen when and films it (`trl/film.py`: a camera that follows, captions on tape from `trl/sign.py`, before and after, slow motion, old television), `trl/sound.py` mixes, `trl/join.sh OUT.mp4` puts it together; `trl/sheet.py` to look it over.
