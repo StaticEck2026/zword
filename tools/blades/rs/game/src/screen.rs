@@ -24,15 +24,17 @@ pub struct Screen {
     pub marked: usize,
     /// the picture in the old size as colour numbers; only drawn if somebody wants it
     pub old: Option<Box<[u8]>>,
-    /// for each of the ten skaters: the way he looks in eighths of a turn, whether he brakes (and turns right or left), whether he sprints; -1: only the game's own eighths count
-    pub skaters: [[f32; 3]; 10],
+    /// for each of the ten skaters: the way he looks in eighths of a turn, whether he brakes (and turns right or left), whether he sprints, where he wants to go (-1: nowhere); -1: only the game's own eighths count
+    pub skaters: [[f32; 4]; 10],
+    /// the two goalkeepers: what they do
+    pub keepers: [crate::keeper::Keeper; 2],
     /// figures beyond the old picture, placed from its corner
     pub around: alloc::vec::Vec<crate::state::Figure>,
 }
 impl Screen {
     pub fn new() -> Screen {
         Screen { map: [0; 0x800], tiles: [0; 0x2000], colours: [0; 32], figures: [0; 256], settings: 0, shown: 0, place: 0, scroll: 0, fine: 0, second: false, kept: 0,
-            over: false, drawn: 0, marked: 240, old: None, skaters: [[-1.0, 0.0, 0.0]; 10], around: alloc::vec::Vec::new() }
+            over: false, drawn: 0, marked: 240, old: None, skaters: [[-1.0, 0.0, 0.0, -1.0]; 10], around: alloc::vec::Vec::new(), keepers: [Default::default(); 2] }
     }
     pub fn keep_old(&mut self) { self.old = Some(vec![15; WIDTH * HEIGHT].into_boxed_slice()) }
     fn spot(&self, a: u16) -> usize { a as usize & 0x7ff }

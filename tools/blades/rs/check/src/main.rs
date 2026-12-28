@@ -26,7 +26,7 @@ impl Run {
         None
     }
 }
-fn input(p: u8) -> Input { Input { a: p & 1 != 0, b: p & 2 != 0, select: p & 4 != 0, start: p & 8 != 0, up: p & 16 != 0, down: p & 32 != 0, left: p & 64 != 0, right: p & 128 != 0 } }
+fn input(p: u8) -> Input { Input { a: p & 1 != 0, b: p & 2 != 0, select: p & 4 != 0, start: p & 8 != 0, up: p & 16 != 0, down: p & 32 != 0, left: p & 64 != 0, right: p & 128 != 0, aim: 0 } }
 fn word(t: &[u8], a: usize) -> usize { let d = blades_game::inside::DATA; let _ = t; d[a] as usize | (d[a + 1] as usize) << 8 }
 impl Host for H {
     fn figures(&mut self, placed: &[Figure], ram: &[u8; 0x800], s: &Screen) {

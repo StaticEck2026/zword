@@ -113,6 +113,7 @@ public class Pad extends View {
             float k = Math.min(1, crossR * .52f / Math.max(d, 1));
             knobX = dx * k; knobY = dy * k;
             if (d < crossR * .16f) return 0;
+            game.fingerAim = Game.aim(dx, dy);
             double w = Math.toDegrees(Math.atan2(dy, dx));
             int b = 0;
             if (Math.abs(w) < 62) b |= Game.RIGHT;

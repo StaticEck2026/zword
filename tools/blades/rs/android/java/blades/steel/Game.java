@@ -35,6 +35,14 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
     volatile int keys, stick, fingers;
     /** the second player's */
     volatile int keys2, stick2;
+    /** the finer way of thumb, stick and second stick: 1 to 128 clockwise from the right, 0: none */
+    volatile int fingerAim, stickAim, stick2Aim;
+    /** near one of the eight main ways it is exactly that one, so that straight ahead stays easy */
+    static int aim(double x, double y) {
+        double w = Math.toDegrees(Math.atan2(y, x)) / 45, main = Math.rint(w), d = w - main, a = Math.abs(d);
+        d = a < .15 ? 0 : Math.signum(d) * (a - .15) / .35 * .5;
+        return 1 + ((int) Math.rint((main + d) * 16) & 127);
+    }
     /** the look of an old television */
     volatile boolean crt;
     /** the game waits while one looks at the settings */
@@ -220,7 +228,9 @@ public class Game extends SurfaceView implements SurfaceHolder.Callback, Choreog
         }
         synchronized (lock) {
             due--;
-            b = both(keys | stick | fingers) | both(keys2 | stick2) << 8;
+            int way = UP | DOWN | LEFT | RIGHT;
+            b = both(keys | stick | fingers) | both(keys2 | stick2) << 8
+                | ((keys & way) != 0 ? 0 : (stick & way) != 0 ? stickAim : (fingers & way) != 0 ? fingerAim : 0) << 16 | ((keys2 & way) != 0 ? 0 : (stick2 & way) != 0 ? stick2Aim : 0) << 24;
             s = speaker;
         }
         wish.put(PADS, b);

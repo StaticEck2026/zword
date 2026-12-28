@@ -9,3 +9,9 @@ if "skate::" not in f:
     e=f.index("        g.set(0x04ed + g.x as u16, g.a);\n        return;");e+=len("        g.set(0x04ed + g.x as u16, g.a);\n");f=f[:e]+"        if free { crate::skate::after(g, who, was) }\n"+f[e:]
     open(p,"w").write(s[:a]+f+s[b:])
 else:print("already there")
+# the goalkeepers (rs/game/src/keeper.rs)
+p="rs/game/src/players.rs";s=open(p).read()
+if "keeper::" not in s:
+    for f,t in(("pub fn a_b390(g: &mut Game) {\n","    if crate::keeper::on(g) { crate::keeper::step(g); return }\n"),("pub fn a_b192(g: &mut Game) {\n","    if crate::keeper::on(g) { g.carry = crate::keeper::touch(g); return }\n")):
+        assert s.count(f)==1;s=s.replace(f,f+t)
+    open(p,"w").write(s)

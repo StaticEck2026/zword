@@ -16,3 +16,10 @@ A native Rust version of the NES game (Europe; no emulator) with a new widescree
 after measurements of a later hockey game; switched off, the game still equals the original. The figures are drawn while playing
 by a jointed skater (`rs/look/src/doll.rs`, `body.rs`; keys from `art/poses.py`), and `layers.rs` keeps every picture in
 parts with positions finer than a dot, which `Game.java` puts together for each picture of the screen (60, 90, 120 or 144 a second).
+
+## Goalkeepers and turning (0.4)
+
+`rs/game/src/keeper.rs` keeps goal for both sides: it stands between puck and net, reads a shot a little late, picks a save
+that suits where the puck will cross, smothers loose pucks and passes on. Players no longer steer the goalkeeper; with the
+smooth movement switched off the game still equals the original. `rs/look/src/keeper.rs` draws the figure and its saves.
+`tr/keep.py` counts saves in matches, `tr/lab.py` on a shooting range, `tr/kstrip.py` shows the movements as strips.

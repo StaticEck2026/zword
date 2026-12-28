@@ -5,6 +5,7 @@ pub mod art;
 pub mod rink;
 pub mod men;
 pub mod doll;
+pub mod keeper;
 pub mod body;
 pub mod layers;
 pub mod moves;

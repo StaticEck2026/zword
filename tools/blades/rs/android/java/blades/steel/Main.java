@@ -132,7 +132,8 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
         float x = strong(e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_HAT_X)), y = strong(e.getAxisValue(MotionEvent.AXIS_Y), e.getAxisValue(MotionEvent.AXIS_HAT_Y));
         int b = (x < -.45f ? Game.LEFT : x > .45f ? Game.RIGHT : 0) | (y < -.45f ? Game.UP : y > .45f ? Game.DOWN : 0);
         if (b != 0) pad.hide();
-        if (other(e.getDeviceId(), true)) game.stick2 = b; else game.stick = b;
+        int a = Game.aim(x, y);
+        if (other(e.getDeviceId(), true)) { game.stick2Aim = a; game.stick2 = b; } else { game.stickAim = a; game.stick = b; }
         return true;
     }
     private static float strong(float a, float b) { return Math.abs(a) > Math.abs(b) ? a : b; }

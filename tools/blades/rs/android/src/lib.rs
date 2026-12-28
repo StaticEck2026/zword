@@ -76,12 +76,12 @@ impl Host for Device {
             self.wanted = self.wish.add(NEXT).read_volatile() as usize;
             self.wish.add(PADS).read_volatile() as u32
         };
-        let pad = |b: u32, first: bool| {
+        let pad = |b: u32, first: bool, aim: u32| {
             let on = |i: u32| b >> i & 1 != 0;
             // the title is worked with SELECT; up and down do the same there
-            Input { up: on(0), down: on(1), left: on(2), right: on(3), b: on(4), a: on(5), start: on(6), select: on(7) || first && self.choosing && (on(0) || on(1)) }
+            Input { up: on(0), down: on(1), left: on(2), right: on(3), b: on(4), a: on(5), start: on(6), select: on(7) || first && self.choosing && (on(0) || on(1)), aim: aim as u8 }
         };
-        [pad(b, true), pad(b >> 8, false)]
+        [pad(b, true, b >> 16 & 255), pad(b >> 8, false, b >> 24)]
     }
 }
 

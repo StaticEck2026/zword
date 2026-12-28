@@ -7,7 +7,7 @@ use crate::sound::Sound;
 pub static DATA: &[u8; 0x20000] = include_bytes!("../data/blades.dat");
 
 #[derive(Clone, Copy, Default)]
-pub struct Input { pub up: bool, pub down: bool, pub left: bool, pub right: bool, pub a: bool, pub b: bool, pub select: bool, pub start: bool }
+pub struct Input { pub up: bool, pub down: bool, pub left: bool, pub right: bool, pub a: bool, pub b: bool, pub select: bool, pub start: bool, /** a thumb or a stick can say more than eight ways: 1 to 128 clockwise from the right, 0: only the eight */ pub aim: u8 }
 impl Input {
     pub fn bits(&self) -> u8 {
         self.a as u8 | (self.b as u8) << 1 | (self.select as u8) << 2 | (self.start as u8) << 3 | (self.up as u8) << 4 | (self.down as u8) << 5 | (self.left as u8) << 6 | (self.right as u8) << 7
@@ -57,6 +57,7 @@ pub struct Game {
     /// skating in curves, as on real ice
     pub smooth: bool,
     pub skate: [crate::skate::Skate; 10],
+    pub keepers: [crate::keeper::Keeper; 2],
     /// the figures of this round
     pub placed: Vec<Figure>,
     /// this picture's round of the game is finished: every routine returns at once
@@ -79,7 +80,7 @@ pub struct Game {
 impl Game {
     pub fn new(host: Box<dyn Host>) -> Game {
         Game { a: 0, x: 0, y: 0, zero: false, minus: false, carry: false, saved: Vec::new(), second: false, ram: [0; 0x800], data: DATA,
-            bank: 0, pads: [0; 2], fixes: false, smooth: false, skate: [Default::default(); 10], placed: Vec::new(), round_over: false, screen: Screen::new(), sound: Sound::new(), input: Default::default(), host, wider: false, before: Vec::new(), still: 0, luck: 0x1357_9bdf, nothing: 0 }
+            bank: 0, pads: [0; 2], fixes: false, smooth: false, skate: [Default::default(); 10], keepers: [Default::default(); 2], placed: Vec::new(), round_over: false, screen: Screen::new(), sound: Sound::new(), input: Default::default(), host, wider: false, before: Vec::new(), still: 0, luck: 0x1357_9bdf, nothing: 0 }
     }
     pub fn get(&self, address: u16) -> u8 {
         match address {

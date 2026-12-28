@@ -77,7 +77,7 @@ impl Moves {
     fn free(&self, i: usize) -> bool { let m = &self.men[i]; m.n == NONE && m.rest == 0 && m.act == 0 }
     pub fn forget(&mut self) { for m in &mut self.men { m.n = NONE; m.t = 0; m.rest = 0; m.still = 0; m.past = [(m.x as i16, m.y as i16, m.dir as i8); 16] } self.flies = 0; self.goal = None }
     /// `lit`: who has just been marked as the one that is steered
-    pub fn watch(&mut self, r: &[u8; 0x800], puck: Option<(i32, i32)>, lit: u16, brake: &[[f32; 3]; 10]) {
+    pub fn watch(&mut self, r: &[u8; 0x800], puck: Option<(i32, i32)>, lit: u16, brake: &[[f32; 4]; 10]) {
         self.now += 1;
         let phase = r[0x30];
         if !matches!(phase, 5..=8 | 0xe | 0xf) { self.forget(); return }
@@ -145,7 +145,7 @@ impl Moves {
     }
     fn foes(i: usize) -> impl Iterator<Item = usize> { (0..10).filter(move |k| (k ^ i) & 1 != 0) }
     fn close(&self, i: usize, within: i32) -> Option<usize> { Self::foes(i).filter(|k| self.men[*k].act != LIES).map(|k| (near(&self.men[i], &self.men[k]), k)).filter(|q| q.0 < within).min().map(|q| q.1) }
-    fn play(&mut self, r: &[u8; 0x800], owner: i32, run: (i32, i32), fell: Option<usize>, passed: Option<usize>, brake: &[[f32; 3]; 10]) {
+    fn play(&mut self, r: &[u8; 0x800], owner: i32, run: (i32, i32), fell: Option<usize>, passed: Option<usize>, brake: &[[f32; 4]; 10]) {
         // ---- a hit
         if let Some(i) = fell {
             self.begin(i, FLAT, 0, self.men[i].dir);

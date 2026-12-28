@@ -26,7 +26,7 @@ type V = [f64; 3];
 const GROUND: f64 = 0.42;
 const LINE: u8 = 1; const A: u8 = 2; const AD: u8 = 3; const B: u8 = 5; const BD: u8 = 6; const WHITE: u8 = 8; const WOOD: u8 = 12; const BOOT: u8 = 14; const BOOTL: u8 = 15; const STEEL: u8 = 16;
 pub const W: usize = 112; pub const H: usize = 92; const OX: i32 = 56; const OY: i32 = 64;
-fn darker(c: u8) -> u8 { match c { 2 | 4 => AD, 5 | 7 => BD, 8 => 9, 14 => LINE, c => c } }
+pub(crate) fn darker(c: u8) -> u8 { match c { 2 | 4 => AD, 5 | 7 => BD, 8 => 9, 14 => LINE, c => c } }
 fn sub(a: V, b: V) -> V { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
 fn add(a: V, b: V) -> V { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
 fn mul(a: V, k: f64) -> V { [a[0] * k, a[1] * k, a[2] * k] }
@@ -49,7 +49,7 @@ fn bend(a: V, mut b: V, l1: f64, l2: f64, out: V) -> (V, V) {
 enum Kind { Sock, Short, Boot, Arm, Fore, Glove, Steel, Stick, Body, Head }
 #[derive(Clone, Copy)]
 struct Part { kind: Kind, p: [[f64; 2]; 3], n: usize, z: f64, r: f64, at: [f64; 2] }
-struct Piece { w: i32, h: i32, x: i32, y: i32, d: Vec<u8>, /** the line where nothing lies beyond */ edge: Vec<bool>, big: Vec<u8> }
+pub(crate) struct Piece { pub w: i32, pub h: i32, pub x: i32, pub y: i32, pub d: Vec<u8>, /** the line where nothing lies beyond */ pub edge: Vec<bool>, big: Vec<u8> }
 fn twice(d: &[u8], w: usize, h: usize) -> Vec<u8> {
     let at = |x: i32, y: i32| d[y.clamp(0, h as i32 - 1) as usize * w + x.clamp(0, w as i32 - 1) as usize];
     let mut o = vec![0; w * h * 4];
@@ -61,24 +61,26 @@ fn twice(d: &[u8], w: usize, h: usize) -> Vec<u8> {
     o
 }
 impl Piece {
+    pub fn drawn(t: &str) -> Piece { let l: Vec<&[u8]> = t.split(' ').map(|q| q.as_bytes()).collect(); let (w, h) = (l[0].len(), l.len());
+        let d = l.iter().flat_map(|q| q.iter().map(|c| match c { b'K' => 1, b'a' => 2, b'd' => 3, b'w' => 8, b'W' => 9, _ => 0 })).collect(); let mut p = Piece { w: w as i32, h: h as i32, x: w as i32 / 2, y: h as i32 / 2, d, edge: vec![], big: vec![] }; p.ready(); p }
     fn read(r: &mut Reader, held: bool) -> Piece {
         let (w, h) = (r.u8() as i32, r.u8() as i32); let (x, y) = if held { (r.u8() as i32, r.u8() as i32) } else { (3, 3) }; let d = r.take((w * h) as usize);
         let mut p = Piece { w, h, x, y, d, edge: vec![], big: vec![] }; p.ready(); p
     }
-    fn ready(&mut self) {
+    pub fn ready(&mut self) {
         let (w, h) = (self.w as usize, self.h as usize); let (pw, ph) = (w + 2, h + 2); let mut b = vec![0u8; pw * ph];
         for y in 0..h { b[(y + 1) * pw + 1..][..w].copy_from_slice(&self.d[y * w..][..w]) }
         self.edge = edges(&b, pw, ph); self.big = twice(&twice(&b, pw, ph), pw * 2, ph * 2);
         self.d = b; // with one empty dot round it
     }
-    fn mirrored(&self) -> Piece {
+    pub fn mirrored(&self) -> Piece {
         let (w, h) = (self.w as usize, self.h as usize); let mut d = vec![0; w * h];
         for y in 0..h { for x in 0..w { d[y * w + x] = self.d[(y + 1) * (w + 2) + w - x] } }
         let mut p = Piece { w: self.w, h: self.h, x: self.w - 1 - self.x, y: self.y, d, edge: vec![], big: vec![] }; p.ready(); p
     }
 }
 /// line dots with empty space outside beside them
-fn edges(z: &[u8], w: usize, h: usize) -> Vec<bool> {
+pub(crate) fn edges(z: &[u8], w: usize, h: usize) -> Vec<bool> {
     let mut out = vec![false; w * h]; let mut todo: Vec<usize> = Vec::new();
     for y in 0..h { for x in 0..w { if (x == 0 || y == 0 || x == w - 1 || y == h - 1) && z[y * w + x] == 0 { out[y * w + x] = true; todo.push(y * w + x) } } }
     while let Some(i) = todo.pop() { let (x, y) = (i % w, i / w);
@@ -87,10 +89,10 @@ fn edges(z: &[u8], w: usize, h: usize) -> Vec<bool> {
 }
 /// what lies about: a piece of the stick from here to there, with the blade or without; a breath
 pub enum Thing { Stick([f32; 7]), Breath([f32; 4]) }
-pub struct Dolls { body: Vec<Piece>, head: Vec<Piece>, o: Vec<u8>, own: Vec<bool>, m: Vec<bool>, parts: Vec<Part>, /** where the blade of the stick is, from the place he stands on */ pub blade: (f32, f32) }
+pub struct Dolls { pub(crate) body: Vec<Piece>, head: Vec<Piece>, o: Vec<u8>, own: Vec<bool>, m: Vec<bool>, parts: Vec<Part>, /** where the blade of the stick is, from the place he stands on */ pub blade: (f32, f32) }
 /// E SE S SW W NW N NE as which piece, turned or not
-const LOOK: [(usize, bool); 8] = [(0, false), (1, false), (2, false), (1, true), (0, true), (3, true), (4, false), (3, false)];
-fn eighth(a: f64) -> usize { let a = a + FRAC_PI_8; (floor((a - floor(a / TAU) * TAU) / FRAC_PI_4) as usize).min(7) }
+pub(crate) const LOOK: [(usize, bool); 8] = [(0, false), (1, false), (2, false), (1, true), (0, true), (3, true), (4, false), (3, false)];
+pub(crate) fn eighth(a: f64) -> usize { let a = a + FRAC_PI_8; (floor((a - floor(a / TAU) * TAU) / FRAC_PI_4) as usize).min(7) }
 struct Box4 { x0: i32, y0: i32, x1: i32, y1: i32 }
 impl Dolls {
     pub fn load() -> Dolls {
@@ -225,14 +227,14 @@ impl Dolls {
     }
 }
 /// a piece turned by an angle and shortened along itself
-fn swung(g: &Piece, x0: i32, y0: i32, ang: f64, sy: f64, mut f: impl FnMut(&[u8], usize, usize, i32, i32)) {
+pub(crate) fn swung(g: &Piece, x0: i32, y0: i32, ang: f64, sy: f64, mut f: impl FnMut(&[u8], usize, usize, i32, i32)) {
     const R: i32 = 22; let n = (2 * R + 1) as usize; let mut z = vec![0u8; n * n]; let (c, k) = (cos(ang), sin(ang)); let (bw, bh) = ((g.w + 2) * 4, (g.h + 2) * 4);
     for y in 0..n as i32 { for x in 0..n as i32 { let (dx, dy) = ((x - R) as f64, (y - R) as f64); let (u, v) = (dx * c + dy * k + g.x as f64, (-dx * k + dy * c) / sy + g.y as f64);
         let (i, j) = (floor((u + 1.5) * 4.0) as i32, floor((v + 1.5) * 4.0) as i32); if i >= 0 && j >= 0 && i < bw && j < bh { z[(y * n as i32 + x) as usize] = g.big[(j * bw + i) as usize] } } }
     f(&z, n, n, x0 - R, y0 - R)
 }
 #[allow(clippy::too_many_arguments)]
-fn stamp(o: &mut [u8], own: &mut [bool], z: &[u8], edge: &[bool], w: usize, h: usize, x0: i32, y0: i32, head: bool) {
+pub(crate) fn stamp(o: &mut [u8], own: &mut [bool], z: &[u8], edge: &[bool], w: usize, h: usize, x0: i32, y0: i32, head: bool) {
     for y in 0..h as i32 { for x in 0..w as i32 {
         let i = (y as usize) * w + x as usize; let v = z[i]; let (a, b) = (x0 + x, y0 + y);
         if v == 0 || a < 0 || b < 0 || a >= W as i32 || b >= H as i32 { continue }

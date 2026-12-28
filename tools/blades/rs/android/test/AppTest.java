@@ -102,6 +102,17 @@ public class AppTest {
             assertTrue(at, p.pauseY - p.pauseR > p.crtY + p.crtH || p.pauseX + p.pauseR < p.setX - p.setW); if (s[1] >= 1080) assertTrue(at, p.pauseY > p.crtY + p.crtH);
         }
     }
+    /** Any way a thumb points is told to the skater; close to the eight main ways it is exactly those. */
+    @Test public void aim() throws Exception {
+        assertEquals(1, Game.aim(1, 0)); assertEquals(1, Game.aim(1, .08)); assertEquals(1 + 16, Game.aim(1, 1)); assertEquals(1 + 32, Game.aim(0, 1)); assertEquals(1 + 64, Game.aim(-1, 0)); assertEquals(1 + 96, Game.aim(0, -1)); assertEquals(1 + 112, Game.aim(1, -1));
+        int was = 1; for (int d = 0; d <= 360; d++) { int a = Game.aim(Math.cos(Math.toRadians(d)), Math.sin(Math.toRadians(d))); int s = a - was & 127; assertTrue(d + ": " + s, s <= 1); was = a; }
+        Pad p = m.pad; float r = p.crossR * .7f; double w = Math.toRadians(22.5);
+        finger(MotionEvent.ACTION_DOWN, p.crossX + (float) Math.cos(w) * r, p.crossY + (float) Math.sin(w) * r); assertEquals(9, m.game.fingerAim, 1); assertTrue((m.game.fingers & Game.RIGHT) != 0); finger(MotionEvent.ACTION_UP, p.crossX, p.crossY);
+        // in the match he skates that way: up to play, then the thumb a little below the right
+        for (int n = 1; n < 2420; n++) { m.game.keys = n < 300 ? 0 : n < 420 ? n % 16 < 4 ? Game.START : 0 : n < 1500 ? n % 16 < 4 ? Game.A : 0 : 0; step(); }
+        finger(MotionEvent.ACTION_DOWN, p.crossX + (float) Math.cos(w) * r, p.crossY + (float) Math.sin(w) * r); for (int i = 0; i < 40; i++) step();
+        photo("aim", 1920, 1200);
+    }
     /** The television look: off at first, a tap on its button switches it, and it is remembered. */
     @Test public void crt() throws Exception {
         Pad p = m.pad; assertFalse(m.game.crt);

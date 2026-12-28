@@ -44,11 +44,12 @@ pub struct View {
     /// put together at once, one dot for one dot
     pub whole: bool,
     bodies: [Body; 10],
+    keepers: [crate::keeper::Body; 2], painter: crate::keeper::Painter,
     dolls: Dolls,
-    grains: Vec<Grain>,
+    grains: Vec<Grain>, idle: [i32; 2],
     eye: Eye,
     was: [(f32, f32, i32); 32],
-    held: (f32, f32),
+    held: (f32, f32), grip: f32,
     dice: i32,
     joy: [i32; 2],
     game: Match,
@@ -65,7 +66,7 @@ fn shirt(a: u8, b: u8) -> u8 { let v = TV[b as usize & 63]; if (v >> 16) + (v >>
 fn close(m: &Moment) -> usize { if !matches!(m.ram[0x18], 2 | 5 | 7) { return 0 } match m.ram[0x30] { 0x10 => 2, 0x0d | 0x11 | 0x12 => 1, _ => 0 } }
 impl View {
     pub fn new() -> View {
-        View { wide: 400, high: 240, picture: Vec::new(), rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], parts: Layers::default(), whole: true, bodies: [Body::default(); 10], dolls: Dolls::load(), grains: Vec::new(), eye: Eye::default(), was: [(0.0, 0.0, -9); 32], held: (0.0, 0.0), dice: 0, joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
+        View { wide: 400, high: 240, picture: Vec::new(), rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], parts: Layers::default(), whole: true, bodies: [Body::default(); 10], dolls: Dolls::load(), grains: Vec::new(), idle: [0; 2], keepers: [Default::default(); 2], painter: crate::keeper::Painter::new(), eye: Eye::default(), was: [(0.0, 0.0, -9); 32], held: (0.0, 0.0), grip: 0.24, dice: 0, joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
     }
     pub fn show(&mut self, m: &Moment) {
         self.now += 1;
@@ -145,7 +146,7 @@ impl View {
         for i in 0..10 {
             let Some(q) = all.iter().find(|q| q.0.slot as usize == i + 1) else { self.bodies[i].forget(); continue };
             let s = m.screen.skaters[i];
-            let t = Told { at: (q.1, q.2), dir: (r[0x38e + i] & 7) as i32, way: s[0], keys: r[0x42a + i] & 15 != 0, brake: s[1] != 0.0, sprint: s[2] != 0.0, puck: holds == i, hops: matches!(q.0.id, 0x2e | 0x2f) };
+            let t = Told { at: (q.1, q.2), dir: (r[0x38e + i] & 7) as i32, way: s[0], want: if s[0] >= 0.0 { s[3] } else { -1.0 }, keys: r[0x42a + i] & 15 != 0, brake: s[1] != 0.0, sprint: s[2] != 0.0, puck: holds == i, hops: matches!(q.0.id, 0x2e | 0x2f) };
             self.bodies[i].step(i, &t, &self.moves, self.now);
         }
         self.snow(m);
@@ -159,16 +160,35 @@ impl View {
             if let Some(g) = &go { let s = if g.flip { -1.0 } else { 1.0 };
                 for t in &g.key.sticks { let mut t = *t; t[1] *= s; t[4] *= s; things.push(Thing::Stick(t)) } for t in &g.key.breath { things.push(Thing::Breath(*t)) } }
             let b = &self.bodies[i]; let s = self.dolls.draw(b.pose(), b.heading as f64, &things);
-            if holds == i && b.low() && r[0x49f + i] & 0x0f == 0 && play { let e = self.dolls.blade; blade = Some((q.1 + e.0, q.2 + e.1)) }
+            if holds == i && b.low() && r[0x49f + i] & 0x0f == 0 && play {
+                // it lies beside the blade; which of the two is nearer to us covers the other
+                let e = self.dolls.blade; let (c, n) = (b.heading.cos(), b.heading.sin()); let by = b.puck;
+                blade = Some((q.1 + e.0 - n * by.0, q.2 + e.1 + c * by.0 * 0.5 + by.1, q.2 + if n < -0.3 || by.0 * c < -0.6 || by.1 > 0.8 { -0.1 } else { 0.1 })) }
             drawn.push((k, s));
         }
+        // the goalkeepers
+        for n in 0..2 {
+            use crate::keeper::*;
+            let i = 10 + n; let q = all.iter().find(|q| q.0.slot as usize == i + 1 && matches!(q.0.id, 0x3a | 0x3b | 0x54)).copied(); let Some(q) = q else { self.keepers[n].forget(); continue };
+            let k = &m.screen.keepers[n]; let right = r[0x444 + i] & 1 != 0; let held = holds == i && r[0x54] & 0x80 == 0; let puck = all.iter().find(|q| q.0.slot == 0).map_or((420.0, 147.0), |q| (q.1, q.2));
+            let look = if held { if right { core::f32::consts::PI } else { 0.0 } } else { ((puck.1 - q.2) * 1.57).atan2(puck.0 - q.1) };
+            let t = if k.on { Told { kind: if r[0x30] != 7 && k.kind == READY { LOOSEN } else { k.kind }, age: k.age, side: k.side, look, v: if right { -k.vy } else { k.vy }, right, held, hit: k.hit } }
+                else { let act = r[0x49f + i] & 15; Told { kind: if act == 3 || r[0x30] == 8 && q.0.id == 0x54 { SLUMP } else if act == 1 || act == 2 { PASS } else if held { HOLD } else if r[0x30] == 8 && (0..2).any(|j| j != n && r[0x4a9 + j] & 15 == 3) { CHEER } else { READY }, age: self.idle[n].min(200) as u8, side: 0.0, look, v: 0.0, right, held, hit: 0 } };
+            self.idle[n] = if k.on || !matches!(t.kind, PASS | SLUMP) { 0 } else { self.idle[n] + 1 };
+            self.keepers[n].step(&t, self.now); let s = self.painter.draw(&self.dolls, &self.keepers[n], right);
+            if held && r[0x49f + i] & 0x0f == 0 { // in the glove, under him, or in front of the blade
+                blade = Some(match t.kind { SMOTHER | GLOVE => (q.1 + self.painter.glove.0, q.2 + self.painter.glove.1 + if t.kind == SMOTHER { 2.0 } else { 0.0 }, q.2 - 0.1), _ => (q.1 + self.painter.blade.0, q.2 + self.painter.blade.1, q.2 + 0.1) }) }
+            drawn.push((i + 1, s));
+        }
         // the puck lies against the blade of whoever has it, and leaves it softly
+        let mut depth = None;
         if let Some(q) = all.iter_mut().find(|q| q.0.slot == 0) {
             let to = blade.map_or((0.0, 0.0), |b| (b.0 - q.1, b.1 - q.2)); let far = to.0.abs() + to.1.abs() > 26.0;
-            let k = if blade.is_some() { 0.34 } else { 0.24 }; if !far { self.held.0 += (to.0 - self.held.0) * k; self.held.1 += (to.1 - self.held.1) * k }
-            q.1 += self.held.0; q.2 += self.held.1;
+            self.grip = if blade.is_some() { (self.grip + 0.05).min(1.0) } else { 0.24 }; let k = self.grip; if !far { self.held.0 += (to.0 - self.held.0) * k; self.held.1 += (to.1 - self.held.1) * k }
+            q.1 += self.held.0; q.2 += self.held.1; if let (Some(b), false) = (blade, far) { depth = Some(b.2) }
         }
-        all.sort_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(core::cmp::Ordering::Equal).then(a.0.slot.cmp(&b.0.slot)));
+        let deep = |q: &(Figure, f32, f32)| match depth { Some(d) if q.0.slot == 0 => d, _ => q.2 };
+        all.sort_by(|a, b| deep(a).partial_cmp(&deep(b)).unwrap_or(core::cmp::Ordering::Equal).then(a.0.slot.cmp(&b.0.slot)));
         // where everybody was one picture ago
         let now = self.now;
         let before = |was: &[(f32, f32, i32); 32], k: usize, x: f32, y: f32| { let p = was[k & 31]; if p.2 == now - 1 && (p.0 - x).abs() < 14.0 && (p.1 - y).abs() < 14.0 { (p.0, p.1) } else { (x, y) } };

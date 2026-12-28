@@ -8,6 +8,7 @@ mod names;
 mod screen;
 mod sound;
 pub mod skate;
+pub mod keeper;
 mod state;
 mod course;
 mod players;
@@ -40,7 +41,8 @@ pub fn run(g: &mut Game) {
         }
         code::next_picture(g);
         g.placed.clear();
-        g.screen.skaters = [[-1.0, 0.0, 0.0]; 10];
+        g.screen.skaters = [[-1.0, 0.0, 0.0, -1.0]; 10];
+        for k in g.keepers.iter_mut().chain(&mut g.screen.keepers) { k.on = false }
         code::every_picture(g);
     }
 }
