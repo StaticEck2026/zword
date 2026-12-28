@@ -1,0 +1,5 @@
+out/
+tex/
+v/
+app/.godot/
+*.apk

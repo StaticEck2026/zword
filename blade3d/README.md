@@ -1,0 +1,20 @@
+# Blade 3D – the rink
+
+The basis of a new 3D ice hockey game: an empty arena, modelled in Blender by script and shown live by Godot 4.
+
+* `paint.py` draws the pictures: ice with its lines, goal net, big screen, LED band.
+* `arena.py` builds the arena with Blender's Python module (1 unit = 1 m): a 60.96 × 25.91 m rink, boards, glass, safety nets,
+  team benches, penalty boxes, two goals, two tunnels, a lower and an upper stand with 10,143 seats, suites, roof, lamps, big screen.
+  It writes `out/arena.blend` and `out/seats.json`, the place and direction of every seat – that is where the crowd will sit.
+* `bake.py` works out the light once and keeps it in the corners of the faces, so that a tablet need not calculate any lamps.
+* `shot.py NAME WIDTH HEIGHT SAMPLES view…` takes pictures in Blender (tv, wide, ice, bench, goal, top, seat).
+* `app/` is the Godot project: the arena to look round in, with six cameras and a tour.
+* `try.gd` presses all buttons, drags and pinches in the packed app.
+* `build.sh` does everything in a row.
+
+Good to know:
+
+* The reflection in the ice is the building itself, upside down below half-transparent ice.
+* Godot must not simplify the meshes on import (`generate_lods=false`): it drops the points that hold the light.
+* Buttons only hear fingers with `emulate_mouse_from_touch=true`.
+* `seats.bin` is only packed because of `include_filter="*.bin"`.
