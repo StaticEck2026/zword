@@ -93,6 +93,8 @@ impl Rules {
     #[func] fn look_on(&mut self, on: bool) { self.watch = on; self.g.watch = on; }
     // ---- fights
     #[func] fn fights(&mut self, on: bool) { self.g.fights(on); }
+    /// the picture is taken from here (or from nowhere): keep out of the way
+    #[func] fn eye(&mut self, at: Vector3, on: bool) { self.g.eye = on.then(|| rink_core::math::v2(at.x, at.z)); }
     /// whom you could fight with just now, or -1
     #[func] fn dare(&self) -> i64 { self.g.dare().map_or(-1, |k| k as i64) }
     #[func] fn square_up(&mut self, a: i64, b: i64) { self.g.square_up(a as usize, b as usize); }

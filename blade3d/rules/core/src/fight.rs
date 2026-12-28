@@ -66,7 +66,7 @@ impl Game {
         if f.t == 0 { self.close_in(&mut f); } else {
             f.t += 1; for k in 0..2 { self.fighter(&mut f, k); } self.footing(&mut f);
         }
-        self.ring(&f); self.between_them(&mut f);
+        self.ring(&f); self.drift(&f); self.between_them(&mut f);
         for k in 0..2 { let m = &mut self.men[f.men[k]]; m.gone = 1.0 - f.tough[k]; m.wobble = f.held; }
         if f.over > 250 { self.settle(&f); return; }
         let _ = (a, b); self.law.fight = Some(f);
@@ -167,12 +167,21 @@ impl Game {
             if l > 2.6 { m.pad.stick = d * (0.75 / l); } else { m.v = m.v + (d * 1.1 - m.v) * 0.08; if m.act == Act::Stop { m.go(Act::Free); } let q = wrap((c - m.p).angle() - m.face); m.face = wrap(m.face + q.clamp(-0.06, 0.06)); m.drive = m.face; } self.skate(i);
             // round them, not through
             let m = &mut self.men[i]; let d = m.p - c; let l = d.len(); if l < 3.4 && l > 1e-3 { m.p += d * ((3.4 - l) * 0.10 / l); }
+            let e = self.eye; aside(&mut self.men[i], c, e);
         }
         let n = self.told.len(); for i in 0..self.men.len() { for k in i + 1..self.men.len() { if f.men.contains(&i) || f.men.contains(&k) { continue; } let d = self.men[k].p - self.men[i].p; let l = d.len(); if l < 1.12 && l > 1e-3 && !self.men[i].outside() && !self.men[k].outside() { let e = d * ((1.12 - l) * 0.5 / l); self.men[i].p += -e; self.men[k].p += e; } } } self.told.truncate(n);
     }
     /// the referee: circles, goes in when one is down or when it takes too long
+    /// in front of the goal there is no room: they drag each other out to open ice
+    fn drift(&mut self, f: &Fight) {
+        if f.t < 40 || f.down.is_some() || f.over > 0 { return; } let c = (self.men[f.men[0]].p + self.men[f.men[1]].p) * 0.5; let (x, near) = (c.x.abs(), 1.0 - ((c.y.abs() - 3.5) / 2.0).clamp(0.0, 1.0)); let k = near * ((x - 19.5) / 1.5).clamp(0.0, 1.0); if k <= 0.0 { return; }
+        // behind the goal line first past the post
+        let to = if x > 25.5 { v2(0.0, if c.y < 0.0 { -1.0 } else { 1.0 }) } else { v2(-c.x.signum(), 0.0) }; let soft = ((f.t - 40) as f32 / 40.0).min(1.0); for i in f.men { self.men[i].p += to * (0.024 * k * soft); }
+    }
     fn between_them(&mut self, f: &mut Fight) {
         let [a, b] = f.men; let c = (self.men[a].p + self.men[b].p) * 0.5; let u = (self.men[b].p - self.men[a].p).unit(); let mut side = u.left(); if side.dot(c) < 0.0 { side = -side; } if c.len() < 1.0 { side = if (self.official.p - c).dot(u.left()) > 0.0 { u.left() } else { -u.left() }; }
+        // opposite the picture, and there he gets round behind, never across it
+        if let Some(e) = self.eye { let away = (c - e).unit(); side = if u.left().dot(away) > 0.0 { u.left() } else { -u.left() }; let now = (self.official.p - c).unit(); if now.dot(side) < 0.3 { let turn = now.left(); side = (now * 0.55 + if turn.dot(away) > 0.0 { turn } else { -turn }).unit(); } }
         let wait = if let Some(k) = f.down { if self.men[f.men[1 - k]].act == Act::Fight(Proud) { 24 } else { u16::MAX } } else { 0 };
         if f.over > 0 || f.down.is_some() && wait != u16::MAX { f.over += 1; } else if f.down.is_none() && f.t > 60 * 34 { let still = f.men.iter().all(|i| matches!(self.men[*i].act, Act::Fight(Guard | Hold))); if still { if f.held { self.men[a].go(Act::Fight(Shove)); } f.over = 1; self.say(Tell::Whistle, 1.0, 0); } }
         if f.over == 40 && f.down.is_some() { self.say(Tell::Whistle, 1.0, 0); }
@@ -181,7 +190,7 @@ impl Game {
         if f.over == 80 && let Some(k) = f.down { let m = &mut self.men[f.men[k]]; m.go(Act::Down { back: true }); m.t = 40; m.hood = 0.0; } if f.over > 80 { for i in f.men { if matches!(self.men[i].act, Act::Down { .. } | Act::Rise { .. } | Act::Free) { let v = self.men[i].v; self.men[i].pad = Pad::default(); self.skate(i); if self.men[i].act == Act::Free { self.men[i].v = v * 0.96; } } } }
         let far = if f.over > 0 { 1.25 } else { 2.7 }; let mut to = if f.over > 0 && f.down.is_none() { c } else { c + side * far }; if f.over > 0 && f.down.is_none() && (self.men[a].p - self.men[b].p).len() < 1.9 { for (i, s) in [(a, -1.0), (b, 1.0)] { self.men[i].v += u * (s * 0.06); } to = c + side * 0.75; } let (d, inw) = wall(to); if d < 0.7 { to += inw * (0.7 - d); }
         let mut o = std::mem::replace(&mut self.official, Skater::new(2, v2(0.0, 0.0), 0.0, REFEREE)); o.was = (o.p, o.face); o.before = 0; let d = to - o.p; let l = d.len(); o.t = o.t.saturating_add(1); if l > 3.0 { o.pad.stick = d * (1.0 / l); } else { o.pad.stick = v2(0.0, 0.0); let w = d * 1.7; let w = if w.len() > 3.0 { w.unit() * 3.0 } else { w }; o.v = o.v + (w - o.v) * 0.08; }
-        let n = self.told.len(); self.men.push(o); let k = self.men.len() - 1; self.skate(k); let mut o = self.men.pop().unwrap(); self.told.truncate(n); if l <= 3.0 { let q = wrap((c - o.p).angle() - o.face); if q.is_finite() { o.face = wrap(o.face + q.clamp(-0.08, 0.08)); o.drive = o.face; } } for i in 0..self.men.len() { let d = o.p - self.men[i].p; let l = d.len(); if l < 0.95 && l > 1e-3 && !self.men[i].outside() { o.p += d * ((0.95 - l) * 0.3 / l); } } self.official = o;
+        let n = self.told.len(); self.men.push(o); let k = self.men.len() - 1; self.skate(k); let mut o = self.men.pop().unwrap(); self.told.truncate(n); if l <= 3.0 { let q = wrap((c - o.p).angle() - o.face); if q.is_finite() { o.face = wrap(o.face + q.clamp(-0.08, 0.08)); o.drive = o.face; } } for i in 0..self.men.len() { let d = o.p - self.men[i].p; let l = d.len(); if l < 0.95 && l > 1e-3 && !self.men[i].outside() { o.p += d * ((0.95 - l) * 0.3 / l); } } let e = self.eye; aside(&mut o, c, e); self.official = o;
     }
     /// it is over: five minutes for both, and a face-off on the nearest spot
     fn settle(&mut self, f: &Fight) {
@@ -189,4 +198,10 @@ impl Game {
         for i in f.men { let t = self.men[i].team; self.law.count[t as usize] += 1; let m = &mut self.men[i]; m.banned = true; m.leaving = false; m.hood = 0.0; m.gone = 0.0; m.wobble = false; m.pad = Pad::default(); if !matches!(m.act, Act::Down { .. } | Act::Rise { .. }) { m.go(Act::Free); } self.law.serving.push(Serve { who: i, foul: FIGHTING, left: long }); self.places(t); }
         self.anybody(); self.pause = 0; let at = dot(self.puck.flat()); self.say(Tell::Penalty, FIGHTING as f32, first); self.whistle(FIGHTING, first, at, 230);
     }
+}
+
+/// out of the way between the picture and the two
+fn aside(m: &mut Skater, c: V2, eye: Option<V2>) {
+    let Some(e) = eye else { return }; let w = e - c; let far = w.len(); if far < 0.5 { return; } let w = w * (1.0 / far); let d = m.p - c; let on = d.dot(w); let q = w.left(); let off = d.dot(q);
+    if on > 0.3 && on < far + 1.2 && off.abs() < 1.7 { let push = q * (if off < 0.0 { -1.0 } else { 1.0 } * (1.7 - off.abs()) * 0.07); m.p += push; if m.v.dot(push) < 0.0 { m.v = m.v * 0.92; } }
 }

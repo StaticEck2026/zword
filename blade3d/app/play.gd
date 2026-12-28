@@ -254,7 +254,8 @@ func camera(dt: float) -> void:
 	closed += dt; if close():
 		var o: Transform3D = r.place(r.count()); var f := o.basis.z; var k := clampf((closed - 0.55) / 2.7, 0.0, 1.0); var u := (f * 4.7 + f.cross(Vector3.UP) * lerpf(1.3, 0.4, k)) * lerpf(1.0, 0.92, k); while not on_ice(o.origin + u, 0.7) and u.length() > 2.2: u *= 0.95
 		var e := o.origin + u; var c_: Camera3D = get_parent().cam; c_.fov = 38.0; c_.position = Vector3(e.x, 1.72, e.z); c_.look_at(o.origin + Vector3(0, 1.12, 0)); return
-	if not boxing.is_empty() and boxing[2] > 0.0 and view != 4 and view != 6: ringside(dt); return
+	if not boxing.is_empty() and boxing[2] > 0.0 and view != 4 and view != 6: ringside(dt); men.clear = 2.2; r.eye(get_parent().cam.position, true); return
+	men.clear = 0.0; r.eye(Vector3.ZERO, false)
 	if not from_.is_empty() and closed < 0.6 and r.paused(): return # until the referee shows it, stay there
 	from_ = []; lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
 	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt * tune.v.quick)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake * tune.v.shake; # the arena always lies the same way: only the sides change ends
@@ -293,6 +294,9 @@ var jolt := 0.0
 func ringside(dt: float) -> void:
 	var c: Camera3D = get_parent().cam; var a: Vector3 = r.place(int(boxing[0])).origin; var b: Vector3 = r.place(int(boxing[1])).origin; var mid := (a + b) * 0.5; var line := Vector2(b.x - a.x, b.z - a.z); var down: bool = boxing[3] >= 0.0
 	var home := Vector2(-mid.x, -mid.z * 1.6 + 0.5); var side := line.orthogonal(); if side.dot(home) < 0.0: side = -side
+	if from_.is_empty(): # a goalkeeper stays where he is: then from the other flank
+		var there := func(s_: Vector2) -> bool: return range(r.count()).any(func(i): return r.role(i) == 0 and not i in both and Geometry2D.get_closest_point_to_segment(Vector2(r.place(i).origin.x, r.place(i).origin.z), Vector2(mid.x, mid.z), Vector2(mid.x, mid.z) + s_.normalized() * 4.6).distance_to(Vector2(r.place(i).origin.x, r.place(i).origin.z)) < 1.3)
+		if there.call(side) and not there.call(-side) and on_ice(mid - Vector3(side.normalized().x, 0, side.normalized().y) * 3.6, 0.45): side = -side
 	if from_.is_empty(): from_ = [c.position, c.global_transform.basis.get_rotation_quaternion(), c.fov, 0.0, mid, 4.4]; side_yaw = side.angle()
 	elif side.dot(Vector2.from_angle(side_yaw)) < 0.0: side = -side # whichever flank is nearer: when they turn it goes with them, never through them
 	from_[3] += dt; side_yaw += clampf(wrapf(side.angle() + 0.30 * sin(from_[3] * 0.5) - side_yaw, -PI, PI), -1.0, 1.0) * (1.0 - exp(-dt * 4.5)); jolt = move_toward(jolt, 0.0, dt * 5.0)

@@ -98,10 +98,14 @@ func show_bench(cam: Camera3D, dt: float, up: Vector3) -> void:
 		var m: Dictionary = bench[i]; var far: float = (m.node.position - cam.position).length(); var l := 0 if far < 5.5 else (1 if far < 9.0 else 2); rules.bench_bend(i, m.bones)
 		if l != m.level: m.level = l; m.body.mesh = handed(fine, l, m.get("right", false)); RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
 
+var cleared := false
+var clear := 0.0 # nobody is shown nearer than this to a fight camera
 func show_men(eye: Vector3) -> void:
 	for i in men.size() + (0 if official.is_empty() else 1):
 		var m: Dictionary = men[i] if i < men.size() else official; m.node.transform = rules.place(i); rules.bend(i, m.bones); m.shadow.set_shader_parameter("at", rules.marks(i))
 		var far: float = (m.node.position - eye).length(); var l := 0 if far < 5.5 else (1 if far < 26.0 else 2)
+		if clear > 0.0 or cleared: m.node.visible = far > clear
 		if i < men.size() and rules.line(i) != m.line: # another man has come over the boards
 			m.line = rules.line(i); m.level = -1; var t: int = rules.team(i); var n := cell(t, rules.role(i), m.line); for o in [m.low, m.body]: o.material_override = dress(t, n, o == m.low)
 		if l != m.level: m.level = l; m.body.mesh = handed(m.set, l, rules.right(i)); RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
+	cleared = clear > 0.0
