@@ -24,9 +24,9 @@ impl Men {
     pub fn load() -> Men {
         let mut r = chapter(3).unwrap();
         let mut sheets = vec![None; 512];
-        for _ in 0..r.u8() { let n = r.u8(); sheets[n] = Some(Sheet::read(&mut r)) }
+        for _ in 0..r.u8() { let n = r.u8(); sheets[n] = Some(crate::pix::hard(Sheet::read(&mut r))) }
         let mut r = chapter(8).unwrap();
-        for _ in 0..r.u8() { let n = r.u8(); sheets[256 + n] = Some(Sheet::read(&mut r)) }
+        for _ in 0..r.u8() { let n = r.u8(); sheets[256 + n] = Some(crate::pix::hard(Sheet::read(&mut r))) }
         let mut r = chapter(4).unwrap();
         let mut base = [0; 32];
         for b in &mut base { *b = (r.u8() << 16 | r.u8() << 8 | r.u8()) as u32 }

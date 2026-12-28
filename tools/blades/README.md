@@ -44,6 +44,10 @@ smooth movement switched off the game still equals the original. `rs/look/src/ke
 - `rs/look/src/net.rs` nets one can see through, `rs/look/src/sky.rs` the camera on its cables and the reflection of the big screen, dither in `art/rink.py`, `art/stands.py`, `art/near.py`.
 - `tr/slick.py` passes and shots in numbers, `tr/duel.py` how fights end at each level, `tr/fight.py` and `tr/sheet.py` contact sheets.
 
+## 0.8
+* `look/pix.rs`: the last hand on every figure (skaters, goalkeepers, referee, benches, fight, penalty shot). Flat colours, shadows as a chequered pattern counted from the place he stands on so that it goes with him, a dark line that breaks where the light falls, square corners.
+* `look/net.rs`: goals of ice hockey again, as the console had them: a roof of two round bows with a bar between, red pipes with a dark side, the net hanging down to a round foot. `art/near.py` (`front_net`): the same goal from the front for the penalty shot.
+
 ## The trailer
 81 seconds, 1920x1080, 60 pictures a second, cut on the bars of the game's own tunes. Film, clips and sound are not in the repository; they come out of your own copy of the game.
 1. `LONG=2400 PART=0/1 TUNES=trl/t blades_bench` plays every tune and sound by its number into a file, `trl/beat.py` measures the bars; `WAV=trl/v.f32 blades_bench 256x240 v/zz_ "0:" 230` for the voice of the title.

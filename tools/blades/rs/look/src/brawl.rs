@@ -11,8 +11,8 @@ pub const FLOOR: i32 = 176;
 impl Fight {
     pub fn load() -> Fight {
         let mut r = chapter(17).unwrap(); let n = r.u8();
-        let moves = (0..n).map(|_| { let k = r.u16(); let round = r.u8() != 0; (round, (0..k).map(|_| Sheet::read(&mut r)).collect()) }).collect();
-        Fight { moves, glove: Sheet::read(&mut r), helmet: Sheet::read(&mut r), last: 0, bits: Vec::new() }
+        let moves = (0..n).map(|_| { let k = r.u16(); let round = r.u8() != 0; (round, (0..k).map(|_| crate::pix::hard(Sheet::read(&mut r))).collect()) }).collect();
+        Fight { moves, glove: crate::pix::hard(Sheet::read(&mut r)), helmet: crate::pix::hard(Sheet::read(&mut r)), last: 0, bits: Vec::new() }
     }
     fn sheet(&self, act: u8, t: u16) -> &Sheet { let (round, f) = &self.moves[act as usize]; let t = t as usize; &f[if *round { t % f.len() } else { t.min(f.len() - 1) }] }
     pub fn paint(&mut self, out: &mut [u32], (w, h): (i32, i32), left: i32, b: &Brawl, p: &[Paint; 2]) {

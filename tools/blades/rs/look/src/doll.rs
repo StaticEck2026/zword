@@ -226,7 +226,7 @@ impl Dolls {
         for y in 0..H { for x in 0..W { if o[y * W + x] != 0 { x0 = x0.min(x); x1 = x1.max(x + 1); y0 = y0.min(y); y1 = y1.max(y + 1) } } }
         if x1 == 0 { return Sheet::default() }
         let mut dots = Vec::with_capacity((x1 - x0) * (y1 - y0)); for y in y0..y1 { dots.extend_from_slice(&o[y * W + x0..y * W + x1]) }
-        Sheet { w: (x1 - x0) as i32, h: (y1 - y0) as i32, ox: x0 as i32 - OX, oy: y0 as i32 - OY, foot: foot - y0 as i32, dots }
+        crate::pix::hard(Sheet { w: (x1 - x0) as i32, h: (y1 - y0) as i32, ox: x0 as i32 - OX, oy: y0 as i32 - OY, foot: foot - y0 as i32, dots })
     }
 }
 /// a piece turned by an angle and shortened along itself

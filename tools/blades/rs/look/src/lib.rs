@@ -5,6 +5,7 @@ pub mod art;
 pub mod rink;
 pub mod men;
 pub mod doll;
+pub mod pix;
 pub mod keeper;
 pub mod boards;
 pub mod led;

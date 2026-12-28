@@ -36,9 +36,7 @@ def front():
     for c in(LEFT-5,LEFT+260):
         d=((x-c)/61.)**2+((y-111.)/21.5)**2;m=d<=1;s(m&~nd.binary_erosion(m,S4),"red");k=((x-c)/6.)**2+((y-111.)/2.3)**2<=1;s(k,"red")
     # the net, dots of the game with new colours
-    v=pickle.load(open(D+"/../scenes.pkl","rb"));e=[a for k,a in v.items() if k[:2]==(5,18) and k[3]==7][0];b,c=e[2],e[3]
-    G=c[b[32:76,92:166]]&63;X0=LEFT+92;Y,Q=np.mgrid[32:76,X0:X0+74]
-    pic=pickle_net(G,Y,Q);k=pic>0;o[32:76,X0:X0+74][k]=pic[k];w[32:76,X0:X0+74][k]=0
+    front_net(o,w)
     stands.W=W2;stands.H=H2;L=[]
     S=w
     for j in range(-1,4):
@@ -48,23 +46,21 @@ def front():
             if q.size==0 or (q==1).sum()<14 or (q==2).any() or r.random()<.05:continue
             c_=(9 if xx<320 else 10) if r.random()<.42 else int(r.integers(0,9));L.append((xx,yy,int(r.choice(6,p=[.3,.2,.2,.14,.08,.08])),int(r.choice(4,p=[.45,.25,.15,.15])),c_,int(r.random()<.12)<<4))
     return o,w,L
-def pickle_net(G,Y,Q):
-    "red frame, white strings, dark behind"
-    red=G==6;dark=G==0;bk=G==15;lt=G==16;P_=np.zeros(G.shape,"u1");h,w=G.shape
-    lab,n=nd.label(red|bk,S8);z=[(lab==i).sum() for i in range(1,n+1)]
-    fr=red|bk
-    # inside: from the left post to the right one, above the goal line
-    xs=np.nonzero(red[12])[0];a,b=xs.min(),xs.max();ys=np.nonzero(red.any(1))[0];top=2
-    for j in range(h):
-        if Y[j,0]>71 or Y[j,0]<34:continue
-        q=np.nonzero(red[j]|bk[j])[0]
-        if len(q)<2:continue
-        l,r_=q.min(),q.max()
-        if r_-l<40:l,r_=a,b
-        for i in range(l,r_+1):
-            P_[j,i]=N["net_l"] if ((Q[j,i]+Y[j,i])%4==0 or (Q[j,i]-Y[j,i])%4==0) else 0
-    P_[red]=N["red"];P_[bk&(P_>0)]=N["red_d"];up=np.zeros_like(red);up[1:]=red[:-1];P_[red&~up&(np.roll(red,1,1)|np.roll(red,-1,1))]=N["red_l"]
-    P_[Y>71]=0;P_[(np.abs(Q-319.5)>30)&(Y<62)]=0;return P_
+def front_net(o,w,m=319.5,line=71,bar=36,half=29):
+    """a goal of ice hockey from the front and a little from above: round roof bows behind the bar, the post in the middle of the back, the round foot on the ice"""
+    Y,Q=np.mgrid[0:o.shape[0],0:o.shape[1]];X=np.abs(np.abs(Q-m)-half/2);inx=np.abs(Q-m)<half
+    def p(k,c):o[k]=N[c];w[k]=0
+    arc=np.sqrt(np.clip(1-(X/(half/2+.6))**2,0,1))
+    top=np.round(bar-1-6*arc);foot=np.round(line-2-9*arc)   # the bows of the roof, the foot at the back
+    mesh=(Y+Q)%4==0;mes2=(Y-Q)%4==0;roof=inx&(Y<bar)&(Y>=top);back=inx&(Y>bar)&(Y<foot)
+    p(back&(mesh|mes2),"ice_s");p(back&mesh&mes2,"white")
+    p(inx&(Y>=foot)&(Y<=line)&((Y+Q)%2==0),"ice_d");p(inx&(Y>=foot-2)&(Y<foot),"white")
+    c=np.abs(Q-m)<1;p(c&(Y>bar)&(Y<=line-3),"red_d")
+    p(inx&(Y==foot),"red");p(inx&(Y==foot+1),"red_d")
+    p(roof,"ice_s");p(roof&((mesh|mes2)),"white");p(inx&(Y==top),"red");p(inx&(Y==top+1)&(Y<bar-1),"dark");p(inx&(Y==top)&(X<7),"red_l")
+    # the pipes, thick, with round corners
+    d=np.abs(Q-m)-half;post=(d>=-1)&(d<=1)&(Y>bar)&(Y<=line+1);p((d>=-2)&(d<=2)&(Y>bar+1)&(Y<=line+1),"dark");p(post,"red");p((np.round(Q-m-np.sign(Q-m)*half)==-1)&post,"red_l");p((np.round(Q-m-np.sign(Q-m)*half)==1)&post,"red_d")
+    b=(np.abs(Q-m)<half)&(Y>=bar-1)&(Y<=bar+1);p((np.abs(Q-m)<half-1)&(Y==bar+2),"dark");p(b,"red");p(b&(Y==bar-1),"red_l");p(b&(Y==bar+1),"red_d")
 BIG="""
 stand|....hhhhh....|...hhhhhhh...|...hhsssh....|...hsessee...|...hsssss....|....ssmss....|.....sss.....|...ccccccc...|..ccccccccc..|.ccdcccccdcc.|.ccdcccccdcc.|.ccdcccccdcc.|.ssdcccccdss.|...ccccccc...|...ddddddd...|...ddd.ddd...
 cheer|.ss.hhhhh.ss.|.ss.hhhhhhss.|.cchhssshhcc.|.cc.sessescc.|.cc.sssss.cc.|.cccsmmmsccc.|..ccc.m.ccc..|..ccccccccc..|...ccccccc...|...ccccccc...|...dcccccd...|...dcccccd...|...dcccccd...|...ddddddd...|...ddddddd...|...ddd.ddd...

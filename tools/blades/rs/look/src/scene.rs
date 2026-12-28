@@ -59,7 +59,7 @@ impl Scenes {
             let q = |a, b| is(x + a, y + b, v);
             if (!q(0, 1) || !q(1, 0)) && q(0, -1) && q(-1, 0) { o[y as usize * w + x as usize] = down } else if (!q(0, -1) || !q(-1, 0)) && q(0, 1) && q(1, 0) && q(1, 1) { o[y as usize * w + x as usize] = up }
         } }
-        (Some(Sheet { w: w as i32, h: h as i32, ox: 88, oy: 136, foot: h as i32, dots: o }), plates > 1500)
+        (Some(crate::pix::hard(Sheet { w: w as i32, h: h as i32, ox: 88, oy: 136, foot: h as i32, dots: o })), plates > 1500)
     }
     /// A board with what the game writes into it: `x`, `y` corner in the old picture; `to` where it goes
     pub fn plate(&self, o: &mut Canvas, m: &Moment, x: i32, w: i32, to: i32) {
