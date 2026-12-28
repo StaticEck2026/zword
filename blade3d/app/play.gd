@@ -156,7 +156,7 @@ func hear() -> void:
 			18: sound("horn", -7.0); hud.goal(int(how)); hud.buzz(250); crowd.rise(int(how), 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if int(how) == 0 else -9.0); if int(how) == 1: yell("boo", -10.0)
 			19: sound("whistle", -9.0)
 			20: sound("click", -16.0)
-			26: sound("siren", -6.0); hud.call_out(["", "END OF THE 1ST", "END OF THE 2ND", "END OF THE 3RD", "THAT'S IT!"][r.period()] if r.stage() == 1 else "FINAL SIREN", 2.4); hud.buzz(200); yell("cheer", -9.0); crowd.rise(2, 0.6, 3.0)
+			26: sound("siren", -6.0); hud.call_out(["", "END OF THE 1ST", "END OF THE 2ND", "END OF THE 3RD", "ALL OVER"][r.period()] if r.stage() == 1 else "FINAL SIREN", 2.4); hud.buzz(200); yell("cheer", -9.0); crowd.rise(2, 0.6, 3.0)
 			27: sound("shatter", -4.0); burst(at); hud.call_out("THE GLASS!", 2.2); yell("ooh", -4.0); crowd.rise(2, 0.55, 2.0); shake = maxf(shake, 0.25); hud.buzz(160)
 			28: sound("push%d" % (randi() % 3), far - 6.0, 0.8)
 			29: sound("fall", far, 0.8); sound("board", far - 2.0, 0.8); yell("ooh", -4.0); crowd.rise(2, 0.7, 2.5)

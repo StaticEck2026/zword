@@ -61,7 +61,7 @@ func buzz(ms: int) -> void:
 func number(team: int, role: int, l: int) -> String: return "NO. %d" % play.men.SHIRTS[play.men.cell(team, role, l)]
 func goal(s: int) -> void:
 	banner = "GOAL!"; show_ = 3.0; var g: PackedInt32Array = play.r.goals(); if g.size() < 9: return
-	var k := g.size() - 9; strip = "%s GOAL: %s" % [["BLUE", "RED"][s], number(g[k], g[k + 3], g[k + 4])]; if g[k + 5] >= 0: strip += "   HELP: " + number(g[k], g[k + 5], g[k + 6]) + ((", " + number(g[k], g[k + 7], g[k + 8])) if g[k + 7] >= 0 else "")
+	var k := g.size() - 9; strip = "%s GOAL: %s" % [["BLUE", "RED"][s], number(g[k], g[k + 3], g[k + 4])]; if g[k + 5] >= 0: strip += "   HELP: " + number(g[k], g[k + 5], g[k + 6]) + ((" AND " + number(g[k], g[k + 7], g[k + 8])) if g[k + 7] >= 0 else "")
 	strip_t = 5.5
 func call_out(t: String, sec := 2.2) -> void: banner = t; show_ = sec
 # between periods and at the end
@@ -204,10 +204,10 @@ func _draw() -> void:
 	if not sheet:
 		var m := Rect2(size.x / 2 - wide, 14, wide * 2, 82); board(m)
 		for t in 2:
-			var s := -1.0 if t == 0 else 1.0; var x := size.x / 2 + s * (wide - 35); draw_texture_rect_region(crests, Rect2(x - 27, 28, 54, 54), Rect2(t * 512 + 18, 18, 476, 476)); say(["BLUE", "RED"][t], Vector2(size.x / 2 + s * (off + 67), 55), 26, [BLUE, RED][t]); draw_rect(Rect2(size.x / 2 + s * off - 25, 28, 50, 54), NAVY); say(str(r.score(t)), Vector2(size.x / 2 + s * off, 55), 48, YELLOW)
+			var s := -1.0 if t == 0 else 1.0; var x := size.x / 2 + s * (wide - 35); draw_texture_rect_region(crests, Rect2(x - 27, 28, 54, 54), Rect2(t * 512 + 18, 18, 476, 476)); say(["BLUE", "RED"][t], Vector2(size.x / 2 + s * (off + 67), 55), 26, [BLUE, RED][t]); draw_rect(Rect2(size.x / 2 + s * off - 29, 28, 58, 54), NAVY); say(str(r.score(t)), Vector2(size.x / 2 + s * off, 55), 48 if r.score(t) < 10 else 40, YELLOW)
 		if timed:
 			var late: bool = r.clock() < 10.0 and r.stage() == 0; draw_rect(Rect2(size.x / 2 - 62, 26, 124, 58), NAVY); say(clock_text(), Vector2(size.x / 2, 45), 34, YELLOW if not late or int(clock * 4.0) % 2 == 0 else WHITE); say(["", "1ST", "2ND", "3RD", "OVERTIME"][clampi(r.period(), 1, 4)], Vector2(size.x / 2, 73), 17, WHITE)
-	if strip_t > 0.0 and show_ < 2.2 and not sheet and not menu: var w := small.get_string_size(strip, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 40; var q := Rect2(size.x / 2 - w / 2, 106, w, 44); draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); draw_rect(Rect2(q.position, Vector2(8, 44)), BLUE if strip.begins_with("BLUE") else RED); say(strip, q.get_center() + Vector2(4, 0), 27, NAVY)
+	if strip_t > 0.0 and show_ < 2.2 and not sheet and not menu: var w := small.get_string_size(strip, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 40; var q := Rect2(size.x / 2 - w / 2, size.y * 0.27 + 92.0 if show_ > 0.0 else 106.0, w, 44); draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); draw_rect(Rect2(q.position, Vector2(8, 44)), BLUE if strip.begins_with("BLUE") else RED); say(strip, q.get_center() + Vector2(4, 0), 27, NAVY)
 	board(c, 6); for k in 2: draw_rect(Rect2(c.get_center().x - 13 + k * 17, c.get_center().y - 13, 9, 26), NAVY)
 	var cam := Rect2(22, 18, 142, 56); board(cam, 6); say(play.CAMS[set_.view], cam.get_center(), 23, NAVY)
 	if speed_t > 0.0 and show_ <= 0.0 and strip_t <= 0.0: var a := clampf(speed_t * 3.0, 0.0, 1.0); var q := Rect2(size.x / 2 - 105, 104, 210, 40); draw_rect(q.grow(3), Color(NAVY, a)); draw_rect(q, Color(YELLOW, a)); say("%d KM/H" % roundi(speed), q.get_center(), 32, Color(NAVY, a))
@@ -236,7 +236,7 @@ func paper(r: Object) -> void:
 	var won := "BLUE WINS" if a[0] >= 0 and r.score(0) > r.score(1) else "RED WINS"; if r.score(0) == r.score(1): won = "A DRAW"
 	say(won if over else ["", "END OF THE 1ST PERIOD", "END OF THE 2ND PERIOD", "END OF THE 3RD PERIOD", ""][clampi(r.period(), 1, 4)], Vector2(x, y + 52), 50, (BLUE if won == "BLUE WINS" else (RED if won == "RED WINS" else NAVY)) if over else NAVY)
 	for t in 2:
-		var s := -1.0 if t == 0 else 1.0; draw_texture_rect_region(crests, Rect2(x + s * 190 - 52, y + 84, 104, 104), Rect2(t * 512 + 18, 18, 476, 476)); draw_rect(Rect2(x + s * 76 - 44, y + 90, 88, 92), NAVY); say(str(r.score(t)), Vector2(x + s * 76, y + 136), 84, YELLOW)
+		var s := -1.0 if t == 0 else 1.0; draw_texture_rect_region(crests, Rect2(x + s * 190 - 52, y + 84, 104, 104), Rect2(t * 512 + 18, 18, 476, 476)); draw_rect(Rect2(x + s * 76 - 44, y + 90, 88, 92), NAVY); say(str(r.score(t)), Vector2(x + s * 76, y + 136), 84 if r.score(t) < 10 else 62, YELLOW)
 		# goals down the side
 		var g: PackedInt32Array = r.goals(); var n := 0; var left: float = q.position.x + 34 if t == 0 else q.end.x - 34; var mine := []
 		for k in range(0, g.size(), 9): if g[k] == t: mine.append(k)

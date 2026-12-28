@@ -9,7 +9,7 @@ func _initialize() -> void:
 			if r.stage() == 1: r.go_on()
 		r.news(); play.settle(); var p: Vector3 = r.puck().origin; play.focus = Vector2(clampf(p.x, -23, 23), clampf(p.z, -6, 6)); var do_ := q[4] if q.size() > 4 else ""
 		match do_:
-			"goal": r.set_score(2, 1); hud.goal(0); play.crowd.rise(0, 1.0, 5.0); play.crowd.snaps = 40.0; await wait(40)
+			"goal": r.set_score(2, 12); hud.strip = "BLUE GOAL: NO. 24   HELP: NO. 9, NO. 17"; hud.strip_t = 9.0; hud.banner = "GOAL!"; hud.show_ = 2.2; play.crowd.rise(0, 1.0, 5.0); play.crowd.snaps = 40.0; await wait(40)
 			"glass": play.burst(Vector3(20.0, 1.9, -12.9)); await wait(int(q[5]))
 			"sheet", "cup": while r.stage() == 0: r.run(1.0, Vector2.ZERO, 0)
 			"over": while r.stage() < 2: r.run(1.0, Vector2.ZERO, 0); if r.stage() == 1: r.go_on()
