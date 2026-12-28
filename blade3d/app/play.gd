@@ -85,13 +85,11 @@ func _ready() -> void:
 	beacon = Node3D.new(); beacon.set_script(load("res://beacon.gd")); add_child(beacon); crowd = Node3D.new(); crowd.set_script(load("res://crowd.gd")); add_child(crowd); house(); begin(); get_parent().shine(hud.set_.shine); interval = Node3D.new(); interval.set_script(load("res://interval.gd")); interval.play = self; add_child(interval)
 func house() -> void: get_parent().seats(crowd.fill(hud.set_.crowd))
 func people() -> bool: return hud.set_.crowd < 2
-# they stand in every other period on the other side, as on the console; close up the camera always stands behind you
-func way() -> float: return -1.0 if hud.set_.ends and r.period() % 2 == 0 and view != 2 else 1.0
 func waiting() -> bool: return r != null and r.stage() > 0 and not paused and not get_parent().looking
 func press_on() -> void:
 	if r.stage() == 1:
 		if not hud.sheet: hud.summary(true)
-		elif hud.ready_ > 0.8: hud.summary(false); recess(false); r.go_on(); after = 0.0; settle(); sound("whistle", -8.0)
+		elif hud.ready_ > 0.8: hud.summary(false); recess(false); r.ends(hud.set_.ends); r.go_on(); after = 0.0; settle(); sound("whistle", -8.0)
 	elif hud.sheet:
 		if hud.ready_ > 0.8: begin()
 	elif after > 1.0: party = -2; hud.summary(true)
@@ -119,7 +117,7 @@ func begin() -> void:
 	recess(false); flying = []; beacon.off(); show_t = minf(show_t, 0.01)
 	if own.size() == 2: r.start(own[0], own[1])
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
-	r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
+	r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
 	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); men.fill(r); feet = []
 	if men.bench.is_empty() or own.is_empty(): men.sit()
@@ -139,7 +137,7 @@ func sound(n: String, db := 0.0, pitch := 1.0) -> void:
 func steer(s: Vector2) -> Vector2:
 	if s.length() < 0.32: return Vector2.ZERO
 	if hud.set_.eight: s = Vector2.from_angle(roundf(s.angle() / (PI / 4)) * PI / 4)
-	if view < 3 and tune.v.turn == 0.0: return (s if view == 1 else Vector2(-s.y, s.x)) * way()
+	if view < 3 and tune.v.turn == 0.0: return (s if view == 1 else Vector2(-s.y, s.x))
 	# any other camera: up on the stick is away from it; while it turns the way you go turns after it slowly
 	var f := Vector2(cos(held_yaw), sin(held_yaw)); return f * -s.y + f.orthogonal() * -s.x
 
@@ -226,29 +224,31 @@ func draw_all(dt: float) -> void:
 # the measured way of the old camera: a sixteenth of the way nearer every tick, a quiet zone round the middle, looking ahead towards the goal under attack
 func camera(dt: float) -> void:
 	var at: Vector3 = r.puck().origin; var h: int = r.holder(); var v: Vector3 = r.puck_speed(); var ahead := 0.0
-	if h >= 0: ahead = (2.6 if r.team(h) == 0 else -2.0) * tune.v.ahead
-	var w := way(); if party >= 0: ceremony(dt); return
+	if h >= 0: ahead = (2.6 if r.team(h) == 0 else 2.0) * r.way(r.team(h)) * tune.v.ahead
+	var w: float = r.way(0); if party >= 0: ceremony(dt); return
 	if scene: interval.view(dt); return
 	# a penalty: the referee shows what it was for
 	closed += dt; if close():
 		var o: Transform3D = r.place(r.count()); var f := o.basis.z; var k := clampf((closed - 0.55) / 2.7, 0.0, 1.0); var u := (f * 4.7 + f.cross(Vector3.UP) * lerpf(1.3, 0.4, k)) * lerpf(1.0, 0.92, k); while not on_ice(o.origin + u, 0.7) and u.length() > 2.2: u *= 0.95
 		var e := o.origin + u; var c_: Camera3D = get_parent().cam; c_.fov = 38.0; c_.position = Vector3(e.x, 1.72, e.z); c_.look_at(o.origin + Vector3(0, 1.12, 0)); return
 	lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
-	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt * tune.v.quick)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake * tune.v.shake; var pos: Vector3; var see: Vector3; var fov: float; var foc := focus * w
+	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt * tune.v.quick)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake * tune.v.shake; # the arena always lies the same way: only the sides change ends
+	var pos: Vector3; var see: Vector3; var fov: float
 	match view:
-		0: pos = Vector3(foc.x - 16.3, 12.2, foc.y * 0.90); see = Vector3(foc.x + 1.0, 0.5, foc.y * 0.95); fov = 36.0
-		1: pos = Vector3(foc.x * 0.93, 12.4, 21.5); see = Vector3(foc.x * 0.97, 0.4, foc.y * 0.42 - 1.0); fov = 34.0
+		0: pos = Vector3(focus.x - 16.3, 12.2, focus.y * 0.90); see = Vector3(focus.x + 1.0, 0.5, focus.y * 0.95); fov = 36.0
+		1: pos = Vector3(focus.x * 0.93, 12.4, 21.5); see = Vector3(focus.x * 0.97, 0.4, focus.y * 0.42 - 1.0); fov = 34.0
 		2:
 			var u: Vector3 = r.place(r.you()).origin.lerp(at, 0.25); pos = Vector3(maxf(u.x - 6.6, -29.0), 3.5, u.z * 0.94); see = Vector3(u.x + 3.2, 0.9, u.z); fov = 48.0
+			if w < 0.0: pos = Vector3(maxf(u.x - 12.0, -34.0), 5.4, u.z * 0.94); see = Vector3(u.x - 1.6, 0.6, u.z) # you come towards it: from further away, so that you see where you skate
 			if fly.is_empty(): fly = [pos, see]
 			var k := 1.0 - exp(-dt * 7.0 * tune.v.quick); fly[0] = fly[0].lerp(pos, k); fly[1] = fly[1].lerp(see, k); pos = fly[0]; see = fly[1]
-		3: var q := ropes(dt, at, v, w); pos = q[0]; see = q[1]; fov = 50.0
+		3: var q := ropes(dt, at, v, 1.0); pos = q[0]; see = q[1]; fov = 50.0
 		4: # through the eyes of the one you steer
 			var u: Transform3D = r.place(r.you()); pos = u * (r.marks(r.you())[4] as Vector3) + u.basis.z * 0.46 + Vector3(0, 0.13, 0); see = pos + (u.basis.z * 6.0).lerp((at - pos).normalized() * 6.0, 0.45) + Vector3(0, -0.5, 0); fov = 74.0
 			if fly.is_empty(): fly = [pos, see]
 			if (fly[0] - pos).length() > 2.0: fly = [pos, see] # another man: a cut
 			fly[0] = fly[0].lerp(pos, 1.0 - exp(-dt * 26.0)); fly[1] = fly[1].lerp(see, 1.0 - exp(-dt * 9.0)); pos = fly[0]; see = fly[1]
-		5: pos = Vector3(-29.1, 2.35, 0.0); see = Vector3(foc.x, 0.5, foc.y * 0.9) if w > 0.0 else Vector3(foc.x, 0.5, foc.y * 0.9); see = Vector3(maxf(see.x, -26.0), see.y, see.z); fov = 58.0
+		5: pos = Vector3(-29.1 * w, 2.35, 0.0); see = Vector3(maxf(focus.x * w, -26.0) * w, 0.5, focus.y * 0.9); fov = 58.0 # behind your goalkeeper, wherever he is
 		6:
 			var u: Vector3 = r.place(r.count()).origin if not men.official.is_empty() else Vector3(0, 0, 8); if not men.official.is_empty(): u = r.place(r.count()) * (r.marks(r.count())[4] as Vector3) - Vector3(0, 1.66, 0)
 			pos = u + Vector3(0, 1.80, 0); see = at + Vector3(0, 0.6, 0); if (see - pos).length() < 1.6: see = pos + (see - pos).normalized() * 1.6
@@ -256,7 +256,6 @@ func camera(dt: float) -> void:
 			fly[0] = fly[0].lerp(pos, 1.0 - exp(-dt * 12.0)); fly[1] = fly[1].lerp(see, 1.0 - exp(-dt * 6.0)); var d_: Vector3 = (fly[1] - fly[0]); d_.y = 0.0; pos = fly[0] + d_.normalized() * 0.50; see = fly[1]; fov = 64.0
 	if view in [0, 1, 3, 5]: fly = []
 	if view != 3: cable = []
-	if w < 0.0 and view < 3 or w < 0.0 and view == 5: pos = Vector3(-pos.x, pos.y, -pos.z); see = Vector3(-see.x, see.y, -see.z)
 	place(c, pos, see, fov, j)
 
 # what the debug mode adds to every camera
@@ -291,7 +290,7 @@ func life(dt: float) -> void:
 	organ -= dt; var h: int = r.holder()
 	if organ < 0.0: organ = randf_range(16.0, 34.0); sound(["organ0", "organ1", "organ2", "clap", "clap"][randi() % 5], -17.0)
 	if r.drawing(): crowd.snaps = maxf(crowd.snaps, 1.5)
-	if h >= 0: var t: int = r.team(h); var x: float = r.puck().origin.x * (1.0 if t == 0 else -1.0); if x > 14.0: crowd.rise(t, clampf((x - 14.0) * 0.035, 0.0, 0.32), 0.4)
+	if h >= 0: var t: int = r.team(h); var x: float = r.puck().origin.x * r.way(t); if x > 14.0: crowd.rise(t, clampf((x - 14.0) * 0.035, 0.0, 0.32), 0.4)
 # a man's third goal: the hats of the house come down on the ice
 func hats(side_: int) -> bool:
 	var g: PackedInt32Array = r.goals(); var k := g.size() - 9; if k < 0 or not people(): return false

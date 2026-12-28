@@ -20,6 +20,12 @@ func _initialize() -> void:
 				play.hats_now(); hud.banner = "HAT TRICK!"; hud.show_ = 3.0; await wait(int(q[5]))
 			"menu": hud.open(true)
 			"dull": main.shine(false); await wait(4)
+			"second":
+				while r.period() < 2:
+					r.set_clock(0.01); for i in 500: if r.stage() == 0: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+					r.go_on()
+				for i in int(q[5]): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+				r.news(); play.after = 0.0; play.settle(); await wait(60)
 			"ref", "box": # so long after the next whistle, close to the man in stripes; or beside the one who climbs into the box
 				var who: int = r.count(); if do_ == "box": who = 7; r.accuse(7, 3); r.give(7)
 				for i in 4000:

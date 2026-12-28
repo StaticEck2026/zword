@@ -76,7 +76,7 @@ impl Game {
             let early = self.men.iter().enumerate().position(|(k, m)| m.team == team && m.role != 0 && self.holder != Some(k) && !m.outside() && !m.banned && m.p.x * s > BLUE + if m.v.x * s < -2.0 { 2.0 } else { 0.7 }); if let Some(k) = early { self.say(Tell::Offside, 1.0, k); self.whistle(OFFSIDE, k, v2(6.1 * s, if at.y < 0.0 { -DOT } else { DOT }), 130); return; } } } }
         // ---- icing: from the own half over the far goal line, and one of the others is first there
         if self.law.icing && let Some((shot, t)) = self.law.dump {
-            let s = if t == 0 { 1.0 } else { -1.0 }; let touched = self.shot != shot || self.holder.is_some();
+            let s = self.way(t); let touched = self.shot != shot || self.holder.is_some();
             if touched { self.law.dump = None; if self.law.iced { self.law.iced = false; let good = self.holder.is_some_and(|h| self.men[h].team != t && self.men[h].role != 0); if good { let who = self.men.iter().position(|m| m.team == t && m.role == 4).unwrap_or(0); self.say(Tell::Icing, 1.0, who); self.whistle(ICING, who, v2(-s * (GOAL - 6.096), if at.y < 0.0 { -DOT } else { DOT }), 130); return; } self.wash(); } }
             else if !self.law.iced && at.x * s > GOAL && self.puck.netted == 0 { if self.short(t) { self.law.dump = None; } else { self.law.iced = true; self.official.go(Act::Sign(ARM)); } }
         }
@@ -84,7 +84,7 @@ impl Game {
     pub(crate) fn punish(&mut self, who: usize, what: u8, spot: Option<V2>) {
         let guilty = self.men[who].team; self.law.wait = None; self.law.count[guilty as usize] += 1;
         if let Some(k) = self.law.shot_for.take() { self.law.solo = Some(Solo { who: k, t: 0, gone: 0 }); self.say(Tell::Penalty, PENALTY_SHOT as f32, who); self.whistle(PENALTY_SHOT, who, v2(0.0, 0.0), 230); return; }
-        let mut d = spot.unwrap_or(dot(self.puck.flat())); let s = if guilty == 0 { 1.0 } else { -1.0 }; if d.x * s > 0.5 { d = v2(6.1 * s, if d.y < 0.0 { -DOT } else { DOT }); } let left = self.minor(); if self.holder == Some(who) { self.loose(who, v2(0.0, 0.0)); }
+        let mut d = spot.unwrap_or(dot(self.puck.flat())); let s = self.way(guilty); if d.x * s > 0.5 { d = v2(6.1 * s, if d.y < 0.0 { -DOT } else { DOT }); } let left = self.minor(); if self.holder == Some(who) { self.loose(who, v2(0.0, 0.0)); }
         self.men[who].banned = true; self.men[who].leaving = false; self.law.serving.push(Serve { who, foul: what, left }); self.places(guilty); if self.you == who { self.anybody(); }
         self.say(Tell::Penalty, what as f32, who); self.whistle(what, who, d, 230);
     }

@@ -37,6 +37,9 @@ impl Rules {
     #[func] fn length(&self) -> i64 { self.g.time.len as i64 / 60 }
     /// 0 play, 1 between two periods, 2 over
     #[func] fn stage(&self) -> i64 { self.g.time.stage as i64 }
+    /// the sides change ends after every period; where one of them attacks, 1 or -1
+    #[func] fn ends(&mut self, yes: bool) { self.g.time.ends = yes; }
+    #[func] fn way(&self, team: i64) -> f64 { self.g.way(team as u8) as f64 }
     #[func] fn period(&self) -> i64 { self.g.time.period as i64 }
     /// seconds left, less than nought without a clock
     #[func] fn clock(&self) -> f64 { if self.g.time.len == 0 { -1.0 } else { self.g.time.clock as f64 / 60.0 } }

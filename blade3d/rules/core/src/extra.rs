@@ -10,8 +10,10 @@ pub struct Stats { pub shots: u32, pub draws: u32, pub hits: u32, pub passes: u3
 #[derive(Clone, Copy, Debug)]
 pub struct Scored { pub team: u8, pub period: u8, pub clock: u32, pub more: bool, pub by: (u8, u8), pub help: [Option<(u8, u8)>; 2] }
 #[derive(Clone, Debug)]
-pub struct Time { pub len: u32, pub clock: u32, pub period: u8, pub stage: Stage, pub sudden: bool, pub goals: Vec<Scored>, pub stats: [Stats; 2], pub chain: Vec<usize>, pub changes: bool, hurt: u8, out: u16, pub broken: bool }
-impl Default for Time { fn default() -> Time { Time { len: 0, clock: 0, period: 1, stage: Stage::Play, sudden: false, goals: vec![], stats: Default::default(), chain: vec![], changes: true, hurt: 0, out: 0, broken: false } } }
+pub struct Time { pub len: u32, pub clock: u32, pub period: u8, pub stage: Stage, pub sudden: bool, pub goals: Vec<Scored>, pub stats: [Stats; 2], pub chain: Vec<usize>, pub changes: bool,
+    /// the sides change ends after every period
+    pub ends: bool, hurt: u8, out: u16, pub broken: bool }
+impl Default for Time { fn default() -> Time { Time { len: 0, clock: 0, period: 1, stage: Stage::Play, sudden: false, goals: vec![], stats: Default::default(), chain: vec![], changes: true, ends: true, hurt: 0, out: 0, broken: false } } }
 pub const OVERTIME: u32 = 5 * 3600;
 const SHIFT: u32 = 60 * 60;
 /// where they sit: six places on a bench, one of them empty
@@ -21,10 +23,10 @@ pub fn seat(team: u8, n: u8) -> f32 { bench(team).0 + [0.75, 1.85, 2.85, 4.2, 6.
 pub fn bench(team: u8) -> (f32, f32) { if team == 0 { (1.9, 10.3) } else { (-10.3, -1.9) } }
 impl Game {
     /// a match with a clock: so many ticks a period
-    pub fn match_of(&mut self, len: u32) { self.time = Time { len, clock: len, changes: self.time.changes, ..Time::default() }; self.score = [0, 0]; self.saves = [0, 0]; self.spot = v2(0.0, 0.0); self.drop_puck(); }
+    pub fn match_of(&mut self, len: u32) { self.time = Time { len, clock: len, changes: self.time.changes, ends: self.time.ends, ..Time::default() }; self.change_ends(); self.score = [0, 0]; self.saves = [0, 0]; self.spot = v2(0.0, 0.0); self.drop_puck(); }
     /// true when the period ends with this tick
     pub(crate) fn run_clock(&mut self) -> bool {
-        let at = self.puck.p.x; for t in 0..2 { if (at > 7.62 && t == 0) || (at < -7.62 && t == 1) { self.time.stats[t].zone += 1; } }
+        let at = self.puck.p.x; for t in 0..2 { if at * self.way(t as u8) > 7.62 { self.time.stats[t].zone += 1; } }
         if self.time.len == 0 { return false; } self.time.clock = self.time.clock.saturating_sub(1); if self.time.clock > 0 { return false; } self.finish(); true
     }
     pub(crate) fn finish(&mut self) {
@@ -38,8 +40,10 @@ impl Game {
         for i in 0..self.men.len() { let m = &mut self.men[i]; if m.act == Act::Cup { m.t = m.t.saturating_add(1); continue; } if m.outside() { self.skate(i); continue; } if m.role == 0 { crate::keeper::tend(self, i); continue; } if m.act == Act::Wind { m.go(Act::Free); } if party && m.team == won && m.act == Act::Free { m.go(Act::Joy); } self.skate(i); self.men[i].v = self.men[i].v * (1.0 - 0.8 * TICK); }
         self.meet(); if self.holder.is_none() { let mut t = vec![]; self.puck.step(TICK, &mut t); } else { let i = self.holder.unwrap(); if self.men[i].role != 0 && !self.men[i].standing() { self.holder = None; } else if self.men[i].role != 0 { let p = self.on_stick(i); self.puck.p = v3(p.x, 0.0, p.y); } } self.pause = 0;
     }
+    /// everybody learns which goal is his now; benches and penalty boxes stay where they are
+    fn change_ends(&mut self) { for i in 0..self.men.len() { let w = self.way(self.men[i].team); self.men[i].way = w; } }
     /// on with the next period
-    pub fn go_on(&mut self) { if self.time.stage != Stage::Break { return; } self.time.period += 1; self.time.clock = if self.time.period > 3 { self.time.len.min(OVERTIME) } else { self.time.len }; self.time.stage = Stage::Play; self.time.broken = false; self.spot = v2(0.0, 0.0); self.pause = 0; for m in self.men.iter_mut() { m.shift = m.shift.max(1200); } self.drop_puck(); }
+    pub fn go_on(&mut self) { if self.time.stage != Stage::Break { return; } self.time.period += 1; self.time.clock = if self.time.period > 3 { self.time.len.min(OVERTIME) } else { self.time.len }; self.change_ends(); self.time.stage = Stage::Play; self.time.broken = false; self.spot = v2(0.0, 0.0); self.pause = 0; for m in self.men.iter_mut() { m.shift = m.shift.max(1200); } self.drop_puck(); }
     /// the winners round their captain, who lifts the cup; `way`: which way he looks, 1 or -1
     pub fn trophy(&mut self, way: f32) -> Option<usize> {
         if self.time.stage != Stage::Done || self.score[0] == self.score[1] { return None; } let won = if self.score[0] > self.score[1] { 0 } else { 1 }; let mut n = 0; let mut k = 0; let mut who = None; self.holder = None; self.puck.p = v3(0.0, 0.0, 9.0); self.puck.v = v3(0.0, 0.0, 0.0); self.puck_was = self.puck.p;

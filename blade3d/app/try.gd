@@ -106,8 +106,8 @@ func _initialize() -> void:
 			if n < 2:
 				await until(func(): return play.scene, 260); check("the machine comes out", play.scene and play.interval.visible and not hud.sheet and not play.men.men[0].node.visible); await wait(200); check("and drives", play.interval.s > 5.0); if n == 0: await pic("machine")
 				await tap.call(); await wait(2); check("the sheet comes", hud.sheet); await wait(70); await pic("sheet%d" % n); await tap.call(); await wait(4); check("the next period", r.period() == n + 2 and r.stage() == 0 and not hud.sheet and r.clock() > 119.0 and not play.scene and play.men.men[0].node.visible)
-				if n == 0: await wait(3); check("the other side of the rink", play.steer(Vector2(0, -1)).dot(up) < -0.9 and signf(main.cam.position.x) != signf(from)); await pic("second")
-				else: check("and round again", play.steer(Vector2(0, -1)).dot(up) > 0.9)
+				if n == 0: await wait(3); check("the arena lies as before, the sides have changed ends", play.steer(Vector2(0, -1)).dot(up) > 0.9 and main.cam.position.x < play.focus.x and r.way(0) < 0.0 and r.way(1) > 0.0); await pic("second")
+				else: check("and back again", play.steer(Vector2(0, -1)).dot(up) > 0.9 and main.cam.position.x < play.focus.x and r.way(0) > 0.0)
 		if part == "g": print(good, " right, ", bad, " not"); quit(1 if bad else 0); return
 		await until(func(): return play.party >= 0, 300); check("the cup", play.party >= 0 and r.team(play.party) == 0 and play.cup.visible); await wait(200); await pic("cup"); await tap.call(); check("the last sheet", hud.sheet and r.stage() == 2); await wait(70); await pic("final"); await tap.call(); await wait(3); check("a new match", r.stage() == 0 and r.score(0) == 0 and r.period() == 1)
 	if part == "e":
@@ -171,5 +171,5 @@ func _initialize() -> void:
 				if i > 2: jerk = maxf(jerk, (s_ - speed).length())
 				turn = maxf(turn, rad_to_deg(way.angle_to(w))); top = maxf(top, s_.length()); low = minf(low, p.y); out_ = maxf(out_, absf(p.x)); was = p; speed = s_; way = w
 			print("view %d: right, fastest %.1f m/s, change in a frame %.2f m/s, lowest %.1f m, furthest %.1f m, turns %.1f deg a frame" % [v, top, jerk, low, out_, turn]); if v == 3: check("a quiet flight", top < 18.0 and jerk < 1.5 and low > 2.2 and out_ < 36.0 and turn < 3.0)
-		RenderingServer.render_loop_enabled = true; r.look_on(false); play.view = 3; hud.set_.view = 3; await wait(20); var a_: Vector3 = -main.cam.global_transform.basis.z; var s2: Vector2 = play.steer(Vector2(0, -1)); check("up is away from the camera", s2.normalized().dot(Vector2(a_.x, a_.z).normalized()) > 0.95); play.view = 0; hud.set_.view = 0; check("as ever in the first view", play.steer(Vector2(0, -1)).dot(Vector2(play.way(), 0)) > 0.99)
+		RenderingServer.render_loop_enabled = true; r.look_on(false); play.view = 3; hud.set_.view = 3; await wait(20); var a_: Vector3 = -main.cam.global_transform.basis.z; var s2: Vector2 = play.steer(Vector2(0, -1)); check("up is away from the camera", s2.normalized().dot(Vector2(a_.x, a_.z).normalized()) > 0.95); play.view = 0; hud.set_.view = 0; check("as ever in the first view", play.steer(Vector2(0, -1)).dot(Vector2(1, 0)) > 0.99)
 	print(good, " right, ", bad, " not"); quit(1 if bad else 0)
