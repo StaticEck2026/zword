@@ -11,7 +11,7 @@ var big: FontFile
 var small: FontFile
 var crests: Texture2D
 var trouble := ""
-var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "mates": 1, "foes": 1, "buzz": true}
+var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true}
 var pad := false
 var fingers := {}
 var home := Vector2.ZERO
@@ -36,7 +36,7 @@ func _ready() -> void:
 	for f in [big, small]: f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
 	var c := ConfigFile.new()
 	if c.load("user://settings.cfg") == OK: for k in set_: set_[k] = c.get_value("game", k, set_[k])
-	play.view = set_.view; play.mates = set_.mates; play.foes = set_.foes; pad = not Input.get_connected_joypads().is_empty(); Input.joy_connection_changed.connect(func(_d, on): pad = on; queue_redraw())
+	play.view = set_.view; play.side = clampi(set_.side, 0, 3); play.keepers = set_.keepers; pad = not Input.get_connected_joypads().is_empty(); Input.joy_connection_changed.connect(func(_d, on): pad = on; queue_redraw())
 
 # the tablet's back key, or another app coming in front
 func _notification(what: int) -> void:
@@ -118,15 +118,15 @@ func look(n: int) -> void: set_.view = (set_.view + n + 3) % 3; play.view = set_
 func open(on: bool) -> void:
 	menu = on; play.paused = on; down = {}; thumb = -1; knob = Vector2.ZERO; line = 0; list(); if play.r: play.sound("click", -10.0)
 func list() -> void:
-	rows = [["PLAY ON", ""], ["START AGAIN", ""], ["CAMERA", play.CAMS[set_.view]], ["TEAM MATES", str(set_.mates)], ["OPPONENTS", str(set_.foes)], ["TOUCH BUTTONS", ["A B C", "B C ONLY", "OFF"][set_.touch]], ["B AND C", "SWAPPED" if set_.swap else "NORMAL"], ["STICK", "8 WAYS" if set_.eight else "FREE"], ["SOUND", "ON" if set_.sound else "OFF"], ["SHAKING", "ON" if set_.buzz else "OFF"], ["LOOK ROUND THE ARENA", ""]]
+	rows = [["PLAY ON", ""], ["START AGAIN", ""], ["CAMERA", play.CAMS[set_.view]], ["PLAYERS", play.SIDES[play.side][0]], ["GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["TOUCH BUTTONS", ["A B C", "B C ONLY", "OFF"][set_.touch]], ["B AND C", "SWAPPED" if set_.swap else "NORMAL"], ["STICK", "8 WAYS" if set_.eight else "FREE"], ["SOUND", "ON" if set_.sound else "OFF"], ["SHAKING", "ON" if set_.buzz else "OFF"], ["LOOK ROUND THE ARENA", ""]]
 func choose(i: int, step: int) -> void:
 	play.sound("click", -10.0)
 	match i:
 		0: open(false); return
 		1: play.begin(); open(false); return
 		2: look(step)
-		3: set_.mates = (set_.mates + step + 4) % 4; play.mates = set_.mates; play.begin()
-		4: set_.foes = (set_.foes + step + 4) % 4; play.foes = set_.foes; play.begin()
+		3: set_.side = (play.side + step + 4) % 4; play.side = set_.side; play.begin()
+		4: set_.keepers = not set_.keepers; play.keepers = set_.keepers; play.begin()
 		5: set_.touch = (set_.touch + step + 3) % 3
 		6: set_.swap = not set_.swap
 		7: set_.eight = not set_.eight
@@ -179,10 +179,12 @@ func _draw() -> void:
 	board(c, 6); for k in 2: draw_rect(Rect2(c.get_center().x - 13 + k * 17, c.get_center().y - 13, 9, 26), NAVY)
 	var cam := Rect2(22, 18, 142, 56); board(cam, 6); say(play.CAMS[set_.view], cam.get_center(), 23, NAVY)
 	if speed_t > 0.0 and show_ <= 0.0: var a := clampf(speed_t * 3.0, 0.0, 1.0); var q := Rect2(size.x / 2 - 105, 104, 210, 40); draw_rect(q.grow(3), Color(NAVY, a)); draw_rect(q, Color(YELLOW, a)); say("%d KM/H" % roundi(speed), q.get_center(), 32, Color(NAVY, a))
+	if r.drawing() and show_ <= 0.0 and not menu: # what to do at a face-off
+		var q := Rect2(size.x / 2 - 310, 106, 620, 44); draw_rect(q.grow(3), NAVY); draw_rect(q, YELLOW); say("STICK + ANY BUTTON AS THE PUCK DROPS", q.get_center(), 25, NAVY)
 	if show_ > 0.0:
 		var k := clampf((3.0 - show_) * 5.0, 0.0, 1.0); var pop := 1.0 + 0.35 * pow(1.0 - k, 2.0); var blink := int(clock * 5.0) % 2 == 0; say(banner, Vector2(size.x / 2, size.y * 0.27), 140 * pop, YELLOW if blink else WHITE, 0, 9.0)
 	if touch_on() and not menu:
-		var has: bool = r.holder() == r.you(); var s := spots(); var names := ["FLIP", "PASS", "SHOOT"] if has else ["HOOK", "SWITCH", "CHECK"]; var h := held(); var real := [0, 2, 1] if set_.swap else [0, 1, 2]
+		var has: bool = r.holder() == r.you(); var s := spots(); var names := ["DRAW", "DRAW", "DRAW"] if r.drawing() else (["FLIP", "PASS", "SHOOT"] if has else ["HOOK", "SWITCH", "CHECK"]); var h := held(); var real := [0, 2, 1] if set_.swap else [0, 1, 2]
 		for i in 3: if not (set_.touch == 1 and i == 0): dot(s[i][0], s[i][1], h >> real[i] & 1 == 1, "ABC"[i], names[real[i]], [BLUE, BLUE, RED][i])
 		# the stick: a puck in a face-off circle
 		var o := home if thumb >= 0 else Vector2(176, size.y - 196); var al := 1.0 if thumb >= 0 else 0.62; draw_circle(o, 96, Color(WHITE, 0.20 * al)); draw_arc(o, 94, 0, TAU, 64, Color(RED, 0.85 * al), 7.0, true)

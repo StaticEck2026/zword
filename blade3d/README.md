@@ -1,7 +1,7 @@
 # Blade 3D
 
 The basis of a new 3D ice hockey game: an arena and players modelled in Blender by script, rules in Rust, picture by Godot 4.
-For now: your skater, up to three team mates and opponents, puck, goals. Not yet: goalkeepers, full teams, crowd, clock, penalties.
+For now: five skaters and a goalkeeper a side (or 4, 3, or you alone), face-offs, puck, goals. Not yet: crowd, clock, penalties, offside, icing.
 
 How it plays: movement, turning, stopping, passing and shooting are tuned to times and distances measured in a 16-bit hockey classic
 (`rules/core/tests/feel.rs` compares them). None of its code or art is in here.
@@ -11,6 +11,8 @@ How it plays: movement, turning, stopping, passing and shooting are tuned to tim
 | A | flip | hook |
 | B | pass | switch player (poke if you are the nearest) |
 | C | shoot – hold for a slap shot, aim with the stick, B fakes | burst / check, one-timer while a pass is coming |
+
+Face-off: point the stick and press any button as the puck drops. Nobody steers the goalkeepers.
 
 Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
 
@@ -26,7 +28,9 @@ Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
   pictures of them on the ice, `look.py` of one alone.
 * `gameman.py` turns the power skater into the player of the game: three finenesses, colour numbers, openness, bones, all in `app/skater.bin`.
   `shirts.py` draws numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
-* `rules/core/` is the game itself, plain Rust without Godot: skating, puck, sticks, simple computer players (`bot.rs`) and the body (`body.rs`:
+* `keeper.py` is the goalkeeper: leg pads, catching glove, blocker, mask, big stick over the same body; `gameman.py keeper` makes `app/keeper.bin`.
+* `rules/core/` is the game itself, plain Rust without Godot: skating, puck, sticks, the other players, who keep their positions (`bot.rs`), the goalkeepers (`keeper.rs`: where they stand, how fast they see a shot,
+  eleven kinds of save; what they stop is what the body covers at that moment) and the body (`body.rs`:
   every stance is worked out live, so that feet, hands and stick follow what the player does). `cargo test --release` in there.
 * `rules/` hands all that to Godot (godot-rust). godot-rust 0.5.6 does not compile for 32-bit tablets, so the app is for 64-bit ones.
 * `app/` is the Godot project: `play.gd` the game view, `hud.gd` score board, buttons and menu, `men.gd` the figures, `main.gd` the arena and

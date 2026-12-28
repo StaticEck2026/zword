@@ -12,12 +12,12 @@ func until(f: Callable, n: int) -> void:
 		if f.call(): return
 		await process_frame
 func pic(n: String) -> void:
-	if out == "-": return
+	if out in ["-", "+"]: return
 	await wait(1); await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s_%s.png" % [out, n])
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "mates": 1, "foes": 1, "buzz": true}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.mates = 1; play.foes = 1; play.begin(); await wait(2)
-	var z: Vector2 = hud.size; var s: Array = hud.spots(); check("two skaters and a third", r.count() == 3); await pic("start")
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f"] else [1, 1]; play.begin(); await wait(2)
+	var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f"] else 3)); await pic("start")
 	if part == "a":
 		# up the ice with the thumb
 		finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); var x0: float = r.place(0).origin.x; await wait(30); check("up is up the ice", r.place(r.you()).origin.x > x0 + 1.0); await until(func(): return r.holder() == r.you(), 60)
@@ -32,7 +32,7 @@ func _initialize() -> void:
 		check("goal, or saved by the post", r.score(0) > 0 or r.puck().origin.x > 20.0); await wait(9); await pic("goal"); finger(0, Vector2.ZERO, false); await wait(2); check("thumb off, nobody pushes", hud.stick() == Vector2.ZERO)
 	if part == "b":
 		# check without the puck
-		play.mates = 0; play.begin(); await wait(2); r.put(0, Vector2(-4, 0), 0.0, Vector2(6, 0)); r.put(1, Vector2(1, 0.0), PI, Vector2.ZERO); r.give(1); play.r.give(1); finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); await wait(4); finger(2, s[2][0], true); var fell := false
+		play.own = [0, 1]; play.begin(); await wait(2); r.put(0, Vector2(-4, 0), 0.0, Vector2(6, 0)); r.put(1, Vector2(1, 0.0), PI, Vector2.ZERO); r.give(1); play.r.give(1); finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); await wait(4); finger(2, s[2][0], true); var fell := false
 		await until(func(): return String(r.act(1)).begins_with("Down"), 50); fell = String(r.act(1)).begins_with("Down")
 		finger(2, s[2][0], false); await wait(6); await pic("check"); check("C knocks him down", fell)
 		# hockey stop
@@ -45,7 +45,8 @@ func _initialize() -> void:
 		finger(3, hud.corner().get_center(), true); finger(3, hud.corner().get_center(), false); await wait(3); check("the menu opens and time stands", hud.menu and play.paused); await pic("menu"); var p: Rect2 = hud.panel()
 		var row := func(i: int) -> void: var at := p.position + Vector2(300, 88 + i * 48 + 24); finger(4, at, true); finger(4, at, false)
 		row.call(6); await wait(2); check("B and C change places", hud.set_.swap); finger(1, s[1][0], true); await wait(1); await wait(1); finger(1, s[1][0], false); row.call(6); await wait(2); check("and back", not hud.set_.swap)
-		row.call(4); await wait(2); check("two opponents", r.count() == 4); row.call(4); await wait(2); row.call(4); await wait(2); check("none", r.count() == 2); row.call(4); await wait(2); row.call(5); await wait(2); check("fewer buttons", hud.set_.touch == 1); row.call(5); await wait(2); row.call(5); await wait(2); row.call(3); await wait(2)
+		play.own = []; row.call(3); await wait(2); check("four on four", r.count() == 10); await pic("menu4"); row.call(4); await wait(2); check("no goalkeepers", r.count() == 8 and not hud.set_.keepers); row.call(3); await wait(2); row.call(3); await wait(2); check("you alone", r.count() == 1); row.call(4); await wait(2); check("against a goalkeeper", r.count() == 3); row.call(3); await wait(2); check("whole teams again", r.count() == 12); await wait(2)
+		row.call(5); await wait(2); check("fewer buttons", hud.set_.touch == 1); row.call(5); await wait(2); row.call(5); await wait(2); row.call(3); await wait(2)
 		row.call(10); await wait(20); check("a look round", main.looking); await pic("look"); finger(3, hud.corner().get_center(), true); finger(3, hud.corner().get_center(), false); await wait(3); check("back to the menu", hud.menu and not main.looking); row.call(0); await wait(2); check("play on", not hud.menu and not play.paused)
 		# pad and keys
 		var j := InputEventJoypadButton.new(); j.button_index = JOY_BUTTON_A; j.pressed = true; Input.parse_input_event(j); await wait(2); check("a pad hides the touch buttons", not hud.touch_on()); await pic("pad"); finger(5, Vector2(640, 300), true); finger(5, Vector2(640, 300), false); await wait(2); check("a finger brings them back", hud.touch_on())
@@ -55,4 +56,29 @@ func _initialize() -> void:
 		for i in 90:
 			finger(0, Vector2(200, z.y - 200), i % 7 != 0); slide(0, Vector2(200, z.y - 200) + Vector2.from_angle(randf() * TAU) * 80); finger(1 + randi() % 2, s[randi() % 3][0], randf() < 0.5); await wait(2); var q: Vector3 = r.puck().origin; ok = ok and q.is_finite() and absf(q.x) < 31 and absf(q.z) < 13.5 and main.cam.position.is_finite()
 		check("wild hands", ok); check("limbs reach", r.stuck_limbs() < 0.2)
+	if part == "d":
+		# whole teams: a face-off, then a while of play with nobody touching the screen but for a button now and then
+		check("two goalkeepers", r.role(5) == 0 and r.role(11) == 0); check("a face-off", r.drawing() and r.role(r.you()) == 4); await wait(30); await pic("draw"); finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 110)); var land := func(): return r.puck().origin.y < 0.2
+		var won := 0
+		for n in 5:
+			if n: r.restart(); await wait(2)
+			await until(land, 240); finger(1, s[1][0], true); await wait(3); finger(1, s[1][0], false); await until(func(): return not r.drawing(), 60); won += int(r.puck_speed().x < 0.0 and not r.drawing())
+		check("pressing in time wins face-offs", won >= 2); print("went for: won ", won, " of 5 face-offs"); await pic("won"); finger(0, Vector2.ZERO, false)
+	if part == "f":
+		var home := true; var most := 0.0; var t0 := Time.get_ticks_usec()
+		for i in 420:
+			await process_frame; for k in [5, 11]: home = home and absf(r.place(k).origin.x) > 17.0
+			most = maxf(most, r.stuck_limbs()); if i in [100, 200, 300, 400]: await pic("play%d" % i)
+		check("goalkeepers stay at home", home); check("limbs are long enough", most < 0.22); check("nobody steers a goalkeeper", r.role(r.you()) != 0)
+	if part == "e":
+		# a shot at the goalkeeper: he does something about it
+		var saves := 0
+		for n in 6:
+			play.begin(); await wait(1); r.put(0, Vector2(15 + n, n * 0.7 - 2), 0.0, Vector2(4, 0)); for k in range(6, 11): r.put(k, Vector2(-8, k - 8), PI, Vector2.ZERO)
+			r.give(0); await wait(12); finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200 + (70 if n % 2 else -70), z.y - 200 - (70 if n % 3 else -70))); finger(2, s[2][0], true); await wait(4); finger(2, s[2][0], false); await wait(2); var did := false
+			for i in 60:
+				await process_frame; if out == "+" and i % 5 == 0: print(n, " ", i, " ", r.act(11), " ", r.act(0), " puck ", r.puck().origin, " holder ", r.holder(), " he ", r.place(11).origin)
+				did = did or r.act(11).begins_with("Save") or r.act(11) == "Hold"; if i == 28 - n * 3: await pic("save%d" % n)
+			finger(0, Vector2.ZERO, false); await wait(1); saves += int(did)
+		check("he goes for the puck", saves >= 4); print("went for ", saves, " of 6; score ", r.score(0), ":", r.score(1))
 	print(good, " right, ", bad, " not"); quit(1 if bad else 0)

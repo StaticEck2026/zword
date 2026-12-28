@@ -1,7 +1,7 @@
 //! Skaters, their buttons and the puck, sixty times a second.
 //! Buttons as in the classic. With the puck: A flips it high, B passes, C shoots (hold for a slap shot, the stick picks one of
 //! nine places in the goal). Without: A hooks, B takes the skater nearest to the puck (or pokes, if that is you), C is a burst to check with.
-use crate::{math::*, puck::*, rink::*};
+use crate::{keeper::{Guard, Kind}, math::*, puck::*, rink::*};
 use std::f32::consts::{FRAC_PI_4, PI};
 pub const TICK: f32 = 1.0 / 60.0;
 pub const A: u8 = 1;
@@ -19,7 +19,7 @@ const WRIST: [(f32, f32); 6] = [(3.0, 17.0), (6.0, 22.4), (10.0, 27.0), (14.0, 3
 const DOWN: u16 = 112;             // ticks on the ice after a check
 const UP: u16 = 28;
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Act { Free, Stop, Wind, Shot, Pass, Flip, Burst, Poke, Hook, Reel, Down { back: bool }, Rise { back: bool }, Joy }
+pub enum Act { Free, Stop, Wind, Shot, Pass, Flip, Burst, Poke, Hook, Reel, Down { back: bool }, Rise { back: bool }, Joy, Draw, Hold, Save(Kind) }
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Pad { pub stick: V2, pub held: u8 }
 #[derive(Clone, Copy, Debug)]
@@ -28,23 +28,33 @@ pub struct Card { pub speed: f32, pub agile: f32, pub aim: f32, pub hands: f32, 
 pub struct Skater {
     pub team: u8, pub card: Card, pub p: V2, pub v: V2, pub face: f32, pub was: (V2, f32), pub act: Act, pub t: u16, pub back: bool, pub push: f32, pub turning: f32,
     pub wind: u16, pub letgo: bool, pub spot: V2, pub breath: f32, pub rest: u8, pub armed: u8, pub pad: Pad, pub before: u8, pub beat: f32, pub side: f32, pub flash: f32, pub drive: f32,
+    /// 0 goalkeeper, 1 left and 2 right defender, 3 left wing, 4 centre, 5 right wing
+    pub role: u8, pub guard: Guard,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tell { Puck(Touch), Shot, Slap, Pass, Flip, Pick, Check, Bump, Fall, Spray, Push, Poke, Miss, Goal(i8), Whistle, Switch, Fake }
+pub enum Tell { Puck(Touch), Shot, Slap, Pass, Flip, Pick, Check, Bump, Fall, Spray, Push, Poke, Miss, Goal(i8), Whistle, Switch, Fake, Save, Caught, Drop, Block }
 #[derive(Clone)]
 pub struct Game {
     pub men: Vec<Skater>, pub puck: Puck, pub puck_was: V3, pub holder: Option<usize>, pub you: usize, pub to: Option<usize>, pub last: usize, pub score: [u32; 2], pub told: Vec<(Tell, f32, usize)>, pub dice: Dice, pub pause: u16, pub left: f32, pub tick: u64, touch: Vec<(Touch, f32)>, pub aim: Option<V3>, pub stuck: u16,
+    /// a face-off: ticks since they lined up (0: play is on), when the puck is let go, where, and when each side went for it
+    pub draw: u16, drop: u16, pub spot: V2, pub full: bool, went: [Option<(u16, V2)>; 2],
+    /// counts whatever changes the way of the puck; a shot taken straight from a pass
+    pub shot: u32, pub quick: bool, pub saves: [u32; 2],
+    /// makes every face-off lead to something else
+    pub mood: u32,
 }
 pub fn reach(s: &Skater) -> V2 { s.p + V2::turned(s.face) * 1.34 + V2::turned(s.face).left() * (0.26 * s.side) }
 impl Skater {
     pub fn new(team: u8, p: V2, face: f32, card: Card) -> Skater {
-        Skater { team, card, p, v: v2(0.0, 0.0), face, was: (p, face), act: Act::Free, t: 0, back: false, push: 0.0, turning: 0.0, wind: 0, letgo: false, spot: v2(0.0, 0.0), breath: 1.0, rest: 0, armed: 0, pad: Pad::default(), before: 0, beat: 0.0, side: 1.0, flash: 0.0, drive: face }
+        Skater { team, card, p, v: v2(0.0, 0.0), face, was: (p, face), act: Act::Free, t: 0, back: false, push: 0.0, turning: 0.0, wind: 0, letgo: false, spot: v2(0.0, 0.0), breath: 1.0, rest: 0, armed: 0, pad: Pad::default(), before: 0, beat: 0.0, side: 1.0, flash: 0.0, drive: face, role: 4, guard: Guard::default() }
     }
     pub fn top(&self) -> f32 { 8.8 + 6.6 * self.card.speed * (0.8 + 0.2 * self.breath) }
     pub fn standing(&self) -> bool { !matches!(self.act, Act::Down { .. } | Act::Rise { .. }) }
     fn free(&self) -> bool { matches!(self.act, Act::Free | Act::Stop) }
     pub fn attack(&self) -> f32 { if self.team == 0 { 1.0 } else { -1.0 } }
-    fn go(&mut self, a: Act) { self.act = a; self.t = 0; }
+    /// which side is his: -1 left, 1 right, 0 the middle
+    pub fn lane(&self) -> f32 { let s = match self.role { 1 | 3 => 1.0, 2 | 5 => -1.0, _ => 0.0 }; V2::turned(if self.team == 0 { 0.0 } else { PI }).left().y * s }
+    pub fn go(&mut self, a: Act) { self.act = a; self.t = 0; }
 }
 impl Game {
     pub fn new(mates: usize, foes: usize) -> Game {
@@ -52,20 +62,50 @@ impl Game {
         let mut men = vec![Skater::new(0, v2(0.0, 0.0), 0.0, good)];
         for i in 0..mates { men.push(Skater::new(0, v2(0.0, 0.0), 0.0, Card { speed: 0.62 - 0.05 * i as f32, ..good })); }
         for _ in 0..foes { men.push(Skater::new(1, v2(0.0, 0.0), PI, slow)); }
-        let mut g = Game { men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0 };
+        for team in 0..2 { for (k, m) in men.iter_mut().filter(|m| m.team == team).enumerate() { m.role = [4, 3, 5, 1, 2][k.min(4)]; } } Game::with(men, false)
+    }
+    /// whole teams: so many skaters a side, with goalkeepers or without. The first of each side is the centre
+    pub fn teams(n: usize, m: usize, keepers: bool) -> Game {
+        // speed, agility, aim, hands, weight: by role, yours a little better than theirs
+        let cards = [[(0.76, 0.70, 0.75, 0.75, 92.0), (0.72, 0.66, 0.70, 0.66, 86.0), (0.70, 0.66, 0.72, 0.66, 88.0), (0.58, 0.56, 0.58, 0.55, 99.0), (0.60, 0.56, 0.56, 0.55, 97.0)], [(0.66, 0.62, 0.68, 0.64, 92.0), (0.64, 0.60, 0.62, 0.58, 87.0), (0.62, 0.60, 0.64, 0.58, 89.0), (0.52, 0.52, 0.52, 0.48, 100.0), (0.54, 0.52, 0.50, 0.48, 98.0)]];
+        let mut men = vec![]; for (team, n) in [(0u8, n), (1, m)] { let face = if team == 0 { 0.0 } else { PI };
+            for k in 0..n.min(5) { let c = cards[team as usize][k]; let mut q = Skater::new(team, v2(0.0, 0.0), face, Card { speed: c.0, agile: c.1, aim: c.2, hands: c.3, weight: c.4 }); q.role = if n == 3 { [4, 3, 2][k] } else { [4, 3, 5, 1, 2][k] }; men.push(q); }
+            if keepers { let mut q = Skater::new(team, v2(0.0, 0.0), face, Card { speed: 0.4, agile: 0.6, aim: 0.6, hands: 0.7, weight: 420.0 }); q.role = 0; q.guard.good = if team == 0 { 0.62 } else { 0.50 }; men.push(q); }
+        } let both = n > 0 && m > 0; Game::with(men, both)
+    }
+    fn with(men: Vec<Skater>, full: bool) -> Game {
+        let mut g = Game { men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, saves: [0, 0], mood: 0 };
         g.drop_puck(); g
     }
     /// everybody to his place, the puck in the middle
     pub fn drop_puck(&mut self) {
+        self.line_up(); self.mood = (self.dice.next() * 1e9) as u32; self.puck = Puck::default(); self.holder = None; self.to = None; self.you = 0; self.pause = 0; self.aim = None; self.stuck = 0; self.shot += 1; self.quick = false; self.went = [None; 2]; self.draw = 0;
+        if self.full { self.puck.p = v3(self.spot.x, 1.15, self.spot.y); self.draw = 1; self.drop = 66 + (self.dice.next() * 60.0) as u16; } else { self.spot = v2(0.0, 0.0); } self.puck_was = self.puck.p;
+    }
+    fn line_up(&mut self) {
         let mut n = [0, 0];
         for m in self.men.iter_mut() {
             let k = n[m.team as usize]; n[m.team as usize] += 1; let s = m.attack();
-            m.p = if m.team == 0 { [v2(-4.0, 0.0), v2(-3.5, -7.5), v2(-3.5, 7.5), v2(-12.0, 0.0)][k.min(3)] } else { [v2(13.0, 1.5), v2(6.0, -7.0), v2(6.0, 7.0)][k.min(2)] };
-            m.v = v2(0.0, 0.0); m.face = if s > 0.0 { 0.0 } else { PI }; m.was = (m.p, m.face); m.drive = m.face; m.go(Act::Free); m.rest = 0; m.armed = 0; m.wind = 0; m.breath = 1.0; m.back = false; m.push = 0.0;
+            m.p = if m.role == 0 { v2(-s * (GOAL - 1.42), 0.0) } else if self.full { let o = match m.role { 4 => v2(-1.52, 0.0), 3 | 5 => v2(-1.0, 5.1 * m.lane()), _ => v2(-5.1, 3.6 * m.lane()) }; let p = self.spot + v2(o.x * s, o.y); let (d, inw) = wall(p); if d < 1.0 { p + inw * (1.0 - d) } else { p } } else if m.team == 0 { [v2(-4.0, 0.0), v2(-3.5, -7.5), v2(-3.5, 7.5), v2(-12.0, 0.0)][k.min(3)] } else { [v2(13.0, 1.5), v2(6.0, -7.0), v2(6.0, 7.0)][k.min(2)] };
+            m.v = v2(0.0, 0.0); m.face = if s > 0.0 { 0.0 } else { PI }; m.was = (m.p, m.face); m.drive = m.face; m.go(if self.full && m.role == 4 { Act::Draw } else { Act::Free }); m.rest = 0; m.armed = 0; m.wind = 0; m.breath = 1.0; m.back = false; m.push = 0.0; m.side = 1.0; let good = m.guard.good; m.guard = Guard::default(); m.guard.good = good;
         }
-        self.puck = Puck::default(); self.puck_was = self.puck.p; self.holder = None; self.to = None; self.you = 0; self.pause = 0; self.aim = None; self.stuck = 0;
     }
-    fn say(&mut self, t: Tell, how: f32, who: usize) { self.told.push((t, how, who)); }
+    /// the goalkeeper keeps it: whistle, and a face-off on the nearest spot
+    pub fn frozen(&mut self, i: usize) { let p = self.men[i].p; let s = -self.men[i].attack(); self.again(v2(s * (GOAL - 6.096), if p.y < 0.0 { -6.706 } else { 6.706 }), 75); }
+    fn again(&mut self, spot: V2, wait: u16) { if self.pause == 0 { self.spot = spot; self.pause = wait; self.aim = None; self.say(Tell::Whistle, 1.0, 0); } }
+    /// the two centres wait for the puck; who goes for it at the right moment has it, and it goes where his stick points
+    fn facing(&mut self) {
+        self.draw += 1; let t = self.draw; let mut centre = [None; 2]; for (k, m) in self.men.iter().enumerate() { if m.role == 4 { centre[m.team as usize] = Some(k); } }
+        let Some(a) = centre[0] else { self.draw = 0; return; }; let Some(b) = centre[1] else { self.draw = 0; return; }; let land = self.drop + 26;
+        let m = &self.men[self.you]; if m.pad.held & !m.before != 0 && self.went[0].is_none() && t > 8 { self.went[0] = Some((t, m.pad.stick)); }
+        if t == self.drop { self.say(Tell::Drop, 1.0, 0); } if t >= self.drop { let h = (t - self.drop) as f32 * TICK; self.puck.p.y = (1.15 - 6.1 * h * h).max(0.0); self.puck.tilt = 0.4; self.puck.turned += 0.2; } else { self.puck.p.y = 1.15; }
+        if t < land + 9 { return; }
+        // the nearer to the drop, the better; too early is as bad as too late
+        let miss = |t: u16| { let d = t as f32 - (land as f32 - 3.0); if d < -20.0 { 40.0 } else { d.abs() } }; let mine = self.went[0].map_or(17.0, |q| miss(q.0)) + 3.0 * self.dice.next(); let theirs = 3.0 + 17.0 * self.dice.next(); let (win, lose, team) = if mine < theirs { (a, b, 0) } else { (b, a, 1) };
+        let s = self.men[win].attack(); let side = if self.dice.next() < 0.5 { -1.0 } else { 1.0 }; let mut to = v2(-s, 0.62 * side); if team == 0 && let Some((_, q)) = self.went[0] && q.len() > 0.3 { to = q; } let to = to.unit();
+        self.puck.p.y = 0.0; self.puck.tilt = 0.0; let v = to * 10.5; self.puck.v = v3(v.x, 0.0, v.y); self.puck.spin = 14.0; self.last = win; self.draw = 0; self.shot += 1; self.men[win].go(Act::Pass); self.men[win].rest = 24; self.men[lose].go(Act::Free); self.men[lose].rest = 34; self.say(Tell::Pass, 1.0, win);
+    }
+    pub fn say(&mut self, t: Tell, how: f32, who: usize) { self.told.push((t, how, who)); }
     /// time passes; the picture is drawn `left` ticks after the last whole one
     pub fn run(&mut self, dt: f32, pad: Pad) {
         self.left += (dt / TICK).min(6.0); while self.left >= 1.0 { self.left -= 1.0; self.step(pad); }
@@ -74,9 +114,10 @@ impl Game {
         self.tick += 1; self.puck_was = self.puck.p;
         for m in self.men.iter_mut() { m.was = (m.p, m.face); m.before = m.pad.held; m.pad = Pad::default(); }
         let you = self.you; self.men[you].pad = pad;
-        for i in 0..self.men.len() { if i != you { self.men[i].pad = crate::bot::think(self, i); } }
+        for i in 0..self.men.len() { if i != you { if self.men[i].role != 0 { self.men[i].pad = crate::bot::think(self, i); } } }
         if self.pause > 0 { self.pause -= 1; for m in self.men.iter_mut() { m.pad.held = 0; } if self.pause == 0 { self.drop_puck(); self.say(Tell::Whistle, 1.0, 0); return; } }
-        for i in 0..self.men.len() { self.buttons(i); self.skate(i); }
+        if self.draw > 0 { self.facing(); for i in 0..self.men.len() { if self.men[i].role == 0 { crate::keeper::tend(self, i); } else { let m = &mut self.men[i]; m.t = m.t.saturating_add(1); m.v = v2(0.0, 0.0); m.breath = 1.0; } } if self.draw > 0 { return; } }
+        for i in 0..self.men.len() { if self.men[i].role == 0 { crate::keeper::tend(self, i); } else { self.buttons(i); self.skate(i); } }
         self.meet(); self.puck_moves(); self.sticks();
     }
     // ---------------------------------------------------------------- buttons
@@ -104,19 +145,19 @@ impl Game {
             m.v += V2::turned(m.face) * (BURST * (0.4 + 0.6 * m.breath)); m.breath -= 0.05; m.go(Act::Burst); m.back = false; self.say(Tell::Push, 2.0, i);
         } else if hit & B != 0 && i == self.you {
             let p = self.puck.flat(); let team = self.men[i].team; let mut best = i; let mut d = f32::MAX;
-            for (k, m) in self.men.iter().enumerate() { if m.team == team && m.standing() { let q = (m.p - p).len(); if q < d { d = q; best = k; } } }
+            for (k, m) in self.men.iter().enumerate() { if m.team == team && m.role != 0 && m.standing() { let q = (m.p - p).len(); if q < d { d = q; best = k; } } }
             if best != i { self.take(best); } else { self.men[i].go(Act::Poke); self.say(Tell::Poke, 1.0, i); }
         } else if hit & B != 0 { self.men[i].go(Act::Poke); self.say(Tell::Poke, 1.0, i); }
         else if hit & A != 0 { self.men[i].go(Act::Hook); }
     }
-    fn take(&mut self, i: usize) { if self.you != i { let b = self.men[self.you].pad.held; self.men[self.you].pad.held = 0; self.you = i; self.men[i].before = b; self.men[i].pad.held = b; self.men[i].flash = 1.0; self.say(Tell::Switch, 1.0, i); } }
+    fn take(&mut self, i: usize) { if self.you != i && self.men[i].role != 0 { let b = self.men[self.you].pad.held; self.men[self.you].pad.held = 0; self.you = i; self.men[i].before = b; self.men[i].pad.held = b; self.men[i].flash = 1.0; self.say(Tell::Switch, 1.0, i); } }
     /// where the shot goes: up is high, down along the ice, left and right the posts, nothing the middle
     pub fn target(&self, i: usize) -> V3 {
         let m = &self.men[i]; let s = m.attack(); let q = m.spot; let third = |v: f32| if v > 0.38 { 1.0 } else if v < -0.38 { -1.0 } else { 0.0 };
         v3(s * GOAL, 0.56 + 0.44 * third(q.x * s), 0.70 * third(q.y))
     }
     fn shoot(&mut self, i: usize) {
-        self.aim = None; if self.holder != Some(i) { self.men[i].go(Act::Free); return; }
+        self.aim = None; self.quick = false; if self.holder != Some(i) { self.men[i].go(Act::Free); return; }
         let to = self.target(i); let m = &self.men[i]; let pace = along(&WRIST, m.wind as f32) * (0.94 + 0.08 * m.card.aim); let from = self.puck.p; self.let_fly(i, from, to, pace); let slap = self.men[i].wind > 8;
         self.men[i].go(Act::Shot); self.say(if slap { Tell::Slap } else { Tell::Shot }, pace, i);
     }
@@ -129,15 +170,20 @@ impl Game {
         let up = (high - from.y) / t + 0.5 * GRAVITY * t; let low = high < 0.2 && to.y < 0.2;
         self.puck.v = v3(flat.x / t, if low { 0.0 } else { up.clamp(0.0, 9.5) }, flat.y / t); self.puck.spin = 25.0; self.gone(i);
     }
-    fn gone(&mut self, i: usize) { self.holder = None; self.last = i; self.to = None; self.men[i].rest = 16; self.stuck = 0; }
+    fn gone(&mut self, i: usize) { self.holder = None; self.shot += 1; self.last = i; self.to = None; self.men[i].rest = 16; self.stuck = 0; }
     fn pass(&mut self, i: usize) {
-        let m = &self.men[i]; let want = if m.pad.stick.len() > 0.3 { m.pad.stick.unit() } else { V2::turned(m.face) }; let (team, from) = (m.team, self.puck.flat()); let own = m.v; let mut best = None; let mut cost = f32::MAX;
-        for (k, o) in self.men.iter().enumerate() { if k != i && o.team == team && o.standing() { let d = o.p - from; let turn = wrap(d.angle() - want.angle()).abs(); if turn > 1.0 { continue; } let c = (turn * 14.0).powi(2) + d.dot(d); if c < cost { cost = c; best = Some(k); } } }
+        let m = &self.men[i]; let want = if m.pad.stick.len() > 0.3 { m.pad.stick.unit() } else { V2::turned(m.face) }; let (team, from) = (m.team, self.puck.flat()); let mut best = None; let mut cost = f32::MAX;
+        for (k, o) in self.men.iter().enumerate() { if k != i && o.team == team && o.role != 0 && o.standing() { let d = o.p - from; let turn = wrap(d.angle() - want.angle()).abs(); if turn > 1.0 { continue; } let c = (turn * 14.0).powi(2) + d.dot(d); if c < cost { cost = c; best = Some(k); } } }
+        self.send(i, best, want);
+    }
+    /// to a mate, where he will be, or just that way
+    pub fn send(&mut self, i: usize, best: Option<usize>, want: V2) {
+        let own = self.men[i].v; let from = self.puck.flat(); self.quick = false;
         let v = if let Some(k) = best {
             // to where he will be
             let o = &self.men[k]; let mut t = 0.0; let mut d = o.p - from; for _ in 0..4 { d = o.p + V2::turned(o.face) * 0.9 + o.v * (t * 0.92) - from; t = (d.len() / PASS).min(2.6); } d.unit() * PASS
         } else { want * PASS + own * 0.8 };
-        self.puck.v = v3(v.x, 0.12, v.y); self.gone(i); self.to = best; if i == self.you && let Some(k) = best { self.take(k); }
+        self.puck.v = v3(v.x, 0.12, v.y); self.gone(i); self.to = best; if (i == self.you || self.men[i].role == 0 && self.men[i].team == 0) && let Some(k) = best { self.take(k); }
         self.men[i].go(Act::Pass); self.say(Tell::Pass, 1.0, i);
     }
     // ---------------------------------------------------------------- skating
@@ -187,12 +233,12 @@ impl Game {
     fn meet(&mut self) {
         for i in 0..self.men.len() { for k in i + 1..self.men.len() {
             let (a, b) = (&self.men[i], &self.men[k]); if !a.standing() || !b.standing() { continue; }
-            let d = b.p - a.p; let l = d.len(); if l >= 1.12 || l < 1e-4 { continue; }
+            let keeper = a.role == 0 || b.role == 0; let d = b.p - a.p; let l = d.len(); if l >= 1.12 || l < 1e-4 { continue; }
             let n = d * (1.0 / l); let close = (a.v - b.v).dot(n); let (wa, wb) = (a.card.weight, b.card.weight); let hard = |m: &Skater, to: V2| m.act == Act::Burst && m.v.dot(to) > 4.0; let foe = a.team != b.team; let (ha, hb) = (foe && hard(a, n), foe && hard(b, -n)); let w = wb / (wa + wb);
             self.men[i].p += n * ((l - 1.12) * w); self.men[k].p += n * ((1.12 - l) * (1.0 - w)); if close <= 0.0 { continue; }
             let j = n * (close * 1.25); self.men[i].v += -j * w; self.men[k].v += j * (1.0 - w);
-            if ha || hb { let (by, on, dir) = if ha && (!hb || self.men[i].v.len() > self.men[k].v.len()) { (i, k, n) } else { (k, i, -n) }; if close * self.men[by].card.weight / self.men[on].card.weight > 5.0 { self.knock(on, dir, close); self.say(Tell::Check, close, by); } else { self.say(Tell::Bump, close, by); } }
-            else if foe && close > 15.0 { self.men[i].go(Act::Reel); self.men[k].go(Act::Reel); for q in [i, k] { if self.holder == Some(q) { self.loose(q, n * 2.0); } } self.say(Tell::Bump, close, i); }
+            if ha || hb { let (by, on, dir) = if ha && (!hb || self.men[i].v.len() > self.men[k].v.len()) { (i, k, n) } else { (k, i, -n) }; if !keeper && close * self.men[by].card.weight / self.men[on].card.weight > 5.0 { self.knock(on, dir, close); self.say(Tell::Check, close, by); } else { self.say(Tell::Bump, close, by); } }
+            else if foe && !keeper && close > 15.0 { self.men[i].go(Act::Reel); self.men[k].go(Act::Reel); for q in [i, k] { if self.holder == Some(q) { self.loose(q, n * 2.0); } } self.say(Tell::Bump, close, i); }
             else if close > 3.0 { self.say(Tell::Bump, close, i); }
         } }
         for m in self.men.iter_mut() { let (d, inw) = wall(m.p); if d < 0.52 { m.p += inw * (0.52 - d); } } // nobody is squeezed through the boards
@@ -201,7 +247,7 @@ impl Game {
         if self.holder == Some(i) { self.loose(i, dir * 3.0); }
         let m = &mut self.men[i]; let back = dir.dot(V2::turned(m.face)) < 0.0; m.v += dir * (hard * 0.25); m.go(Act::Down { back }); m.push = 0.0; if i == self.you { self.aim = None; } self.say(Tell::Fall, hard, i);
     }
-    fn loose(&mut self, i: usize, push: V2) { let v = self.men[i].v * 0.6 + push + v2(self.dice.both(), self.dice.both()) * 1.6; self.puck.v = v3(v.x, 0.0, v.y); self.gone(i); self.men[i].rest = 30; }
+    pub fn loose(&mut self, i: usize, push: V2) { let v = self.men[i].v * 0.6 + push + v2(self.dice.both(), self.dice.both()) * 1.6; self.puck.v = v3(v.x, 0.0, v.y); self.gone(i); self.men[i].rest = 30; }
     // ---------------------------------------------------------------- the puck
     pub fn on_stick(&self, i: usize) -> V2 {
         let m = &self.men[i]; let f = V2::turned(m.face); let l = f.left(); let quick = (m.v.len() / 9.0).min(1.0);
@@ -209,25 +255,34 @@ impl Game {
         let sway = (m.beat * 2.0 * PI).sin() * 0.13 * quick; m.p + f * (1.48 + 0.06 * quick) + l * (0.30 * m.side + sway)
     }
     fn puck_moves(&mut self) {
+        if let Some(i) = self.holder && self.men[i].role == 0 { self.puck.p = self.in_glove(i); self.puck.v = v3(0.0, 0.0, 0.0); self.puck.tilt = 0.0; return; }
         if let Some(i) = self.holder {
+            // carried into the goalkeeper
+            let at = self.puck.flat(); if let Some(k) = (0..self.men.len()).find(|k| self.men[*k].role == 0 && self.men[*k].team != self.men[i].team && (self.men[*k].p - at).len() < 0.46) { let out = (at - self.men[k].p).unit(); self.loose(i, out * 2.5); self.say(Tell::Save, 6.0, k); return; }
             let to = self.on_stick(i); let at = self.puck.flat(); let n = at.mix(to, 0.45) + self.men[i].v * (TICK * 0.55); let mut n = if (n - to).len() > 0.8 { to + (n - to).unit() * 0.8 } else { n };
             let (d, inw) = wall(n); if d < SIZE { n += inw * (SIZE - d); }
             // carried over the line: that counts too
             for s in [-1.0f32, 1.0] { if (n.x * s) > GOAL && (at.x * s) <= GOAL && n.y.abs() < POST - 0.03 { self.puck.p = v3(n.x, 0.0, n.y); self.puck.v = v3(s * 2.0, 0.0, 0.0); self.puck.netted = s as i8; self.gone(i); self.goal(s as i8); return; } }
             let v = (n - at) * (1.0 / TICK); self.puck.p = v3(n.x, self.puck.p.y * 0.6, n.y); self.puck.v = v3(v.x, 0.0, v.y); self.puck.turned += (v.dot(V2::turned(self.men[i].face).left())) * 0.05; self.puck.spin = 0.0; self.puck.tilt *= 0.8;
         } else {
-            let mut t = std::mem::take(&mut self.touch); self.puck.step(TICK, &mut t); for (q, hard) in t.drain(..) { if let Touch::Goal(s) = q { self.goal(s); } else { self.told.push((Tell::Puck(q), hard, 0)); } } self.touch = t;
+            let was = self.puck.p; let mut t = std::mem::take(&mut self.touch); self.puck.step(TICK, &mut t); let scored = self.puck.netted; if scored != 0 && self.pause == 0 { self.puck.netted = 0; } for k in 0..self.men.len() { if self.men[k].role == 0 && self.holder.is_none() { crate::keeper::stop(self, k, was); } } let stopped = self.holder.is_some() || (self.puck.p.x.abs() < GOAL && scored != 0); if !stopped { self.puck.netted = scored; self.bodies_stop(was); } else { t.retain(|q| !matches!(q.0, Touch::Goal(_))); } for (q, hard) in t.drain(..) { if let Touch::Goal(s) = q { self.goal(s); } else { self.told.push((Tell::Puck(q), hard, 0)); } } self.touch = t;
             // nothing happens any more: once more from the middle
-            let far = self.men.iter().filter(|m| m.standing()).map(|m| (m.p - self.puck.flat()).len()).fold(99.0, f32::min); if self.puck.p.x.abs() > GOAL && self.puck.v.len() < 0.4 && far > 0.6 && self.pause == 0 { self.stuck += 1; } else { self.stuck = 0; } if self.stuck > 60 * 12 { self.pause = 1; self.stuck = 0; }
+            let far = self.men.iter().filter(|m| m.standing()).map(|m| (m.p - self.puck.flat()).len()).fold(99.0, f32::min); if self.puck.p.x.abs() > GOAL && self.puck.v.len() < 0.4 && far > 0.6 && self.pause == 0 { self.stuck += 1; } else { self.stuck = 0; } if self.stuck > 60 * 12 { self.pause = 1; self.spot = v2(0.0, 0.0); self.stuck = 0; }
         }
     }
+    /// a hard puck does not go through people
+    fn bodies_stop(&mut self, was: V3) {
+        let v = self.puck.pace(); let pace = v.len(); if pace < 10.0 || self.puck.netted != 0 { return; } let (a, b) = (v2(was.x, was.z), self.puck.flat()); let w = b - a; let n = w.dot(w).max(1e-6);
+        for k in 0..self.men.len() { let m = &self.men[k]; if m.role == 0 || k == self.last || m.rest > 0 || self.to == Some(k) || m.team == self.men[self.last].team { continue; } let t = ((m.p - a).dot(w) / n).clamp(0.0, 1.0); let d = a + w * t - m.p; if d.len() > 0.32 || self.puck.p.y > if m.standing() { 1.3 } else { 0.4 } { continue; }
+            self.men[k].rest = 12; if self.dice.next() > 0.6 { continue; } let out = if d.len() > 0.02 { d.unit() } else { -v.unit() }; let q = v * -0.12 + out * (pace * 0.16) + self.men[k].v * 0.5; self.puck.v = v3(q.x, self.puck.v.y.min(0.0), q.y); self.puck.p.x = a.x; self.puck.p.z = a.y; self.shot += 1; self.to = None; self.quick = false; self.say(Tell::Block, pace, k); return; }
+    }
     fn goal(&mut self, s: i8) {
-        if self.pause > 0 { return; } let t = if s > 0 { 0 } else { 1 }; self.score[t] += 1; self.pause = 200; self.aim = None; self.say(Tell::Goal(s), 1.0, self.last);
-        for m in self.men.iter_mut() { if m.team == t as u8 && m.standing() { m.go(Act::Joy); } }
+        if self.pause > 0 { return; } self.spot = v2(0.0, 0.0); let t = if s > 0 { 0 } else { 1 }; self.score[t] += 1; self.pause = 200; self.aim = None; self.say(Tell::Goal(s), 1.0, self.last);
+        for m in self.men.iter_mut() { if m.team == t as u8 && m.standing() && m.role != 0 { m.go(Act::Joy); } }
     }
     fn catch(&mut self, i: usize) {
         if self.men[i].armed > 0 && self.men[i].free() { // straight on into the goal
-            self.holder = Some(i); let to = self.target(i); let from = self.puck.p; self.men[i].wind = 22; self.men[i].armed = 0; let f = v2(to.x, to.z) - self.men[i].p; self.men[i].face = f.angle(); self.let_fly(i, from, to, 31.0); self.men[i].go(Act::Shot); self.say(Tell::Slap, 31.0, i); return;
+            self.holder = Some(i); let to = self.target(i); let from = self.puck.p; self.men[i].wind = 22; self.men[i].armed = 0; let f = v2(to.x, to.z) - self.men[i].p; self.men[i].face = f.angle(); self.let_fly(i, from, to, 31.0); self.quick = true; self.men[i].go(Act::Shot); self.say(Tell::Slap, 31.0, i); return;
         }
         self.holder = Some(i); self.to = None; self.last = i; self.men[i].back = false; self.puck.v = v3(0.0, 0.0, 0.0); if self.men[i].act == Act::Stop { self.men[i].go(Act::Free); } self.say(Tell::Pick, 1.0, i); if self.men[i].team == 0 { self.take(i); }
     }
@@ -236,14 +291,14 @@ impl Game {
         if self.holder.is_none() {
             if self.puck.netted != 0 || self.puck.p.y > 1.0 { return; } let mut best = None; let mut near = f32::MAX;
             for (i, m) in self.men.iter().enumerate() {
-                if m.rest > 0 || !m.standing() || matches!(m.act, Act::Wind | Act::Shot | Act::Pass | Act::Reel | Act::Joy) { continue; }
+                if m.role == 0 || m.rest > 0 || !m.standing() || matches!(m.act, Act::Wind | Act::Shot | Act::Pass | Act::Reel | Act::Joy) { continue; }
                 let d = (at - reach(m)).len().min((at - m.p).len() * 0.8); let mine = self.to == Some(i); let pace = (self.puck.pace() - m.v).len(); let r = if mine { 1.5 } else if m.act == Act::Poke { 1.45 } else if pace > 24.0 { 0.45 } else { 1.05 }; if d < r && d < near { near = d; best = Some(i); }
             }
             if let Some(i) = best { self.catch(i); } return;
         }
-        let h = self.holder.unwrap(); let (team, hands) = (self.men[h].team, self.men[h].card.hands);
+        let h = self.holder.unwrap(); if self.men[h].role == 0 { return; } let (team, hands) = (self.men[h].team, self.men[h].card.hands);
         for i in 0..self.men.len() {
-            let m = &self.men[i]; if m.team == team || !m.standing() || m.rest > 0 { continue; } let d = (at - reach(m)).len(); let body = (self.men[h].p - m.p).len(); let front = wrap((at - m.p).angle() - m.face).abs() < 1.2; let act = m.act; let t = m.t; let skill = m.card.hands;
+            let m = &self.men[i]; if m.team == team || m.role == 0 || !m.standing() || m.rest > 0 { continue; } let d = (at - reach(m)).len(); let body = (self.men[h].p - m.p).len(); let front = wrap((at - m.p).angle() - m.face).abs() < 1.2; let act = m.act; let t = m.t; let skill = m.card.hands;
             match act {
                 Act::Poke if (3..14).contains(&t) && d < 1.35 && front => { if self.dice.next() < 0.13 + 0.1 * skill { let dir = (at - self.men[i].p).unit(); self.loose(h, dir * 3.5); self.men[i].rest = 0; self.say(Tell::Pick, 1.0, i); return; } }
                 Act::Hook if body < 1.9 && front => { let m = &mut self.men[h]; m.v = m.v * (1.0 - 3.4 * TICK); if t > 6 && self.dice.next() < 0.012 { self.loose(h, v2(0.0, 0.0)); return; } }

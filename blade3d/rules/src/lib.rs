@@ -1,6 +1,6 @@
 //! Between the game (core/) and Godot: takes the stick and the buttons, gives places, bones and what happened.
 use godot::{classes::RenderingServer, prelude::*};
-use rink_core::{body::*, game::*, math::*, puck::Touch};
+use rink_core::{bot, body::*, game::*, math::*, puck::Touch};
 
 struct Rink;
 #[gdextension]
@@ -8,22 +8,34 @@ unsafe impl ExtensionLibrary for Rink {}
 
 #[derive(GodotClass)]
 #[class(base=RefCounted)]
-struct Rules { g: Game, bodies: Vec<Body>, joints: Joints }
+struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool }
 fn vec(v: V3) -> Vector3 { Vector3::new(v.x, v.y, v.z) }
 /// from the figure's axes (z up, looking along -y) to Godot's
 fn turned_over(v: V3) -> Vector3 { Vector3::new(v.x, v.z, -v.y) }
 
 #[godot_api]
 impl IRefCounted for Rules {
-    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len()]; Rules { g, bodies, joints: Joints::new(&POWER) } }
+    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len()]; Rules { g, bodies, joints: Joints::new(&POWER), watch: false } }
 }
 #[godot_api]
 impl Rules {
     #[func] fn start(&mut self, mates: i64, foes: i64) { let score = self.g.score; self.g = Game::new(mates as usize, foes as usize); if mates < 0 { self.g.score = score; } self.bodies = vec![Body::new(); self.g.men.len()]; }
+    /// whole teams, with goalkeepers or without
+    #[func] fn teams(&mut self, ours: i64, theirs: i64, keepers: bool) { self.g = Game::teams(ours as usize, theirs as usize, keepers); self.bodies = vec![Body::new(); self.g.men.len()]; }
+    #[func] fn role(&self, i: i64) -> i64 { self.g.men[i as usize].role as i64 }
+    /// waiting for a face-off
+    #[func] fn drawing(&self) -> bool { self.g.draw > 0 }
+    #[func] fn saves(&self, t: i64) -> i64 { self.g.saves[t as usize] as i64 }
+    /// for pictures: a goalkeeper's save
+    #[func] fn save(&mut self, i: i64, kind: i64, x: f64, h: f64) { use rink_core::keeper::Kind::*; let k = [Fly, Kick(1), Kick(-1), Stack(1), Stack(-1), Glove, Block, Body, Stick(1), Stick(-1), Dive][kind as usize]; self.g.men[i as usize].act = Act::Save(k); self.g.men[i as usize].t = 0; self.g.men[i as usize].guard.aim_at(x as f32, h as f32); }
+    /// every match its own luck
+    #[func] fn luck(&mut self, n: i64) { self.g.dice = Dice((n as u32).wrapping_mul(2654435761) ^ 0x5bd1e995 | 1); for _ in 0..4 { self.g.dice.next(); } if self.g.full { self.g.drop_puck(); } }
+    /// the computer plays your man too: to look on
+    #[func] fn look_on(&mut self, on: bool) { self.watch = on; }
     #[func] fn restart(&mut self) { self.g.drop_puck(); }
     /// time passes. stick: x along the rink, y across; held: 1 A, 2 B, 4 C
     #[func] fn run(&mut self, dt: f64, stick: Vector2, held: i64) {
-        self.g.run(dt as f32, Pad { stick: v2(stick.x, stick.y), held: held as u8 });
+        let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; self.g.run(dt as f32, pad);
         for i in 0..self.g.men.len() { let (p, f) = self.g.place(i); let puck = (self.g.holder == Some(i)).then(|| self.g.puck_at()); self.bodies[i].step(&self.g.men[i], p, f, puck, self.g.left, dt as f32, &POWER, &self.joints); }
     }
     #[func] fn count(&self) -> i64 { self.g.men.len() as i64 }
@@ -59,12 +71,12 @@ impl Rules {
         let mut o = PackedFloat32Array::new(); let puck = self.g.puck.p;
         for (t, how, who) in self.g.told.drain(..) {
             let m = &self.g.men[who.min(self.g.men.len() - 1)]; let mut at = v3(m.p.x, 0.0, m.p.y);
-            let k = match t { Tell::Puck(q) => { if who == 0 || q != Touch::Board { at = puck; } match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21 };
+            let k = match t { Tell::Puck(q) => { if who == 0 || q != Touch::Board { at = puck; } match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25 };
             for v in [k as f32, how, who as f32, at.x, at.y, at.z] { o.push(v); }
         } o
     }
     /// for trying things: puts a skater somewhere
-    #[func] fn put(&mut self, i: i64, at: Vector2, face: f64, v: Vector2) { let m = &mut self.g.men[i as usize]; m.p = v2(at.x, at.y); m.face = face as f32; m.drive = m.face; m.v = v2(v.x, v.y); m.was = (m.p, m.face); }
+    #[func] fn put(&mut self, i: i64, at: Vector2, face: f64, v: Vector2) { self.g.draw = 0; for m in self.g.men.iter_mut() { if m.act == Act::Draw { m.act = Act::Free; } } let m = &mut self.g.men[i as usize]; m.p = v2(at.x, at.y); m.face = face as f32; m.drive = m.face; m.v = v2(v.x, v.y); m.was = (m.p, m.face); }
     #[func] fn give(&mut self, i: i64) { if i < 0 { self.g.holder = None; self.g.puck.p = v3(28.0, 0.0, 11.0); self.g.puck.v = v3(0.0, 0.0, 0.0); } else { self.g.holder = Some(i as usize); if self.g.men[i as usize].team == 0 { self.g.you = i as usize; } let p = self.g.on_stick(i as usize); self.g.puck.p = v3(p.x, 0.0, p.y); } self.g.puck.netted = 0; self.g.puck_was = self.g.puck.p; }
     #[func] fn fall(&mut self, i: i64, back: bool) { let m = &mut self.g.men[i as usize]; m.act = Act::Down { back }; m.t = 0; }
     #[func] fn stuck_limbs(&self) -> f64 { self.bodies.iter().map(|b| b.short).fold(0.0, f32::max) as f64 }

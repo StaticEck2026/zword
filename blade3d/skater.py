@@ -5,7 +5,7 @@ import numpy as np
 from math import *
 from clay import *
 COL=dict(jersey=0x1c4fb8,jersey2=0xf2f5fa,red=0xd4213a,navy=0x14214a,pants=0x182650,pants2=0x1f3064,sock=0x1c4fb8,helmet=0x1c4fb8,helmet2=0x173f96,dark=0x10131c,skin=0xd9a07c,skin2=0xb97a5a,beard=0x4a2c1c,lip=0xa85c4c,eye=0xf4f4f0,iris=0x1b2430,brow=0x3c2418,
-    glove=0x1c4fb8,glove2=0xf2f5fa,palm=0xb9a68a,boot=0x14171f,boot2=0x2b303c,lace=0xe9edf2,holder=0xf1f4f8,steel=0xb9c4cf,shaft=0x20242e,shaft2=0xd4213a,tape=0xeceff2,tape2=0x15171c,visor=0x9fc4d8,cage=0xd6dde4,number=0xffffff,crest=0xffffff)
+    glove=0x1c4fb8,glove2=0xf2f5fa,palm=0xb9a68a,boot=0x14171f,boot2=0x2b303c,lace=0xe9edf2,holder=0xf1f4f8,steel=0xb9c4cf,shaft=0x20242e,shaft2=0xd4213a,tape=0xeceff2,tape2=0x15171c,visor=0x9fc4d8,cage=0xd6dde4,pad=0xf2f5fa,pad2=0x1c4fb8,number=0xffffff,crest=0xffffff)
 # measures of the kinds: how tall and wide things are
 KIND=dict(
  pro=dict(hip=1.00,knee=.565,ankle=.165,hx=.105,kx=.125,ax=.13,waist=1.14,chest=1.38,neck=1.575,head=1.735,sx=.205,sh=1.515,arm=(.300,.270),spread=.62,hs=1.0,body=1.,sleeve=1.,leg=1.,glove=1.,skate=1.,stick=1.),

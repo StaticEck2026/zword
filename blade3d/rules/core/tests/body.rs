@@ -10,16 +10,18 @@ pub fn blade(b: &Body) -> V3 { let s = b.bones[17]; s.1 + s.0 * v3(0.0, -0.19 * 
     }
     println!("blade to puck: {:.3} on average, {:.3} at worst", sum / n, worst); assert!(sum / n < 0.16 && worst < 0.45);
 }
-#[test] fn wild_but_whole() {
-    let j = Joints::new(&POWER); let mut d = Dice(4711); let mut g = Game::new(1, 2); let mut bodies = vec![Body::new(); 4]; let mut last = vec![Body::new().bones; 4]; let mut p = Pad::default(); let (mut jerk, mut what) = (0.0f32, String::new()); let mut low = 0.0f32; let mut count = 0; let mut short = 0.0f32;
-    for t in 0..60 * 60 * 6 {
+fn wild(name: &str, mut g: Game, seed: u32, minutes: u32, most: i32) {
+    let j = Joints::new(&POWER); let mut d = Dice(seed); let men = g.men.len(); let mut bodies = vec![Body::new(); men]; let mut last = vec![Body::new().bones; men]; let mut p = Pad::default(); let (mut jerk, mut what) = (0.0f32, String::new()); let mut low = 0.0f32; let mut count = 0; let mut short = 0.0f32;
+    for t in 0..60 * 60 * minutes {
         if d.next() < 0.05 { p.stick = V2::turned(d.next() * 6.283); } if d.next() < 0.08 { p.held = (d.next() * 8.0) as u8; } g.step(p);
-        for i in 0..4 {
+        for i in 0..men {
             let m = &g.men[i]; let was = bodies[i].pose; bodies[i].step(m, m.p, m.face, (g.holder == Some(i)).then_some(g.puck.p), 0.0, TICK, &POWER, &j); let b = &bodies[i]; assert!(b.pose.iter().all(|v| v.is_finite()), "{was:?}"); short = short.max(b.short);
             for k in 0..18 { let q = b.bones[k]; assert!(q.1.len() < 4.0 && (q.0.0.cross(q.0.1).dot(q.0.2) - 1.0).abs() < 0.02, "bone {} broken", BONES[k]); let s = (q.1 - last[i][k].1).len(); if s > 0.3 { count += 1; if count < 12 { println!("  jerk {s:.2} {} {:?} {} has {} side {:.1} grip {:.2} blade {:.2} {:.2} {:.2} top {:.2} {:.2} {:.2}", BONES[k], m.act, m.t, g.holder == Some(i), m.side, b.pose[30], b.pose[27], b.pose[28], b.pose[29], b.pose[24], b.pose[25], b.pose[26]); } } if s > jerk && t > 5 { jerk = s; what = format!("{} {:?} {}", BONES[k], m.act, m.t); } low = low.min(q.1.z); }
             last[i] = b.bones;
         }
         g.told.clear();
     }
-    println!("{count} jerks; fastest bone in one tick {jerk:.3} m ({what}); lowest joint {low:.3}; limbs short by {short:.3}"); assert!(low > -0.05 && count < 15 && jerk < 0.5);
+    println!("{name}: {count} jerks; fastest bone in one tick {jerk:.3} m ({what}); lowest joint {low:.3}; limbs short by {short:.3}"); assert!(low > -0.05 && count < most && jerk < 0.5);
 }
+#[test] fn wild_but_whole() { wild("few", Game::new(1, 2), 4711, 6, 15); }
+#[test] fn whole_teams() { let r: Vec<_> = (1..=4).map(|k| std::thread::spawn(move || wild("teams", Game::teams(5, 5, true), k * 811, 6, 45))).collect(); for q in r { q.join().unwrap(); } }

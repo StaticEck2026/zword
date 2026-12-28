@@ -1,7 +1,8 @@
 extends Node3D
 # The game as it is seen and heard. What happens is decided in Rust (rules/); here it gets a camera, a sound and some snow.
 const CAMS := ["CLASSIC", "SIDE ON", "CLOSE UP"]
-const TRACKS := 1400
+const SIDES := [["5 ON 5", 5, 5], ["4 ON 4", 4, 4], ["3 ON 3", 3, 3], ["YOU ALONE", 1, 0]]
+const TRACKS := 2400
 var r: Object
 var hud: Control
 var men: Node3D
@@ -23,8 +24,11 @@ var snow := []
 var voices := []
 var snd := {}
 var hall: AudioStreamPlayer
-var mates := 1
-var foes := 1
+var side := 0 # which of SIDES
+var keepers := true
+var step := 0.0 # exact steps for films
+var luck := -1 # the same match again, for tests and films
+var own := [] # so many mates and opponents instead, for tests and films
 var paused := false
 var fly := []
 
@@ -50,12 +54,15 @@ func _ready() -> void:
 	tracks = MultiMesh.new(); tracks.transform_format = MultiMesh.TRANSFORM_3D; tracks.use_colors = true; var q := PlaneMesh.new(); q.size = Vector2(0.022, 1.0); var qm := StandardMaterial3D.new(); qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; qm.vertex_color_use_as_albedo = true; q.material = qm; tracks.mesh = q; tracks.instance_count = TRACKS
 	for i in TRACKS: tracks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)); tracks.set_instance_color(i, Color(0, 0, 0, 0))
 	var tm := MultiMeshInstance3D.new(); tm.multimesh = tracks; tm.position.y = 0.003; tm.custom_aabb = AABB(Vector3(-32, -1, -14), Vector3(64, 2, 28)); add_child(tm)
-	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click"]: snd[n] = load("res://snd/%s.wav" % n)
+	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop"]: snd[n] = load("res://snd/%s.wav" % n)
 	for i in 14: var v := AudioStreamPlayer.new(); add_child(v); voices.append(v)
 	hall = AudioStreamPlayer.new(); var h: AudioStreamWAV = snd["hall"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); hall.stream = h; hall.volume_db = -22.0; add_child(hall); hall.play(); begin()
 
 func begin() -> void:
-	r.start(mates, foes); men.fill(r); feet = []
+	if own.size() == 2: r.start(own[0], own[1])
+	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
+	r.luck(randi() if luck < 0 else luck)
+	men.fill(r); feet = []
 	for s in snow: s.queue_free()
 	snow = []
 	for i in r.count():
@@ -76,7 +83,7 @@ func steer(s: Vector2) -> Vector2:
 
 func _process(dt: float) -> void:
 	if r == null: return
-	dt = minf(dt, 0.1); var main := get_parent(); hall.stream_paused = not hud.set_.sound
+	dt = minf(dt, 0.1) if step == 0.0 else step; var main := get_parent(); hall.stream_paused = not hud.set_.sound
 	if not paused and not main.looking:
 		r.run(dt, steer(hud.stick()), hud.held()); hear()
 	draw_all(dt)
@@ -107,6 +114,10 @@ func hear() -> void:
 			18: sound("horn", -7.0); hud.goal(int(how) if r.score(0) + r.score(1) > 0 else 0); hud.buzz(250)
 			19: sound("whistle", -9.0)
 			20: sound("click", -16.0)
+			22: sound("pad", far + clampf(how * 0.4 - 12.0, -12.0, -1.0), p); if you: hud.buzz(20)
+			23: sound("catch", far - 2.0, p)
+			24: sound("drop", -6.0)
+			25: sound("pad", far - 3.0, p * 1.15)
 		if k in [6, 7] and r.team(who) == 0: hud.shot(how * 3.6)
 
 func draw_all(dt: float) -> void:
@@ -133,9 +144,9 @@ func camera(dt: float) -> void:
 	var at: Vector3 = r.puck().origin; var h: int = r.holder(); var v: Vector3 = r.puck_speed(); var ahead := 0.0
 	if h >= 0: ahead = 2.6 if r.team(h) == 0 else -2.0
 	lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
-	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt)); focus.x = clampf(focus.x, -23.5, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j := Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake; var pos: Vector3; var see: Vector3; var fov: float
+	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j := Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake; var pos: Vector3; var see: Vector3; var fov: float
 	match view:
-		0: pos = Vector3(focus.x - 13.2, 10.6, focus.y * 0.92); see = Vector3(focus.x + 1.7, 0.5, focus.y * 0.96); fov = 35.0
+		0: pos = Vector3(focus.x - 16.3, 12.2, focus.y * 0.90); see = Vector3(focus.x + 1.0, 0.5, focus.y * 0.95); fov = 36.0
 		1: pos = Vector3(focus.x * 0.93, 12.4, 21.5); see = Vector3(focus.x * 0.97, 0.4, focus.y * 0.42 - 1.0); fov = 34.0
 		2:
 			var w: Vector3 = r.place(r.you()).origin.lerp(at, 0.25); pos = Vector3(maxf(w.x - 6.6, -29.0), 3.5, w.z * 0.94); see = Vector3(w.x + 3.2, 0.9, w.z); fov = 48.0

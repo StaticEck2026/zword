@@ -83,6 +83,7 @@ func _ready() -> void:
 	var e := WorldEnvironment.new(); e.environment = Environment.new(); e.environment.background_mode = Environment.BG_COLOR; e.environment.background_color = Color("0a0f20"); e.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.environment.ambient_light_color = Color(0.72, 0.8, 0.95); e.environment.ambient_light_energy = 0.62; add_child(e)
 	var a: Node3D = load("res://arena.glb").instantiate(); add_child(a); dress(a, false)
 	var b: Node3D = load("res://arena.glb").instantiate(); b.scale = Vector3(1, -1, 1); b.position.y = -0.004; add_child(b); dress(b, true)
+	for k in [a, b]: k.find_child("BigScreen").position.y += 3.0 # the camera of the game flies under it
 	seats(); cam = Camera3D.new(); cam.near = 0.1; cam.far = 220.0; add_child(cam); go(0, true); play = Node3D.new(); play.set_script(load("res://play.gd")); play.name = "Play"; add_child(play)
 
 func pick(i: int) -> void:

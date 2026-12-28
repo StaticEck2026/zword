@@ -30,3 +30,6 @@ x=t(2.5);h=sum(np.sin(2*np.pi*fr*k*x+k)*(1/k**.8) for fr in(233.1,277.2,349.2,46
 x=t(6.);a=band(noise(6.),40,420)+.35*np.sin(2*np.pi*59.9*x)+.2*np.sin(2*np.pi*120*x);k=int(R*.8);a[:k]=a[:k]*np.sqrt(np.linspace(0,1,k))+a[-k:]*np.sqrt(np.linspace(1,0,k));save("hall",a[:-k],.35,.0001)
 save("click",ring(.06,(880,1760),.012),.5,.01)
 print(sum(os.path.getsize("app/snd/"+f) for f in os.listdir("app/snd"))//1024,"kB")
+save("pad",hall(ring(.22,(96,151),.045)*1.2+band(noise(.22),110,1500)*env(.22,.002,.030)*2.2,.35,.6),.95)      # into the leg pads
+save("catch",hall(band(noise(.14),500,4200)*env(.14,.0007,.012)*3+ring(.14,(210,430),.02)*.8,.35,.6),.95)       # snaps into the glove
+save("drop",hall(ring(.09,(840,1490),.016)+band(noise(.09),400,3200)*env(.09,.001,.012),.45,.6),.7)             # the puck lands at a face-off

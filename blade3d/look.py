@@ -13,6 +13,7 @@ lamp((-2.6,-3.4,4.2),230,1.4,(1,.96,.9));lamp((3.4,1.6,3.6),210,1.2,(.8,.9,1));l
 me=bpy.data.meshes.new("floor");me.from_pydata([(-30,-30,0),(30,-30,0),(30,30,0),(-30,30,0)],[],[(0,1,2,3)]);o=bpy.data.objects.new("floor",me);sc.collection.objects.link(o);m=bpy.data.materials.new("floor");m.use_nodes=True;b=next(x for x in m.node_tree.nodes if x.type=="BSDF_PRINCIPLED");b.inputs["Base Color"].default_value=(.62,.72,.86,1);b.inputs["Roughness"].default_value=.18;me.materials.append(m)
 cd=bpy.data.cameras.new("c");co=bpy.data.objects.new("c",cd);sc.collection.objects.link(co);sc.camera=co
 VW=dict(front=(-.45,.10,5.2,.86,62),back=(2.6,.16,5.2,.86,62),side=(1.45,.08,5.2,.86,62),face=(-.45,.02,1.9,None,70),feet=(-.6,.25,1.7,.2,60),hands=(-.3,.2,1.8,-1,60),chest=(-.35,.05,2.2,-2,62),spine=(2.8,.1,2.4,-2,62),game=(0.4,.55,9.,.8,85))
+if n=="kp":VW.update(front=(-.45,.10,5.2,.86,58),face=(-.35,.02,2.2,None,70),hands=(-.3,.2,3.2,-1,50))
 for a in sys.argv[6:]:
     st,v=a.split(":")
     if st=="rest":

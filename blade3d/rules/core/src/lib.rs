@@ -5,4 +5,5 @@ pub mod rink;
 pub mod body;
 pub mod puck;
 pub mod bot;
+pub mod keeper;
 pub mod game;

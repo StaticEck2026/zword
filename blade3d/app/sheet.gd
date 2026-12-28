@@ -24,17 +24,30 @@ func say(what: String) -> Array: # stick, buttons by tick, how many ticks, every
 		"fallback": return [func(_t): return [z, 0], 150, 15, 1.2, 2.0, false, 0]
 		"fallfront": return [func(_t): return [z, 0], 150, 15, 1.2, 2.0, false, 0]
 		"stand": return [func(_t): return [z, 0], 40, 4, 0.5, 0.0, true, 20]
+		"kready": return [func(_t): return [z, 0], 60, 6, 0.35, 0.0, false, 0]
+		"draw": return [func(_t): return [z, 0], 60, 6, 0.9, 0.0, false, 0]
+	if what[0] == "k": return [func(_t): return [z, 0], 40, 4, float(what.get_slice("@", 1)) if "@" in what else 0.35, 0.0, false, 0]
 	return []
+const SAVES := {"kfly": [0, 0.3, 0.1], "kkickl": [1, 0.8, 0.2], "kkickr": [2, -0.8, 0.2], "kstackl": [3, 1.2, 0.2], "kstackr": [4, -1.2, 0.2], "kglove": [5, 0.95, 1.2], "kglove2": [5, 0.6, 0.7], "kblock": [6, -0.9, 1.15], "kbody": [7, 0.0, 1.0], "kstickl": [8, 0.6, 0.0], "kstickr": [9, -0.6, 0.0], "kdive": [10, 0.0, 0.0]}
 func _initialize() -> void:
 	a = load("res://main.tscn").instantiate(); root.add_child(a); await process_frame; await process_frame
-	var args := OS.get_cmdline_user_args(); var out := args[0]; r = ClassDB.instantiate("Rules"); a.set_process(false); if "men" in a and a.men: a.men.visible = false
+	var args := OS.get_cmdline_user_args(); var out := args[0]; r = ClassDB.instantiate("Rules"); a.process_mode = Node.PROCESS_MODE_DISABLED
+	for c in a.get_children():
+		if "tracks" in c: c.visible = false
+	# if "men" in a and a.men: a.men.visible = false
 	for c in a.find_children("*", "CanvasLayer", true, false): c.visible = false
 	men = Node3D.new(); men.set_script(load("res://men.gd")); a.add_child(men); cam = a.cam; puck = MeshInstance3D.new(); puck.mesh = CylinderMesh.new(); puck.mesh.top_radius = 0.052; puck.mesh.bottom_radius = 0.052; puck.mesh.height = 0.04; a.add_child(puck); var pm := StandardMaterial3D.new(); pm.albedo_color = Color(0.05, 0.05, 0.06); puck.material_override = pm
 	for w in args.slice(1):
-		var s := say(w); r.start(0, 0); men.fill(r); var back := w == "back"; r.put(0, Vector2(-16 if back else -8, 0), 0.0, Vector2(s[4], 0)); if s[5]: r.give(0)
-		else: r.give(-1)
+		var s := say(w); if w[0] == "k": r.teams(0, 0, true)
+		elif w == "draw": r.teams(1, 1, true)
+		else: r.start(0, 0)
+		men.fill(r); var back := w == "back"; if w[0] != "k" and w != "draw": r.put(0, Vector2(-16 if back else -8, 0), 0.0, Vector2(s[4], 0)); if s[5]: r.give(0)
+		elif w != "draw": r.give(-1)
 		if w == "stand": pass
 		for t in s[6]: r.run(D, Vector2(1, 0) if s[4] > 0 else (Vector2(-1, 0) if back else Vector2.ZERO), 0)
+		if w[0] == "k":
+			for t in 30: r.run(D, Vector2.ZERO, 0)
+		if SAVES.has(w.get_slice("@", 0)): var q: Array = SAVES[w.get_slice("@", 0)]; r.save(0, q[0], q[1], q[2])
 		if w.begins_with("fall"): r.fall(0, w == "fallback")
 		var sheet := Image.create(1600, 640, false, Image.FORMAT_RGB8); var n := 0; var worst := 0.0
 		for t in s[1]:
