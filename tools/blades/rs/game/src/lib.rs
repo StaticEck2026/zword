@@ -7,6 +7,7 @@ mod clock;
 mod names;
 mod screen;
 mod sound;
+pub mod skate;
 mod state;
 mod course;
 mod players;
@@ -19,9 +20,12 @@ pub use screen::{Screen, HEIGHT, WIDTH};
 pub use sound::{Sound, Synth};
 pub use state::{Figure, Game, Host, Input};
 /// Runs the game. Only comes back if the host never asks for another picture.
-pub fn play(host: alloc::boxed::Box<dyn Host>) {
+pub fn play(host: alloc::boxed::Box<dyn Host>) { play_as(host, true) }
+/// With the skating of the old game or the new one.
+pub fn play_as(host: alloc::boxed::Box<dyn Host>, smooth: bool) {
     let mut g = Game::new(host);
     g.fixes = true;
+    g.smooth = smooth;
     run(&mut g)
 }
 /// Every picture has one round of the game.
@@ -36,6 +40,7 @@ pub fn run(g: &mut Game) {
         }
         code::next_picture(g);
         g.placed.clear();
+        g.screen.skaters = [[-1.0, 0.0, 0.0]; 10];
         code::every_picture(g);
     }
 }

@@ -4,11 +4,14 @@ extern crate alloc;
 pub mod art;
 pub mod rink;
 pub mod men;
+pub mod doll;
+pub mod body;
+pub mod layers;
 pub mod moves;
 pub mod board;
 pub mod view;
 pub mod scene;
-pub use blades_game::{play, Figure, Host, Input, Screen, Sound, Synth};
+pub use blades_game::{play, play_as, Figure, Host, Input, Screen, Sound, Synth};
 pub(crate) mod prelude {
     pub use alloc::{format, string::{String, ToString}, vec, vec::Vec};
     /// what numbers with a point can do without a system library

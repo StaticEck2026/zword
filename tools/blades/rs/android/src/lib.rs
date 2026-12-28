@@ -5,7 +5,7 @@ extern crate alloc;
 extern crate blades_copy;
 mod memory;
 use alloc::boxed::Box;
-use blades_look::{play, view::{Moment, View}, Figure, Host, Input, Screen, Sound, Synth};
+use blades_look::{layers::{ACROSS, BAR}, play, view::{Moment, View}, Figure, Host, Input, Screen, Sound, Synth};
 use core::ffi::{c_char, c_void};
 
 #[panic_handler]
@@ -37,7 +37,7 @@ const DRAWN: usize = 2; // the size it has: width, and above it the height
 const PADS: usize = 3;  // the buttons of the first pad, and above them those of the second
 const NEXT: usize = 4;  // how many samples the next picture should bring
 
-struct Device { env: Env, game: Object, show: *mut c_void, dots: *mut u32, samples: *mut i16, room: usize, wish: *mut i32, blue: bool, view: View, synth: Synth, wanted: usize, choosing: bool }
+struct Device { env: Env, game: Object, show: *mut c_void, dots: *mut u32, samples: *mut i16, room: usize, wish: *mut i32, list: *mut i32, blue: bool, view: View, synth: Synth, wanted: usize, choosing: bool }
 impl Host for Device {
     fn look(&mut self, ram: &mut [u8; 0x800]) { self.choosing = matches!(ram[0x18], 1 | 3) }
     fn figures(&mut self, placed: &[Figure], ram: &[u8; 0x800], screen: &Screen) {
@@ -50,10 +50,22 @@ impl Host for Device {
         if let Some((v, clocks)) = sound.voice.take() { self.synth.speak(v, clocks) }
         let n = self.wanted.min(self.room);
         let b = unsafe {
-            let p = &self.view.picture;
-            if !p.is_empty() {
-                let out = core::slice::from_raw_parts_mut(self.dots, p.len());
-                if self.blue { out.copy_from_slice(p) } else { for (o, &c) in out.iter_mut().zip(p) { *o = c & 0xff00_ff00 | (c & 255) << 16 | c >> 16 & 255 } }
+            let blue = self.blue;
+            let give = |at: usize, p: &[u32]| {
+                let out = core::slice::from_raw_parts_mut(self.dots.add(at), p.len());
+                if blue { out.copy_from_slice(p) } else { for (o, &c) in out.iter_mut().zip(p) { *o = c & 0xff00_ff00 | (c & 255) << 16 | c >> 16 & 255 } }
+            };
+            let p = &self.view.picture; let l = &self.view.parts;
+            self.list.write_volatile(l.on as i32);
+            if l.on {
+                // the parts one after the other, and where they belong: in 1024ths of a dot
+                let used = l.used().max(1); let n = l.sprites.len().min(120); let f = |v: f32| (v * 1024.0) as i32;
+                let mut at = 0; for q in [&l.ground[..], &l.front[..], &l.bar[..], &l.sheet[..(used * ACROSS) as usize]] { give(at, q); at += q.len() }
+                for (i, v) in [l.w, l.h, l.x, l.y, f(l.from.0), f(l.from.1), f(l.to.0), f(l.to.1), BAR, used, n as i32].into_iter().enumerate() { self.list.add(1 + i).write_volatile(v) }
+                for (i, s) in l.sprites[..n].iter().enumerate() { for (k, v) in [s.ax, s.ay, s.w, s.h, f(s.x0), f(s.y0), f(s.x1), f(s.y1)].into_iter().enumerate() { self.list.add(16 + i * 8 + k).write_volatile(v) } }
+                self.wish.add(DRAWN).write_volatile(self.view.wide | self.view.high << 16);
+            } else if !p.is_empty() {
+                give(0, p);
                 self.wish.add(DRAWN).write_volatile(self.view.wide | (p.len() as i32 / self.view.wide) << 16);
             }
             for i in 0..n { *self.samples.add(i) = (self.synth.sample() * 32000.0) as i16 }
@@ -73,13 +85,14 @@ impl Host for Device {
     }
 }
 
-/// `dots`: room for 640 x 280 pixels; `samples`: 16 bit samples; `wish`: 8 numbers; all direct buffers.
+/// `dots`: room for all parts of a picture; `list`: 1024 numbers, where they belong; `samples`: 16 bit samples; `wish`: 8 numbers; all direct buffers.
 #[no_mangle]
-pub unsafe extern "C" fn Java_blades_steel_Game_play(env: Env, game: Object, dots: Object, samples: Object, wish: Object, room: i32, rate: i32, blue_first: u8) {
+pub unsafe extern "C" fn Java_blades_steel_Game_play(env: Env, game: Object, dots: Object, samples: Object, wish: Object, list: Object, room: i32, rate: i32, blue_first: u8) {
     let class = java!(env, GET_OBJECT_CLASS, fn(Object) -> Object, game);
     let show = java!(env, GET_METHOD_ID, fn(Object, *const c_char, *const c_char) -> *mut c_void, class, c"show".as_ptr(), c"(I)I".as_ptr());
     let at = |o: Object| unsafe { java!(env, GET_DIRECT_BUFFER_ADDRESS, fn(Object) -> *mut c_void, o) };
     let (dots, samples, wish) = (at(dots) as *mut u32, at(samples) as *mut i16, at(wish) as *mut i32);
-    if show.is_null() || dots.is_null() || samples.is_null() || wish.is_null() { return }
-    play(Box::new(Device { env, game, show, dots, samples, room: room as usize, wish, blue: blue_first != 0, view: View::new(), synth: Synth::new(rate as f64), wanted: rate as usize / 60, choosing: false }))
+    let list = at(list) as *mut i32; let mut view = View::new(); view.whole = false;
+    if list.is_null() || show.is_null() || dots.is_null() || samples.is_null() || wish.is_null() { return }
+    play(Box::new(Device { env, game, show, dots, samples, room: room as usize, wish, list, blue: blue_first != 0, view, synth: Synth::new(rate as f64), wanted: rate as usize / 60, choosing: false }))
 }

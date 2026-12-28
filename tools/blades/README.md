@@ -9,3 +9,10 @@ A native Rust version of the NES game (Europe; no emulator) with a new widescree
 - `art/moves.py` holds these twenty movements as poses. The jointed figure that wears them (`art/doll.py`) is put together from the game's own dots and is therefore not here.
 - `art/` draws rink, people, boards and letters by code; `art/pack.py` writes it all into `rs/look/data/art.dat`.
 - `rs/bench` plays with random keys and keeps pictures; `CROP=dir` keeps a strip of every new movement, `MOVES=1` lists them.
+
+## Movement (0.3)
+
+`hook.py` (after `gen_rs.py`) hands the skating of the ten men to `rs/game/src/skate.rs`: pushes, glide, edges and brakes
+after measurements of a later hockey game; switched off, the game still equals the original. The figures are drawn while playing
+by a jointed skater (`rs/look/src/doll.rs`, `body.rs`; keys from `art/poses.py`), and `layers.rs` keeps every picture in
+parts with positions finer than a dot, which `Game.java` puts together for each picture of the screen (60, 90, 120 or 144 a second).
