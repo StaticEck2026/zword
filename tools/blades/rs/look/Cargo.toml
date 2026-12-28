@@ -1,0 +1,8 @@
+[package]
+name = "blades_look"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+blades_game = { path = "../game" }
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+libm = "0.2"

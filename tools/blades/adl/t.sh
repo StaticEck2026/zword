@@ -1,0 +1,3 @@
+cd ${BLADES:-.}/adl; CP=stubs_c:tc:../rs/target/apk/work/classes:$(ls rob/lib/*.jar | tr '\n' ':')android-all-14.jar
+unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+exec timeout ${TM:-110} java -Xmx3g -Djava.library.path=$PWD/jl -Drobolectric.offline=true -Drobolectric.dependency.dir=$PWD/allj -Drobolectric.usePreinstrumentedJars=false -Dout=$PWD/shots -Dwant=$PWD/want.ppm --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.io=ALL-UNNAMED --add-opens java.base/java.net=ALL-UNNAMED --add-opens java.base/java.security=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED --add-opens java.base/jdk.internal.access=ALL-UNNAMED --add-opens java.desktop/java.awt.font=ALL-UNNAMED -Xcheck:jni -cp $CP blades.steel.One $1

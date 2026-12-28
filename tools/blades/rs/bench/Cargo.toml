@@ -1,0 +1,7 @@
+[package]
+name = "blades_bench"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+blades_game = { path = "../game" }
+blades_look = { path = "../look" }

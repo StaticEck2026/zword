@@ -1,0 +1,313 @@
+//! The new picture: as wide and high as the screen, one dot for one dot of the game.
+#[allow(unused_imports)] use crate::prelude::*;
+use crate::board::{Board, Canvas, Match, TEAMS};
+use crate::men::{Men, Paint, Sheet, TV};
+use crate::rink::{Mood, Rink, TALL, WIDE};
+use blades_game::{Figure, Screen};
+
+
+pub struct Moment<'a> { pub ram: &'a [u8; 0x800], pub screen: &'a Screen, pub placed: &'a [Figure] }
+#[derive(Clone, Copy, Default)]
+struct Away { f: Figure, age: u8 }
+pub struct View {
+    /// 256 to 640 dots wide, 240 to 280 high
+    pub wide: i32,
+    pub high: i32,
+    pub picture: Vec<u32>,
+    rink: Rink,
+    men: Men,
+    pub moves: crate::moves::Moves,
+    board: Board,
+    scenes: crate::scene::Scenes,
+    away: [Away; 32],
+    feet: [(i32, i32); 32],
+    joy: [i32; 2],
+    game: Match,
+    pub now: i32,
+    /// the corner of the rink that is shown
+    pub corner: (i32, i32),
+    screen: i32,
+    dark: i32,
+}
+fn blend(a: u32, b: u32, k: u32) -> u32 { let f = |s: u32| ((a >> s & 255) * (256 - k) + (b >> s & 255) * k) >> 8 << s; f(16) | f(8) | f(0) }
+/// the colour that stands for a team: that of the shirts, if it is not too pale
+fn shirt(a: u8, b: u8) -> u8 { let v = TV[b as usize & 63]; if (v >> 16) + (v >> 8 & 255) + (v & 255) > 560 || v == 0 { a } else { b } }
+/// 1 the shot at the goal, 2 the fight
+fn close(m: &Moment) -> usize { if !matches!(m.ram[0x18], 2 | 5 | 7) { return 0 } match m.ram[0x30] { 0x10 => 2, 0x0d | 0x11 | 0x12 => 1, _ => 0 } }
+impl View {
+    pub fn new() -> View {
+        View { wide: 400, high: 240, picture: Vec::new(), rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
+    }
+    pub fn show(&mut self, m: &Moment) {
+        self.now += 1;
+        self.picture.resize((self.wide * self.high) as usize, 0);
+        let r = m.ram;
+        let cam = r[0x40] as i32 | (r[0x41] as i32) << 8;
+        let light = m.screen.shown & 0x18 != 0;
+        let (rink, rows) = if matches!(r[0x18], 0 | 2 | 5 | 6 | 7) { self.rink.shown(&m.screen.map, cam) } else { (false, 0) };
+        let rink_now = rink;
+        // how bright the game shows its picture: the light grey of the ice goes 10, 00, 0f
+        let ring = !rink_now && close(m) == 2 && r[0x32] != 0;
+        let bright = if !light { 0 } else if ring { match m.screen.colours[1] { 0x20 | 0x30 => 256, 0x10 => 170, 0 => 90, _ => 0 } } else { match m.screen.colours[0] { 0x10 => 256, 0x20 | 0x30 => 256, 0 => 120, _ => 0 } };
+        self.dark = bright;
+        // the scenes seen close: the tiles of the penalty shot and of the fight lie in the map
+        let close = if rink || r[0x32] == 0 { 0 } else { close(m) };
+        if !rink { self.moves.forget() }
+        if rink { self.rink_scene(m, cam, r[0x42] as i32, rows) } else if close > 0 { self.close(m, close) } else { self.old(m, bright) }
+        if (rink || close > 0) && bright < 256 { for c in &mut self.picture { *c = blend(0, *c, bright as u32) } }
+        if m.screen.shown & 1 != 0 { for c in &mut self.picture { let v = ((*c >> 16 & 255) * 5 + (*c >> 8 & 255) * 9 + (*c & 255) * 2) >> 4; *c = v << 16 | v << 8 | v } }
+        for c in &mut self.picture { *c |= 0xff00_0000 }
+    }
+    fn follow(&mut self, m: &Moment) {
+        let (r, c) = (m.ram, &m.screen.colours);
+        let g = &mut self.game;
+        g.now = self.now;
+        g.teams = [r[0x2a], r[0x2b]];
+        if c[0] == 0x10 && r[0x32] == 0 { g.colours = [shirt(c[17], c[18]), shirt(c[21], c[22])] }
+        let new = [r[0x7e5], r[0x7e9]];
+        g.scored = if r[0x30] == 8 { Some(r[0x6c] as usize & 1) } else { None };
+        g.score = new;
+        g.time = [r[0xc0], r[0xc1], r[0xc2], r[0xc3]];
+        g.period = r[0x34] + 1;
+        for s in 0..2 {
+            let to = if g.scored == Some(s) { 256 } else if r[0x30] == 0x0f || r[0x30] == 0x0e { 150 } else { 0 };
+            self.joy[s] += ((to - self.joy[s]) / if to > 0 { 6 } else { 40 }) + (to - self.joy[s]).signum();
+        }
+    }
+    fn rink_scene(&mut self, m: &Moment, cam: i32, vy: i32, rows: i32) {
+        self.follow(m);
+        let (w, h, r) = (self.wide, self.high, m.ram);
+        let vx = (cam + 128 - w / 2).clamp(0, WIDE - w);
+        let cy = vy; // where the game's own picture has its corner
+        let vy = (vy - (h - 240) / 2).clamp(0, TALL - h);
+        self.corner = (vx, vy);
+        if matches!(r[0x30], 1 | 2 | 0) { self.rink.fresh() }
+        // who is where: from the game's list, and those it left out because they were outside the old picture
+        for a in &mut self.away { a.age = a.age.saturating_add(1) }
+        let mut all: Vec<(Figure, i32, i32)> = Vec::new();
+        for f in m.placed {
+            match f.kind {
+                0 => all.push((*f, f.x as i32 + cam, f.y as i32 + cy)),
+                2 => { let k = f.slot as usize & 31; let id = if f.id != 0 { f.id } else { self.away[k].f.id }; self.away[k] = Away { f: Figure { id, x: (f.x as i32 + cam) as i16, y: (f.y as i32 + cy) as i16, ..*f }, age: 0 } }
+                _ => {}
+            }
+        }
+        for a in &self.away { if a.age < 4 && a.f.id != 0 && !all.iter().any(|q| q.0.slot == a.f.slot) { all.push((a.f, a.f.x as i32, a.f.y as i32)) } }
+        // the game counts across the edge of the old picture
+        for q in &mut all { if q.0.kind == 0 && q.1 - cam > 250 { } }
+        all.sort_by_key(|q| (q.2, q.0.slot));
+        // what the new movements make of it
+        let puck = all.iter().find(|q| q.0.slot == 0).map(|q| (q.1, q.2));
+        let lit = all.iter().filter(|q| q.0.look & 3 == 3 && (1..=10).contains(&q.0.slot)).fold(0, |v, q| v | 1 << (q.0.slot - 1));
+        self.moves.watch(r, puck, lit);
+        // marks of the skates
+        self.rink.freeze(self.now);
+        for &(f, x, y) in &all {
+            if (1..=12).contains(&f.slot) {
+                let k = f.slot as usize;
+                let (ox, oy) = self.feet[k];
+                if (ox, oy) != (x, y) && (ox - x).abs() + (oy - y).abs() < 12 && (self.now / 14 + k as i32) % 3 != 0 { let s = if self.now & 1 != 0 { -2 } else { 2 }; self.rink.mark(x + s, y - 1) }
+                self.feet[k] = (x, y);
+            }
+        }
+        self.rink.ground(0, &mut self.picture, w, h, vx, vy);
+        let of = |i: usize| TV[self.game.colours[i] as usize & 63];
+        let mood = Mood { home: of(0), away: of(1), joy: self.joy, now: self.now };
+        self.rink.people(0, &mut self.picture, w, h, vx, vy, &mood);
+        let mut line = format!("{} {} - {} {}", TEAMS[self.game.teams[0] as usize & 7], self.game.score[0], self.game.score[1], TEAMS[self.game.teams[1] as usize & 7]);
+        let mut c = 0xffb030;
+        if self.game.scored.is_some() { line = "GOAL!".to_string(); if self.now / 8 % 2 == 0 { c = 0xffffff } }
+        self.board.band(&mut Canvas { dots: &mut self.picture, w, h }, &line, vx, vy, self.now, c);
+        self.rink.over(&mut self.picture, w, h, vx, vy, true);
+        let paints = self.paints(m);
+        for pass in 0..2 {
+            for &(f, x, y) in &all {
+                let new = if (1..=10).contains(&f.slot) { self.moves.sheet(f.slot as usize - 1) } else { None };
+                let Some((s, turned)) = new.or(self.men.sheet(f.id as usize).map(|s| (s, f.look & 0x40 != 0))) else { continue };
+                let (sx, sy) = (x - vx, y - vy);
+                let man = (1..=12).contains(&f.slot);
+                // the one you steer: the game lets him blink; here his edge lights up
+                let lit = f.look & 3 == 3 && man;
+                let p = &paints[if (0x57..=0x5e).contains(&f.id) || f.slot == 0 { 0 } else if lit { r[0x444 + f.slot as usize] as usize & 1 } else { f.look as usize & 3 }];
+                if pass == 0 { if f.slot != 0 && f.id != 0x2a && f.look & 0x20 == 0 { mirror(&mut self.picture, (w, h), s, sx, sy, turned, p, &self.rink, vx, vy) } }
+                else { if lit { shine(&mut self.picture, (w, h), s, sx, sy, turned) }
+                    put(&mut self.picture, (w, h), s, sx, sy, turned, p, if f.look & 0x20 != 0 { Some((&self.rink, vx, vy)) } else { None }) }
+            }
+        }
+        self.rink.over(&mut self.picture, w, h, vx, vy, false);
+        // what the referee calls
+        if matches!(r[0x36], 0x81 | 0x82) && r[0x1a] & 0x10 == 0 {
+            let s = if r[0x36] == 0x81 { "ICING!" } else { "PENALTY!" };
+            let n = self.board.long(s);
+            let (x, y) = (r[0x324] as i32 + cam - vx, (r[0x312] as i32).max(0x40) - 0x26 + cy - vy);
+            self.board.cry(&mut Canvas { dots: &mut self.picture, w, h }, s, (x - n / 2).clamp(2, w - n - 2), y, 0xffd838);
+        }
+        self.screen = if rows > 0 { (self.screen + 8).min(rows * 8) } else { (self.screen - 12).max(0) };
+        if self.screen > 0 { self.big_screen(m, 320 - vx, 63 - vy) }
+        else if matches!(r[0x18], 2 | 5) { let g = self.game; self.board.score(&mut Canvas { dots: &mut self.picture, w, h }, &g) }
+    }
+    /// The shot at the goal and the fight: the same moment, but the whole width of the hall
+    fn close(&mut self, m: &Moment, k: usize) {
+        self.follow(m);
+        let (w, h) = (self.wide, self.high);
+        let vx = self.rink.places[k].w / 2 - w / 2;
+        let left = (w - 256) / 2;
+        self.rink.ground(k, &mut self.picture, w, h, vx, 0);
+        let c = &m.screen.colours;
+        let mood = Mood { home: TV[self.game.colours[0] as usize & 63], away: TV[self.game.colours[1] as usize & 63], joy: if k == 2 { [90, 90] } else { [self.joy[0].max(30), self.joy[1].max(30)] }, now: self.now };
+        self.rink.people(k, &mut self.picture, w, h, vx, 0, &mood);
+        let p = |a: u8, b: u8| self.men.paint(a, b, false);
+        let (man, plates) = if k == 1 { self.scenes.shooter(m) } else { (None, false) };
+        for f in m.placed.iter().rev().filter(|f| f.kind == 1) {
+            if man.is_some() && f.y > 150 { continue }
+            let Some(s) = self.men.sheet(256 + f.id as usize) else { continue };
+            let q = if k == 2 { let i = 16 + (f.look as usize & 1) * 4; p(c[i + 1], c[i + 2]) } else { p(c[17], c[18]) };
+            put(&mut self.picture, (w, h), s, f.x as i32 + left, f.y as i32, f.look & 0x40 != 0, &q, None);
+        }
+        if k == 1 {
+            if plates { let to = ((w - 256) / 4).min(left - 2).max(0); let mut o = Canvas { dots: &mut self.picture, w, h }; self.scenes.plate(&mut o, m, 1, 80, to); self.scenes.plate(&mut o, m, 177, 78, w - to - 86) }
+            if let Some(mut s) = man {
+                let q = p(c[5], c[6]);
+                // his shadow
+                for j in 0..s.h { for i in 0..s.w { let d = &mut s.dots[(j * s.w + i) as usize]; if *d == 31 { *d = 0; let (x, y) = (left + s.ox + i, s.oy + j); if x >= 0 && x < w && y < h { let g = &mut self.picture[(y * w + x) as usize]; *g = blend(*g, 0x405880, 90) } } } }
+                put(&mut self.picture, (w, h), &s, left, 0, false, &q, None);
+                for f in m.placed.iter().filter(|f| f.kind == 1 && f.y > 150) { if let Some(s) = self.men.sheet(256 + f.id as usize) { put(&mut self.picture, (w, h), s, f.x as i32 + left, f.y as i32, f.look & 0x40 != 0, &q, None) } }
+            }
+        } else { self.power(m) }
+    }
+    /// how much each of the two can still take
+    fn power(&mut self, m: &Moment) {
+        crate::scene::back(m.screen, &mut self.scenes.dots);
+        let lit = |c: usize| (48..56).any(|y| (c * 8..c * 8 + 8).any(|x| self.scenes.dots[y * 256 + x] & 3 != 0));
+        let n = [(6..13).filter(|c| lit(*c)).count() as i32, (19..26).filter(|c| lit(*c)).count() as i32];
+        let (w, h, g, b) = (self.wide, self.high, self.game, &self.board);
+        let mut o = Canvas { dots: &mut self.picture, w, h };
+        let (x, y) = (w / 2 - 95, 4);
+        o.plate(x, y, 190, 22, [0x262c48, 0xa8b4cc, 0x10121e]);
+        o.fill(x + 2, y + 2, 186, 18, 0x0c0e1a);
+        for s in 0..2 {
+            let c = crate::men::tones(TV[g.colours[s] as usize & 63]);
+            let name = TEAMS[g.teams[s] as usize & 7];
+            let a = if s == 0 { x + 4 } else { x + 190 - 4 - 76 };
+            o.fill(a, y + 3, 76, 7, c[1]);
+            b.text(&mut o, name, if s == 0 { a + 3 } else { a + 73 - b.long(name) }, y + 4, 0xf4f6fa);
+            for k in 0..5 {
+                let q = if s == 0 { a + 62 - k * 15 + 1 } else { a + k * 15 };
+                let on = k < n[s];
+                o.fill(q, y + 12, 13, 6, if !on { 0x241418 } else if n[s] < 3 { 0xff4038 } else { 0xffb030 });
+                if on { o.fill(q, y + 12, 13, 1, 0xffe890) }
+            }
+        }
+        b.text(&mut o, "VS", w / 2 - b.long("VS") / 2, y + 8, 0xffd838);
+    }
+    fn paints(&self, m: &Moment) -> [Paint; 4] {
+        let c = &m.screen.colours;
+        let p = |k: usize| self.men.paint(c[16 + k * 4 + 1], c[16 + k * 4 + 2], false);
+        [p(0), p(1), p(2), self.men.paint(self.game.colours[0], c[18], true)]
+    }
+    /// The big screen comes down on its ropes and shows what the game shows there.
+    fn big_screen(&mut self, m: &Moment, x: i32, y: i32) {
+        let down = self.screen >= 152;
+        let y = y - if down { 0 } else { 160 - self.screen };
+        let (w, h, now) = (self.wide, self.high, self.now);
+        let mut o = Canvas { dots: &mut self.picture, w, h };
+        let (a, b, lw, lh) = (x + 10, y + 4, 172, 126);
+        for k in [30, lw - 32] { for j in 0..b { o.fill(a + k, j, 2, 1, if (j - b) & 3 < 2 { 0x8c96b0 } else { 0x545c7a }) } }
+        // its shadow on the ice
+        for j in 0..lh { for i in 0..lw { let (p, q) = (a + i + 6, b + j + 7); if (p + q) & 1 == 0 && (i > lw - 8 || j > lh - 9) && p < w && p >= 0 { let c = o.at(p, q); o.dot(p, q, blend(c, 0x5a7098, 150)) } } }
+        o.plate(a, b, lw, lh, [0x3c4460, 0xa8b4cc, 0x10121e]);
+        o.plate(a + 3, b + 3, lw - 6, lh - 6, [0x1a1e34, 0x10121e, 0x6c7896]);
+        o.fill(a + 6, b + 6, lw - 12, lh - 12, 0x080a12);
+        for (p, q) in [(1, 1), (lw - 2, 1), (1, lh - 2), (lw - 2, lh - 2)] { o.dot(a + p, b + q, 0xdfe7f2) }
+        // lamps running round
+        for k in 0..42 { let lit = (k + now / 6) % 4 == 0; o.fill(a + 2 + k * 4, b + 1, 2, 1, if lit { 0xffe890 } else { 0x7c5c20 }); o.fill(a + 2 + k * 4, b + lh - 2, 2, 1, if lit { 0xffe890 } else { 0x7c5c20 }) }
+        let Some(old) = &m.screen.old else { return };
+        for j in 0..112 { for i in 0..158 {
+            let (p, q) = (a + 7 + i, b + 7 + j);
+            let c = if down && (5..153).contains(&i) && (5..97).contains(&j) { match TV[old[((49 + j) * 256 + 49 + i) as usize] as usize & 63] { 0xffffff => 0xffd060, 0xababab => 0xffb030, c => c } } else { 0 };
+            if c != 0 { o.dot(p, q, c) } else if (i & 1) + (j & 1) == 0 { o.dot(p, q, 0x141828) }
+        } }
+    }
+    /// The hall in the evening: rink and people, but dark, behind titles and menus
+    fn hall(&mut self, dark: u32) {
+        let (w, h) = (self.wide, self.high);
+        let vx = (420 - w / 2 + ((self.now as f32 / 260.0).sin() * 60.0) as i32).clamp(0, WIDE - w);
+        self.rink.ground(0, &mut self.picture, w, h, vx, 0);
+        self.rink.people(0, &mut self.picture, w, h, vx, 0, &Mood { home: 0x2848a8, away: 0xc02838, joy: [20, 20], now: self.now });
+        self.board.band(&mut Canvas { dots: &mut self.picture, w, h }, "BLADES OF STEEL", vx, 0, self.now, 0xffb030);
+        // two lamps wander over the ice
+        let t = self.now as f32 / 90.0;
+        let lamps = [(w as f32 * (0.5 + 0.38 * t.sin()), 150.0 + 40.0 * (t * 0.7).cos()), (w as f32 * (0.5 + 0.38 * (t * 0.8 + 2.4).sin()), 150.0 + 40.0 * (t * 0.6 + 1.0).cos())];
+        for y in 0..h { for x in 0..w {
+            let near = lamps.iter().map(|(a, b)| { let (p, q) = ((x as f32 - a) / 74.0, (y as f32 - b) / 34.0); p * p + q * q }).fold(9.0, f32::min);
+            let k = if near < 0.8 || near < 1.0 && (x + y) & 1 == 0 { dark + 60 } else { dark };
+            let c = &mut self.picture[(y * w + x) as usize];
+            *c = blend(0x0a1030, *c, k.min(256));
+        } }
+    }
+    /// everything else: titles and menus
+    fn old(&mut self, m: &Moment, _bright: i32) {
+        let (w, h, r) = (self.wide, self.high, m.ram);
+        let top = (h - 240) / 2;
+        let left = (w - 256) / 2;
+        let Some(o) = &m.screen.old else { return };
+        // one colour all over: the game shows nothing
+        let first = o[256 * 8 + 8];
+        if o.iter().all(|c| *c == first) { self.picture.fill(TV[first as usize & 63]); return }
+        let dark = o.iter().filter(|c| **c == 0x0f).count();
+        if r[0x18] == 4 && r[0x32] == 0 {
+            self.hall(150);
+            let cam = r[0x40] as i32 | (r[0x41] as i32) << 8;
+            let own: Vec<bool> = (0..32 * 30).map(|i| self.rink.own(&m.screen.map, (i % 32 * 8 + cam) >> 3, i / 32)).collect();
+            self.scenes.windows(&mut Canvas { dots: &mut self.picture, w, h }, m, left, top, own);
+            let k = match m.screen.colours[0] { 0x11 => 256, 1 => 128, 0x0f => 0, _ => 256 };
+            if k < 256 { for c in &mut self.picture { *c = blend(0, *c, k) } }
+            return
+        }
+        if dark > 24000 {
+            self.hall(96);
+            self.scenes.title(&mut Canvas { dots: &mut self.picture, w, h }, m, left, top);
+            return
+        }
+        self.picture.fill(if dark > 9000 { 0 } else { TV[m.screen.colours[0] as usize & 63] });
+        for y in 0..240 { for x in 0..256 { let q = x + left; if q >= 0 && q < w { self.picture[((y + top) * w + q) as usize] = TV[o[(y * 256 + x) as usize] as usize & 63] } } }
+    }
+}
+pub fn put(out: &mut [u32], (w, h): (i32, i32), s: &Sheet, x: i32, y: i32, turned: bool, p: &Paint, behind: Option<(&Rink, i32, i32)>) {
+    let x = if turned { x - s.w - s.ox } else { x + s.ox };
+    let y = y + s.oy;
+    for j in (-y).max(0)..s.h.min(h - y) { for i in (-x).max(0)..s.w.min(w - x) {
+        let c = s.dots[(j * s.w + if turned { s.w - 1 - i } else { i }) as usize];
+        if c == 0 { continue }
+        if let Some((r, vx, vy)) = behind { let (a, b) = (x + i + vx, y + j + vy); if a < 0 || a >= WIDE || b < 0 || b >= TALL || r.places[0].what[(b * WIDE + a) as usize] & 16 == 0 { continue } }
+        out[((y + j) * w + x + i) as usize] = p[c as usize]
+    } }
+}
+/// a light edge round a figure
+fn shine(out: &mut [u32], (w, h): (i32, i32), s: &Sheet, x: i32, y: i32, turned: bool) {
+    let x = if turned { x - s.w - s.ox } else { x + s.ox };
+    let y = y + s.oy;
+    for j in 0..s.h { for i in 0..s.w {
+        if matches!(s.dots[(j * s.w + if turned { s.w - 1 - i } else { i }) as usize], 0 | 28..=30) { continue }
+        for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { let (p, q) = (x + i + a, y + j + b); if p >= 0 && p < w && q >= 0 && q < h { out[(q * w + p) as usize] = 0xffe050 } }
+    } }
+}
+/// the lower part of a figure once more, upside down in the ice, every other dot
+#[allow(clippy::too_many_arguments)]
+fn mirror(out: &mut [u32], (w, h): (i32, i32), s: &Sheet, x: i32, y: i32, turned: bool, p: &Paint, r: &Rink, vx: i32, vy: i32) {
+    let x = if turned { x - s.w - s.ox } else { x + s.ox };
+    let foot = y + s.oy + s.foot;
+    for k in 0..s.foot.min(14) {
+        let yy = foot + k;
+        if yy < 0 || yy >= h { continue }
+        for i in 0..s.w {
+            let xx = x + i;
+            if xx < 0 || xx >= w || (xx + vx + yy + vy) & 1 != 0 { continue }
+            let c = s.dots[((s.foot - 1 - k) * s.w + if turned { s.w - 1 - i } else { i }) as usize];
+            let (a, b) = (xx + vx, yy + vy);
+            if matches!(c, 0 | 28..=30) || a < 0 || a >= WIDE || b >= TALL || r.places[0].what[(b * WIDE + a) as usize] & 16 == 0 { continue }
+            let q = &mut out[(yy * w + xx) as usize];
+            *q = blend(*q, p[c as usize], 96 - k as u32 * 3)
+        }
+    }
+}

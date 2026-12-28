@@ -1,0 +1,101 @@
+"""What is round the ice: glass, near boards, benches, steps; and where the people sit."""
+from rink import *
+from PIL import Image,ImageDraw
+def poly(pts):
+    im=Image.new("1",(W,H));ImageDraw.Draw(im).polygon(pts,fill=1);return np.array(im)
+def line(*pts):
+    im=Image.new("1",(W,H));ImageDraw.Draw(im).line(pts,fill=1);return np.array(im)
+def goal(o,x,y,flip):
+    "the net: the frame in red, the mesh in white strings"
+    f=(lambda p:[(831-a,b) for a,b in p]) if flip else (lambda p:p);X=831-x if flip else x
+    F1,F0,N1,N0=(98,114),(98,133),(87,139),(87,162);s=lambda m,c:o.__setitem__(m,N[c])
+    inn=poly(f([F1,F0,(88,133),(88,137)]));s(inn,"net_k");s(inn&((X+y)%3==0),"net_d")
+    top=poly(f([F1,(89,113),(82,118),(77,128),(79,137),N1]));side=poly(f([N1,(79,137),(77,146),(72,153),(72,159),(76,162),N0]))
+    s(top,"net");s(top&(((X+y)%4==0)|((X-y)%4==0)),"net_l");s(side,"net_s");s(side&(((X+y)%4==0)|((X-y)%4==0)),"net_l")
+    e=line(*f([(89,113),(82,118),(77,128),(79,137),(77,146),(72,153),(72,159),(76,162)]));s(e,"net_d");s(line(*f([(79,137),N1])),"net_d")
+    s(line(*f([(76,162),N0])),"red_d");s(line(*f([(88,162),(87,162)])),"red_d")
+    for a in((F1,F0),(N1,N0)):s(line(*f(list(a))),"red");s(line(*f([(p+1,q) for p,q in a])),"red_d")
+    s(line(*f([F1,N1])),"red");s(line(*f([(F1[0]-1,F1[1]),(N1[0]-1,N1[1])])),"red_l");s(line(*f([F1,(89,113)])),"red")
+def finish():
+    g=paint();o,y,x,ice,board,up,near,r=[g[k] for k in "o y x ice board up near r".split()];s=lambda m,c:o.__setitem__(m,N[c]);seat=np.zeros((H,W),"u1")
+    goal(o,x,y,0);goal(o,x,y,1)
+    stand=~ice&~board&(up!=16);far=stand&(y<near)|(stand&(y<250))
+    # concrete steps, one row of seats every nine dots
+    s(stand,"night");s(stand&(y%9==8),"step");s(stand&(y%9==0),"line");seat[stand]=1
+    # stairs between the blocks
+    ST=[44,116,204,300,532,628,716,788]
+    for a in ST:
+        k=stand&(np.abs(x-a)<4)&(y<250);s(k,"step");s(k&(y%3==0),"step_l");s(k&(y%3==0)&(np.abs(x-a)==3),"kick");seat[k]=2
+    # the board of lights under the roof
+    k=y<9;s(k,"line");s(k&(y==8),"rail");s(k&(y==0),"step");seat[k]=3
+    # glass above the far boards
+    gl=(up>=17)&(up<=31)&(y<near)&~((x>=352)&(x<480));hi=15
+    ed=up==31;s(gl&ed,"glass_l");p=gl&(x%32==0);s(p,"post");s(gl&(x%32==1)&~ed,"glass");seat[gl&(ed|(x%32<2))]=0
+    q=(x+y*1)%64;sh=gl&((q>10)&(q<16)|(q>18)&(q<21))&((x+y*3)%4==0)&~p&~ed;s(sh,"glass");seat[sh]=0
+    # benches: white wall, team colour, floor; between them the way in
+    b0=(x>=352)&(x<480)&(y>=33)&(y<48);seat[b0]=0
+    s(b0,"dark");s(b0&(y==33),"post");s(b0&(y==34),"grey_d")
+    for a,b_ in((354,385),(447,478)):
+        k=b0&(x>=a)&(x<b_);s(k&(y>34),"night");s(k&(y>=44),"wood");s(k&(y==44),"wood_l");s(k&(y==47),"wood_d");seat[k&(y<48)]=4
+    for c_ in(401,431):
+        k=b0&(np.abs(x-c_)<=13);s(k,"grey");s(k&(np.abs(x-c_)==13),"grey_k");d=b0&(np.abs(x-c_)<=10)&(y>=36+(np.abs(x-c_)>8));s(d,"line");s(d&(np.abs(x-c_)<=8)&(y>=38),"night");s(d&(np.abs(x-c_)<=6)&(y>=40),"rubber");s(d&(np.abs(x-c_)<=6)&(y==40),"lamp");s(d&(np.abs(x-c_)<=5)&(y>=41)&((x+y)%2==0),"step_l")
+    s(b0&(np.abs(x-415.5)<2),"grey_k")
+    # the two doors in the boards
+    for a in(392,424):
+        k=(x>=a)&(x<a+16)&(y>=50)&(y<62);s(k,"grey_d");s(k&(x>a)&(x<a+15)&(y>50),"white");s(k&(x>a+2)&(x<a+13)&(y>51)&(y<59),"blue" if a<400 else "red");s(k&(x==a+12)&(y==55),"ady");s(k&(y>=59),"kick")
+    # near boards seen from behind
+    n=~ice&(y>=near)&(y<near+17)&(x>=25)&(x<807);d=y-near;seat[n]=0
+    for i,c in enumerate("cap_l cap line blue_l blue blue blue blue blue blue_d blue_d blue_d blue_d line grey_k step line".split()):s(n&(d==i),c)
+    k=n&(d>=3)&(d<13)&((x-16)%40==0)&(x>60)&(x<772);s(k,"blue_d");s(n&(d>=4)&(d<13)&((x-16)%40==1)&(x>60)&(x<772),"blue_l")
+    # glass in the near corners, in front of the players
+    over=np.zeros((H,W),"u1");cg=(y<near)&(y>=near-21)&((x<112)|(x>719))&ice&(x>=26)&(x<806);v=lambda m,c:over.__setitem__(m,N[c])
+    v(cg&(y==near-21),"glass_l");v(cg&((x==111)|(x==720)|(x==60)|(x==771)|(x==38)|(x==793)),"post")
+    q=(x+y)%48;v(cg&((q>6)&(q<13)|(q>16)&(q<19))&((x+y*3)%4==0)&(over==0),"ice_w");v(cg&(y>=near-3)&((x+y)%2==0),"glass_l")
+    g["over"]=over;g["seat"]=seat;return g
+PEOPLE=r"""
+sit|..hhh..|.hhhhh.|.hsssh.|.seses.|..sss..|.ccccc.|ccccccc|cdcccdc|sdcccds
+sit2|.......|..hhh..|.hhhhh.|.hsssh.|.seses.|..sss..|.ccccc.|ccccccc|sdcccds
+up|s.hhh.s|chhhhhc|chsssht|cseses.c|c.sss.c|ccccccc|.ccccc.|.dcccd.|.dcccd.
+clap|..hhh..|.hhhhh.|.hsssh.|.seses.|..sss..|.ccccc.|ccssscc|cdsssdc|.dcccd.
+shout|..hhh..|.hhhhh.|.hsssh.|.seses.|..sms..|.ccccc.|ccccccc|cdcccdc|sdcccds
+cap|..ccc..|.ccccc.|.ssssw.|.seses.|..sss..|.ccccc.|ccccccc|cdcccdc|sdcccds
+back|..hhh..|.hhhhh.|.hhhhh.|.hhhhh.|..hhh..|.ccccc.|ccccccc|cdcccdc|cdcccdc
+backup|s.hhh.s|shhhhhs|chhhhhc|chhhhhc|c.hhh.c|ccccccc|.ccccc.|.dcccd.|.dcccd.
+bench|.......|..hhh..|.hhhhh.|.hhhhh.|.sssss.|..sss..|.ccccc.|ccdcdcc|cccgccc
+flag|..hhh.w|.hhhhhw|.hsssaaa|.sesaaa|..ssaaa|.ccccaw|cccccsw|cdcccc.|sdcccd."""
+def people():
+    D_={}
+    for l in PEOPLE.strip().split("\n"):
+        n,*q=l.split("|");D_[n]=np.array([list((e+".......")[:7]) for e in q])
+    return D_
+HAIR="7c4c20 3c2414 181420 d8a848 a83c18 8c8c98".split();SKIN="f8c090 d89060 8c5430 f8d0a8".split();CLOTH="c02838 2848a8 e8e8f0 30805c e8b830 6c3c90 484c5c d86820 78a0d0".split()
+def hexc(s):return np.array([int(s[i:i+2],16) for i in(0,2,4)])
+def seats(g,seed=8):
+    "x, y, hair, skin, cloth (9 home, 10 away), kind"
+    r=np.random.default_rng(seed);S=g["seat"];L=[]
+    for j in range(-1,31):
+        yy=8+j*9;off=(j%2)*4
+        for xx in range(-4+off,W,8):
+            q=S[max(yy,0):yy+9,max(xx,0):xx+7]
+            if q.size==0 or (q==1).sum()<18 or (q==2).any() or (q==3).any() or (q==4).any():continue
+            if yy>262:kind=2
+            else:kind=0
+            if r.random()<.05:continue
+            fan=r.random();c=(9 if xx<416 else 10) if fan<.42 else int(r.integers(0,9));L.append((xx,yy,int(r.choice(6,p=[.3,.2,.2,.14,.08,.08])),int(r.choice(4,p=[.45,.25,.15,.15])),c,kind|(int(r.random()<.12)<<4)))
+    for a in(355,363,371,379,448,456,464,472):L.append((a-1 if a>400 else a-1,37,0,int(r.integers(0,4)),9 if a<416 else 10,1))
+    return L
+def crowd(img,g,L,home,away,t=0,cheer=0):
+    P_=people();S=g["seat"];r=np.random.default_rng(3+t)
+    for xx,yy,h_,s_,c,k in L:
+        cl=hexc(CLOTH[c]) if c<9 else hexc(home if c==9 else away);kind=k&3;q=r.random()
+        n="bench" if kind==1 else ("backup" if q<cheer else "back") if kind==2 else "up" if q<cheer*.8+.03 else "clap" if q<.12+cheer*.2 else "cap" if k>>4 else "sit2" if q>.75 else "shout" if q<.2 else "sit"
+        a=P_[n];far=.80 if yy<30 or xx<20 or xx>812 else .92 if yy<40 else 1
+        if kind==2:far=.62
+        C_={"h":hexc(HAIR[h_]) if kind!=1 else cl*.8,"s":hexc(SKIN[s_]),"c":cl,"d":cl*.62,"e":hexc("302018"),"m":hexc("802020"),"w":hexc("f0f0f8"),"t":cl,"a":cl,"g":hexc("e8e8f0")}
+        for i in range(9):
+            for j in range(7):
+                v=a[i,j];Y,X=yy+i,xx+j
+                if v!="." and 0<=Y<H and 0<=X<W and S[Y,X]in(1,4):img[Y,X]=C_[v]*far
+if __name__=="__main__":
+    g=finish();L=seats(g);print(len(L));im=np.array(PAL,"u1")[g["o"]];crowd(im,g,L,"c02838","2848a8",0,0);k=g["over"]>0;im[k]=np.array(PAL,"u1")[g["over"]][k]
+    I=Image.fromarray(im);I.save("rink.png");I.resize((1680,580),0).save("../v_k.png");I.crop((16,0,376,240)).resize((1800,1200),0).save("../v_k1.png");I.crop((290,0,650,240)).resize((1800,1200),0).save("../v_k2.png");I.crop((16,150,376,290)).resize((1800,700),0).save("../v_k3.png")
