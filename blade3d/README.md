@@ -12,6 +12,8 @@ The basis of a new 3D ice hockey game: an empty arena, modelled in Blender by sc
 * `skater.py`, `retro.py`, `marks.py` make the three skaters to choose from – pro (28,900 triangles), power (30,400), retro (1,700, with painted
   pixels) –, `rig.py` their bones and stances. `lineup.py build` writes `out/skater_KIND.blend` and `.glb`; `lineup.py W H SAMPLES view…` takes
   pictures of them on the ice, `look.py` of one alone.
+* `rules/` is the Rust library for the rules of the game, loaded by Godot (godot-rust). For now it only answers; the app shows bottom right
+  whether the device runs it. godot-rust 0.5.6 does not compile for 32-bit tablets, so the app is for 64-bit ones.
 * `app/` is the Godot project: the arena to look round in, with six cameras, a tour and the three skaters.
 * `try.gd` presses all buttons, drags and pinches in the packed app.
 * `build.sh` does everything in a row.

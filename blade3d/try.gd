@@ -5,6 +5,7 @@ func press(p: Vector2, i := 0) -> void:
 func _initialize() -> void:
 	var m: Node = load("res://main.tscn").instantiate(); root.add_child(m); for i in 6: await process_frame
 	var s := root.get_visible_rect().size; var ok := true
+	print("note ", m.find_child("Note", true, false).text)
 	print("starts with a skater ", m.round_it, " ", m.men.now == 0)
 	for i in 3:
 		await press(m.row.get_child(i).get_global_rect().get_center()); var good: bool = m.men.now == i and m.men.pairs[i][0][0].visible and not m.men.pairs[(i + 1) % 3][0][0].visible; ok = ok and good; print("skater ", i + 1, " ", good)

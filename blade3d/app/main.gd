@@ -27,6 +27,7 @@ var bar: HBoxContainer
 var men: Node3D
 var row: HBoxContainer
 var who: Label
+var rules: Object
 var round_it := false
 var az := 0.45
 var up := 0.10
@@ -100,6 +101,10 @@ func ui() -> void:
 	for i in 3: button(men.NAMES[i], row, 150).pressed.connect(meet.bind(i))
 	button("STANCE", row, 150).pressed.connect(func(): men.strike(men.stance + 1); meet(men.now))
 	who = Label.new(); who.set_anchors_preset(Control.PRESET_TOP_WIDE); who.offset_top = 90; who.offset_bottom = 120; who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; who.add_theme_font_size_override("font_size", 20); who.add_theme_color_override("font_outline_color", Color("0a0f20")); who.add_theme_constant_override("outline_size", 8); root.add_child(who)
+	# the rules of the game are a Rust library; until there is a game, the corner says whether this device runs them
+	if ClassDB.class_exists("Rules"): rules = ClassDB.instantiate("Rules")
+	var note := Label.new(); note.name = "Note"; note.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); note.offset_left = -324; note.offset_right = -24; note.offset_top = -44; note.offset_bottom = -14; note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; note.add_theme_font_size_override("font_size", 18); note.add_theme_color_override("font_outline_color", Color("0a0f20")); note.add_theme_constant_override("outline_size", 6)
+	note.text = "RUST RULES: OK" if rules != null and rules.tick() == 1 else "RUST RULES: NOT RUNNING"; root.add_child(note)
 	fps = Label.new(); fps.position = Vector2(24, 16); fps.add_theme_font_size_override("font_size", 20); fps.add_theme_color_override("font_color", Color(1, 1, 1, 0.75)); root.add_child(fps)
 
 func button(text: String, into: Control, wide: int) -> Button:

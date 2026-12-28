@@ -3,3 +3,5 @@ tex/
 v/
 app/.godot/
 *.apk
+app/lib/
+rules/target/
