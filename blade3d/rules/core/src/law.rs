@@ -8,6 +8,7 @@ pub const OFFSIDE: u8 = 0; pub const ICING: u8 = 1; pub const WASH: u8 = 2; pub 
 pub const HOOKING: u8 = 5; pub const HOLDING: u8 = 6; pub const TRIPPING: u8 = 7; pub const SLASHING: u8 = 8; pub const CROSS: u8 = 9; pub const ELBOW: u8 = 10; pub const HIGH: u8 = 11; pub const BOARDING: u8 = 12; pub const CHARGING: u8 = 13; pub const INTERFERENCE: u8 = 14; pub const ROUGHING: u8 = 15; pub const PENALTY_SHOT: u8 = 16;
 /// the whistle, one arm straight up: play is stopped
 pub const STOP: u8 = 17;
+pub const FIGHTING: u8 = 18;
 /// a man in the box, for what, and how much longer
 #[derive(Clone, Copy, Debug)]
 pub struct Serve { pub who: usize, pub foul: u8, pub left: u32 }
@@ -18,9 +19,11 @@ pub struct Solo { pub who: usize, pub t: u16, gone: u16 }
 pub struct Law {
     pub offside: bool, pub icing: bool, pub fouls: bool,
     /// a foul he has seen: who, what, for how long his arm has been up, on whom
-    pub wait: Option<(usize, u8, u16, usize)>, pub serving: Vec<Serve>, pub solo: Option<Solo>, shot_for: Option<usize>,
+    pub wait: Option<(usize, u8, u16, usize)>, pub serving: Vec<Serve>, pub solo: Option<Solo>,
+    /// two who have it out; who has a bone to pick with whom, and is he about to; how often so far, who won them
+    pub fights: bool, pub fight: Option<crate::fight::Fight>, pub grudge: Option<(usize, usize, u16)>, pub hot: bool, pub fought: u32, pub bouts: [u32; 2], shot_for: Option<usize>,
     /// what the last whistle was for, and whose fault
-    pub call: Option<(u8, usize)>, dump: Option<(u32, u8)>, iced: bool, was: f32, side: f32,
+    pub call: Option<(u8, usize)>, pub(crate) dump: Option<(u32, u8)>, pub(crate) iced: bool, was: f32, side: f32,
     /// fouls of each side, goals with a man more
     pub count: [u32; 2], pub power: [u32; 2],
 }
@@ -55,8 +58,8 @@ impl Game {
         let r = self.dice.next(); let (what, often) = if !had { (INTERFERENCE, 0.10) } else if self.men[on].act == Act::Boards && hard > 7.5 { (BOARDING, 0.22) } else if hard > 14.0 { (CHARGING, 0.07) } else { match self.men[by].act { Act::Hit(0) => if r < 0.6 { (CROSS, 0.13) } else { (HIGH, 0.13) }, Act::Hit(1) => (ROUGHING, 0.08), Act::Hit(_) => (ELBOW, 0.08), _ => return } }; self.foul(by, on, what, often);
     }
     /// the stick between his feet
-    pub(crate) fn trip(&mut self, by: usize, on: usize) { if !self.law.fouls || self.dice.next() > 0.14 { return; } if self.holder == Some(on) { self.loose(on, v2(0.0, 0.0)); } let m = &mut self.men[on]; m.go(Act::Down { back: false }); m.push = 0.0; self.say(Tell::Fall, 5.0, on); self.last = on; self.foul(by, on, TRIPPING, 1.0); }
-    fn whistle(&mut self, sign: u8, who: usize, spot: V2, wait: u16) { self.law.call = Some((sign, who)); self.law.dump = None; self.law.iced = false; let at = self.puck.flat(); self.official.go(Act::Sign(sign)); self.official.v = self.official.v * 0.4; if sign == OFFSIDE { self.official.face = if self.official.p.y < 0.0 { 1.57 } else { -1.57 }; } let _ = at; self.again(spot, wait); }
+    pub(crate) fn trip(&mut self, by: usize, on: usize) { if !self.law.fouls || self.dice.next() > 0.14 { return; } if self.holder == Some(on) { self.loose(on, v2(0.0, 0.0)); } let m = &mut self.men[on]; m.go(Act::Down { back: false }); m.push = 0.0; self.say(Tell::Fall, 5.0, on); self.last = on; self.temper(by, on, 6.0); self.foul(by, on, TRIPPING, 1.0); }
+    pub(crate) fn whistle(&mut self, sign: u8, who: usize, spot: V2, wait: u16) { self.law.call = Some((sign, who)); self.law.dump = None; self.law.iced = false; let at = self.puck.flat(); self.official.go(Act::Sign(sign)); self.official.v = self.official.v * 0.4; if sign == OFFSIDE { self.official.face = if self.official.p.y < 0.0 { 1.57 } else { -1.57 }; } let _ = at; self.again(spot, wait); }
     /// after every tick of play
     pub(crate) fn judge(&mut self) {
         let at = self.puck.flat(); let was = self.law.was; self.law.was = at.x; if self.pause > 0 || !self.full { return; }
@@ -99,10 +102,10 @@ impl Game {
     /// a goal with a man more lets one out again
     pub(crate) fn let_out(&mut self, t: usize) -> bool {
         self.law.wait = None; self.law.dump = None; self.law.iced = false; let other = 1 - t as u8; self.official.go(Act::Sign(GOAL_)); if !self.short(other) { return false; } self.law.power[t] += 1;
-        if let Some(s) = self.law.serving.iter().filter(|s| self.men[s.who].team == other).min_by_key(|s| s.left).copied() { self.law.serving.retain(|q| q.who != s.who); self.men[s.who].banned = false; self.places(other); } true
+        if let Some(s) = self.law.serving.iter().filter(|s| self.men[s.who].team == other && s.foul != FIGHTING).min_by_key(|s| s.left).copied() { self.law.serving.retain(|q| q.who != s.who); self.men[s.who].banned = false; self.places(other); } true
     }
     /// everybody back: the match or a period is over
-    pub(crate) fn all_out(&mut self) { self.law.wait = None; self.law.solo = None; self.law.dump = None; self.law.iced = false; self.law.call = None; if self.time.stage != Stage::Break { self.law.serving.clear(); for m in self.men.iter_mut() { if m.banned || m.act == Act::Boxed { m.banned = false; m.go(Act::Free); let (d, inw) = wall(m.p); if d < 0.6 { m.p += inw * (0.6 - d); } } } for t in 0..2 { self.places(t); } } }
+    pub(crate) fn all_out(&mut self) { self.law.wait = None; self.law.solo = None; self.law.fight = None; self.law.grudge = None; self.law.hot = false; self.law.dump = None; self.law.iced = false; self.law.call = None; if self.time.stage != Stage::Break { self.law.serving.clear(); for m in self.men.iter_mut() { if m.banned || m.act == Act::Boxed { m.banned = false; m.go(Act::Free); let (d, inw) = wall(m.p); if d < 0.6 { m.p += inw * (0.6 - d); } } } for t in 0..2 { self.places(t); } } }
     // ---------------------------------------------------------------- the box
     /// on his way there while the clock stands
     pub(crate) fn sent_off(&mut self, i: usize) -> V2 {

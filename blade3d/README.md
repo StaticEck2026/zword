@@ -4,7 +4,7 @@ The basis of a new 3D ice hockey game: an arena and players modelled in Blender 
 For now: whole matches of three periods with a clock, sudden-death overtime and a cup for the winners; five skaters and a goalkeeper a side (or 4, 3, or you
 alone), two lines that change on the fly over the boards, a crowd of about 9,500 that follows the puck and jumps up at goals, a referee who skates along, whistles, signals and drops the puck, offside, icing, penalties
 with the penalty box, power plays and penalty shots, an ice machine in the intervals, a red lamp and a siren at goals. 22 invented players with names, countries and
-twelve qualities each. Not yet: instant replay.
+twelve qualities each. After hard checks tempers rise and two of them may fight. Not yet: instant replay.
 
 How it plays: movement, turning, stopping, passing and shooting are tuned to times and distances measured in a 16-bit hockey classic
 (`rules/core/tests/feel.rs` compares them). None of its code or art is in here.
@@ -17,6 +17,16 @@ How it plays: movement, turning, stopping, passing and shooting are tuned to tim
 
 Face-off: point the stick and press any button as the puck drops. Nobody steers the goalkeepers.
 
+**Fights** (menu, THE MATCH: on or off, or start one at once): sticks and gloves are thrown down and stay on the ice. A button appears when there is a reason to fight.
+
+| | apart | holding each other |
+|---|---|---|
+| A | grab, with the stick away from him duck | throw him down |
+| B | jab, stick away: to the body | pull his jersey over his head, or yours back |
+| C | hook, cross (stick towards him) or uppercut (away) | punch |
+
+The referee parts them when one is down; both sit two and a half times as long as for a small penalty, and the teams go on with a man less each.
+
 Cameras: classic, side on, close up, a camera on cables that flies after the play; in the debug mode also through the eyes of the player, from behind the
 goalkeeper and from the referee. In the last four the stick is meant as seen by the camera.
 
@@ -24,7 +34,7 @@ goalkeeper and from the referee. In the last four the stick is meant as seen by 
 FILE: save it on the tablet, export it as a text file into the folder Download, open such a file, copy or paste it as text.
 **To make a text file the standard of the game for everybody, put it into `app/tuning.txt` and build the app.** What is not in the file stays as it was.
 
-Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
+Controller: X A B = A B C, L1 or R1 the fight button, Y camera, START menu. Keys: arrows, Z X C, F, V, Esc.
 
 * `paint.py` draws the pictures: ice with its lines, goal net, big screen, LED band.
 * `arena.py` builds the arena with Blender's Python module (1 unit = 1 m): a 60.96 × 25.91 m rink, boards, glass, safety nets,
@@ -41,13 +51,15 @@ Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
 * `keeper.py` is the goalkeeper: leg pads, catching glove, blocker, mask, big stick over the same body; `gameman.py keeper` makes `app/keeper.bin`.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
   `cup.py` turns the cup.
+* `fists.py` makes the bare hands (`app/fists.bin`).
 * `referee.py` is the man in stripes, `machine.py` the ice machine, `frost.py` the scratches in the ice (`app/frost.png`).
 * `rules/core/` is the game itself, plain Rust without Godot: skating, puck, sticks, the other players, who keep their positions (`bot.rs`), the goalkeepers (`keeper.rs`: where they stand, how fast they see a shot,
   eleven kinds of save; what they stop is what the body covers at that moment), what surrounds the play (`extra.rs`: clock, periods, goals and helpers, line changes, what becomes of a check), the referee and his rules (`law.rs`), who plays and how good each one is (`roster.rs`) and the body (`body.rs`:
   every stance is worked out live, so that feet, hands and stick follow what the player does; `moves.rs`: the rarer moves; `climb.rs`: over the boards; right-handers are worked out as in a mirror). `cargo test --release` in there.
+* `rules/core/src/fight.rs` is how a fight goes, `punch.rs` how it looks; `rules/src/gear.rs` the falling sticks and gloves, `hood.rs` the jersey over the head.
 * `rules/` hands all that to Godot (godot-rust). godot-rust 0.5.6 does not compile for 32-bit tablets, so the app is for 64-bit ones.
 * `app/` is the Godot project: `play.gd` the game view, `hud.gd` score board, buttons and menu, `men.gd` the figures, `main.gd` the arena and
-  the look round, `crowd.gd` the people, `screen.gd` the picture on the big screen, `interval.gd` the ice machine, `beacon.gd` the red lamps, `tune.gd` what can be adjusted and its text, `lab.gd` the board with the sliders, `lens.gdshader` depth of field and colours. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film, `still.gd` takes
+  the look round, `crowd.gd` the people, `scrap.gd` fists, thrown gear and pulled jerseys, `screen.gd` the picture on the big screen, `interval.gd` the ice machine, `beacon.gd` the red lamps, `tune.gd` what can be adjusted and its text, `lab.gd` the board with the sliders, `lens.gdshader` depth of field and colours. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film, `still.gd` takes
   single pictures out of a match, `pace.gd` measures, `poke.gd` and `poke2.gd` look for skates and sticks that stick through the boards.
 * `build.sh` does everything in a row.
 

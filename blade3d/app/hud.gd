@@ -11,7 +11,7 @@ var big: FontFile
 var small: FontFile
 var crests: Texture2D
 var trouble := ""
-var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true}
+var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}
 var pad := false
 var lab := preload("res://lab.gd").new()
 var fingers := {}
@@ -30,7 +30,7 @@ var speed := 0.0
 var speed_t := 0.0
 var clock := 0.0
 const MINUTES := [2, 5, 10, 20, 0]
-const FOULS := ["OFFSIDE", "ICING", "", "", "", "HOOKING", "HOLDING", "TRIPPING", "SLASHING", "CROSS-CHECKING", "ELBOWING", "HIGH-STICKING", "BOARDING", "CHARGING", "INTERFERENCE", "ROUGHING", "PENALTY SHOT"]
+const FOULS := ["OFFSIDE", "ICING", "", "", "", "HOOKING", "HOLDING", "TRIPPING", "SLASHING", "CROSS-CHECKING", "ELBOWING", "HIGH-STICKING", "BOARDING", "CHARGING", "INTERFERENCE", "ROUGHING", "PENALTY SHOT", "", "FIGHTING"]
 const NTH := ["", "1ST PERIOD", "2ND PERIOD", "3RD PERIOD", "OVERTIME"]
 var page := ""
 var sheet := false # the summary after a period
@@ -72,10 +72,12 @@ func goal(s: int) -> void:
 	strip_t = 5.5
 func note(t: String, sec := 3.0) -> void: strip = t; strip_t = sec
 func man(i: int) -> String: return "%s %s" % [["BLUE", "RED"][play.r.team(i)], number(play.r.team(i), play.r.role(i), play.r.line(i))]
-func minutes() -> String: var s: int = play.r.minor(); return "%d MINUTES" % (s / 60) if s % 60 == 0 and s > 60 else ("1 MINUTE" if s == 60 else "%d SECONDS" % s)
+func minutes(times := 1.0) -> String: var s := int(play.r.minor() * times); return "%d:%02d MINUTES" % [s / 60, s % 60] if s % 60 != 0 and s > 60 else "%d MINUTES" % (s / 60) if s % 60 == 0 and s > 60 else ("1 MINUTE" if s == 60 else "%d SECONDS" % s)
 func penalty(foul: int, who: int) -> void:
 	call_out(FOULS[foul], 3.6); if foul == 16: note("%s FOR %s" % ["PENALTY SHOT", ["RED", "BLUE"][play.r.team(who)]], 3.6)
+	elif foul == 18: note("%s EACH: %s" % [minutes(2.5), " / ".join(sent)], 3.6)
 	else: note("%s: %s" % [man(who), minutes()], 3.6)
+var sent := []
 func call_out(t: String, sec := 2.2) -> void: banner = t; show_ = sec; born = clock
 # between periods and at the end
 func summary(on: bool) -> void: sheet = on; show_ = 0.0; strip_t = 0.0; ready_ = 0.0; down = {}; thumb = -1; knob = Vector2.ZERO
@@ -91,16 +93,16 @@ func stick() -> Vector2:
 		if a.length() > s.length(): s = a
 	return s
 func held() -> int:
-	var b := 0; var on := [false, false, false]
-	for i in 3: on[i] = down.values().has(i)
+	var b := 0; var on := [false, false, false, false]
+	for i in 4: on[i] = down.values().has(i)
 	for d in Input.get_connected_joypads():
-		on[0] = on[0] or Input.is_joy_button_pressed(d, JOY_BUTTON_X); on[1] = on[1] or Input.is_joy_button_pressed(d, JOY_BUTTON_A); on[2] = on[2] or Input.is_joy_button_pressed(d, JOY_BUTTON_B)
-	for q in [[KEY_Z, 0], [KEY_X, 1], [KEY_C, 2]]: on[q[1]] = on[q[1]] or Input.is_physical_key_pressed(q[0])
+		on[0] = on[0] or Input.is_joy_button_pressed(d, JOY_BUTTON_X); on[1] = on[1] or Input.is_joy_button_pressed(d, JOY_BUTTON_A); on[2] = on[2] or Input.is_joy_button_pressed(d, JOY_BUTTON_B); on[3] = on[3] or Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER) or Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER)
+	for q in [[KEY_Z, 0], [KEY_X, 1], [KEY_C, 2], [KEY_F, 3]]: on[q[1]] = on[q[1]] or Input.is_physical_key_pressed(q[0])
 	if set_.swap: var t: bool = on[1]; on[1] = on[2]; on[2] = t
-	for i in 3: if on[i]: b |= 1 << i
+	for i in 4: if on[i]: b |= 1 << i
 	return b
 func spots() -> Array: # A, B, C in a rising row, as on the old pad
-	var s := size; return [[Vector2(s.x - 384, s.y - 112), 62.0], [Vector2(s.x - 240, s.y - 172), 70.0], [Vector2(s.x - 102, s.y - 262), 76.0]]
+	var s := size; return [[Vector2(s.x - 384, s.y - 112), 62.0], [Vector2(s.x - 240, s.y - 172), 70.0], [Vector2(s.x - 102, s.y - 262), 76.0], [Vector2(s.x - 262, s.y - 340), 60.0]]
 func touch_on() -> bool: return set_.touch < 2 and not pad
 func corner() -> Rect2: return Rect2(size.x - 96, 18, 74, 62)
 
@@ -136,8 +138,8 @@ func _input(e: InputEvent) -> void:
 		elif down.has(e.index): press(e.index, e.position)
 func press(finger: int, at: Vector2) -> void:
 	var best := -1; var near := 1.75; var s := spots()
-	for i in 3:
-		if set_.touch == 1 and i == 0: continue
+	for i in 4:
+		if set_.touch == 1 and i == 0 and play.boxing.is_empty() or i == 3 and play.r.dare() < 0: continue
 		var d: float = (at - s[i][0]).length() / s[i][1]; if d < near: near = d; best = i
 	if best >= 0: down[finger] = best
 	else: down.erase(finger)
@@ -148,7 +150,7 @@ func open(on: bool) -> void:
 	menu = on; page = ""; play.paused = on; down = {}; thumb = -1; knob = Vector2.ZERO; line = 0; list(); if play.r: play.sound("click", -10.0)
 func list() -> void:
 	match page:
-		"match": rows = [["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["fouls", "PENALTIES", "ON" if set_.fouls else "OFF"], ["offside", "OFFSIDE", "ON" if set_.offside else "OFF"], ["icing", "ICING", "ON" if set_.icing else "OFF"], ["back", "BACK", ""]]
+		"match": rows = [["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["fouls", "PENALTIES", "ON" if set_.fouls else "OFF"], ["offside", "OFFSIDE", "ON" if set_.offside else "OFF"], ["icing", "ICING", "ON" if set_.icing else "OFF"], ["fights", "FIGHTS", "ON" if set_.fights else "OFF"], ["scrap", "START A FIGHT NOW", ""], ["back", "BACK", ""]]
 		"controls": rows = [["touch", "TOUCH BUTTONS", ["A B C", "B C ONLY", "OFF"][set_.touch]], ["swap", "B AND C", "SWAPPED" if set_.swap else "NORMAL"], ["eight", "STICK", "8 WAYS" if set_.eight else "FREE"], ["buzz", "SHAKING", "ON" if set_.buzz else "OFF"], ["back", "BACK", ""]]
 		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["shine", "REFLECTIONS", "ON" if set_.shine else "OFF"], ["look", "LOOK ROUND THE ARENA", ""], ["teams", "TEAMS AND PLAYERS", ">"], ["lab", "DEBUG MODE", ">"]]
 func choose(i: int, step: int) -> void:
@@ -168,6 +170,9 @@ func choose(i: int, step: int) -> void:
 		"change": set_.change = not set_.change; play.r.changes(set_.change)
 		"crowd": set_.crowd = (set_.crowd + step + 3) % 3; play.house()
 		"shine": set_.shine = not set_.shine; play.get_parent().shine(set_.shine)
+		"fights": set_.fights = not set_.fights; play.r.fights(set_.fights)
+		"scrap":
+			if play.fight_now(): open(false); return
 		"fouls", "offside", "icing": set_[rows[i][0]] = not set_[rows[i][0]]; play.r.laws(set_.offside, set_.icing, set_.fouls)
 		"touch": set_.touch = (set_.touch + step + 3) % 3
 		"swap": set_.swap = not set_.swap
@@ -235,12 +240,15 @@ func _draw() -> void:
 	if r.drawing() and show_ <= 0.0 and strip_t <= 0.0 and not menu and not sheet: # what to do at a face-off
 		var q := Rect2(size.x / 2 - 310, 106, 620, 44); draw_rect(q.grow(3), NAVY); draw_rect(q, YELLOW); say("STICK + ANY BUTTON AS THE PUCK DROPS", q.get_center(), 25, NAVY)
 	if show_ > 0.0:
-		var k := clampf((clock - born) * 5.0, 0.0, 1.0); var pop := 1.0 + 0.35 * pow(1.0 - k, 2.0); var blink := int(clock * 5.0) % 2 == 0; say(banner, Vector2(size.x / 2, size.y * (0.80 if play.close() else 0.27)), (84.0 if play.close() else (140.0 if banner.length() < 11 else 104.0)) * pop, YELLOW if blink else WHITE, 0, 9.0)
-	if not sheet and not play.scene and not menu and not play.close() and r.stage() == 0 and r.count() > 9: plate(r)
+		var k := clampf((clock - born) * 5.0, 0.0, 1.0); var pop := 1.0 + 0.35 * pow(1.0 - k, 2.0); var blink := int(clock * 5.0) % 2 == 0; var ring: bool = not play.boxing.is_empty() and not play.close(); say(banner, Vector2(size.x * (0.47 if ring else 0.5), size.y * (0.89 if ring else (0.80 if play.close() else 0.27))), (62.0 if ring else 84.0 if play.close() else (140.0 if banner.length() < 11 else 104.0)) * pop, YELLOW if blink else WHITE, 0, 9.0)
+	told(r)
+	if not play.boxing.is_empty() and not menu: corners(r)
+	elif not sheet and not play.scene and not menu and not play.close() and r.stage() == 0 and r.count() > 9: plate(r)
 	if lab.on and not menu: lab.draw(get_process_delta_time())
 	if touch_on() and not menu and not play.close() and r.stage() == 0:
-		var has: bool = r.holder() == r.you(); var s := spots(); var names := ["DRAW", "DRAW", "DRAW"] if r.drawing() else (["FLIP", "PASS", "SHOOT"] if has else ["HOOK", "SWITCH", "CHECK"]); var h := held(); var real := [0, 2, 1] if set_.swap else [0, 1, 2]
-		for i in 3: if not (set_.touch == 1 and i == 0) and (not lab.on or lab.small_): dot(s[i][0], s[i][1], h >> real[i] & 1 == 1, "ABC"[i], names[real[i]], [BLUE, BLUE, RED][i])
+		var has: bool = r.holder() == r.you(); var s := spots(); var names := ["DRAW", "DRAW", "DRAW"] if r.drawing() else (boxing_names() if not play.boxing.is_empty() else ["FLIP", "PASS", "SHOOT"] if has else ["HOOK", "SWITCH", "CHECK"]); var h := held(); var real := [0, 2, 1] if set_.swap else [0, 1, 2]
+		for i in 3: if not (set_.touch == 1 and i == 0 and play.boxing.is_empty()) and (not lab.on or lab.small_): dot(s[i][0], s[i][1], h >> real[i] & 1 == 1, "ABC"[i], names[real[i]], [BLUE, BLUE, RED][i])
+		if r.dare() >= 0: dot(s[3][0], s[3][1] + 3.0 * sin(clock * 9.0), h >> 3 & 1 == 1, "!", "FIGHT", Color("e08a00"))
 		# the stick: a puck in a face-off circle
 		var o := home if thumb >= 0 else Vector2(176, size.y - 196); var al := 1.0 if thumb >= 0 else 0.62; draw_circle(o, 96, Color(WHITE, 0.20 * al)); draw_arc(o, 94, 0, TAU, 64, Color(RED, 0.85 * al), 7.0, true)
 		for q in 4: var d := Vector2.from_angle(q * PI / 2); draw_line(o + d * 94, o + d * 110, Color(RED, 0.85 * al), 7.0)
@@ -255,6 +263,23 @@ func _draw() -> void:
 			if on: draw_rect(Rect2(p.position.x + 14, y + 3, p.size.x - 28, 42), BLUE); draw_rect(Rect2(p.position.x + 14, y + 3, 8, 42), YELLOW)
 			say(rows[i][1], Vector2(p.position.x + 40, y + 24), 29, WHITE if on else NAVY, -1); if rows[i][2] != "": say(rows[i][2], Vector2(p.end.x - 40, y + 24), 29, YELLOW if on else BLUE, 1)
 
+# with a controller there are no buttons to read it from
+func told(r: Object) -> void:
+	if not pad or menu or sheet or show_ > 0.0: return
+	var t := ""
+	if not play.boxing.is_empty(): var n := boxing_names(); t = "X: %s   A: %s   B: %s" % [n[0], n[2 if set_.swap else 1], n[1 if set_.swap else 2]]
+	elif r.dare() >= 0: t = "R1: FIGHT!"
+	if t != "": var w := small.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 40; var q := Rect2(size.x / 2 - w / 2, size.y - 108, w, 42); draw_rect(q.grow(3), NAVY); draw_rect(q, YELLOW); say(t, q.get_center(), 26, NAVY)
+# who fights whom: what each can still take, and below it his breath
+func boxing_names() -> Array: return ["THROW", "JERSEY", "PUNCH"] if play.boxing[5] > 0.0 else ["GRAB", "JAB", "HOOK"]
+func corners(r: Object) -> void:
+	var f: Array = play.boxing; var w := 372.0
+	for t in 2:
+		var i := int(f[t]); var q := Rect2(size.x / 2 + (-w - 12 if t == 0 else 12.0), 106, w, 66); var c: Color = [BLUE, RED][t]; var l: int = r.line(i); var name_: String = play.men.card(t, r.role(i), l)[0]; draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); var x := q.position.x if t == 0 else q.end.x - 54
+		draw_rect(Rect2(x, q.position.y, 54, 66), c); say(str(shirt(t, r.role(i), l)), Vector2(x + 27, q.position.y + 33), 32, WHITE); var e := q.position.x + 64 if t == 0 else q.end.x - 64; say(name_, Vector2(e, q.position.y + 17), 25, NAVY, -1 if t == 0 else 1)
+		var full := w - 74.0; var n := 14; var one := (full - 3.0 * (n - 1)) / n; var life: float = f[7 + t * 3]
+		for k in n: var at := (e + k * (one + 3)) if t == 0 else (e - (k + 1) * one - k * 3); draw_rect(Rect2(at, q.position.y + 33, one, 15), (Color("2f9e52") if life > 0.55 else (YELLOW if life > 0.27 else RED)) if life * n > k + 0.02 else Color("c4cedb"))
+		var air: float = f[8 + t * 3] * full; draw_rect(Rect2(e if t == 0 else e - full, q.position.y + 53, full, 6), Color("c4cedb")); draw_rect(Rect2(e if t == 0 else e - air, q.position.y + 53, air, 6), Color("4f8fd6"))
 # the one you steer: number, name, where he is from, how much breath he has left
 func plate(r: Object) -> void:
 	var i: int = r.you(); var t: int = r.team(i); var c: PackedStringArray = play.men.card(t, r.role(i), r.line(i)); var w := small.get_string_size(c[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x; var q := Rect2(size.x / 2 - (w + 72) / 2 - (110 if lab.on and not lab.small_ else 0), size.y - 62, w + 72, 46)

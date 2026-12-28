@@ -3,6 +3,15 @@ extends "res://try.gd"
 var pads := Vector2.ZERO; var t := 0
 func stick(d: Vector2) -> void: slide(0, Vector2(200, hud.size.y - 200) + d * 78)
 func press(i: int, on: bool) -> void: finger(1 + i, hud.spots()[i][0], on)
+# a fight, f:LUCK:FROM:TO, begun in the middle of play
+func bout(part: String) -> void:
+	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[1]); play.step = 1.0 / 60.0; play.view = 3; hud.set_.view = 3; hud.set_.touch = 2; hud.set_.crowd = 0; hud.set_.fights = true; play.house(); play.begin(); r.look_on(true); for i in 300: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+	while not play.fight_now(): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+	for i in int(q[2]): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+	r.news(); play.settle(); hud.show_ = 0.0 if int(q[2]) > 0 else hud.show_
+	if int(q[2]) > 0: play.boxing = r.fight(); play.both = [int(play.boxing[0]), int(play.boxing[1])]; main.cam.position = r.place(play.both[0]).origin + Vector3(0, 1.7, 4)
+	for i in int(q[3]) - int(q[2]): await process_frame
+	quit()
 # a piece of a whole match with the computer on both sides, SEED:VIEW:FROM:TO
 func match_(part: String) -> void:
 	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.view = int(q[1]); hud.set_.view = play.view; hud.set_.touch = 2; hud.set_.crowd = 2 if OS.has_environment("EMPTY") else 0; play.house(); play.begin(); r.look_on(true)
@@ -41,7 +50,8 @@ func show_(part: String) -> void:
 	quit()
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.contains(":"): await match_(part); return
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.begins_with("f:"): await bout(part); return
+	if part.contains(":"): await match_(part); return
 	if part in ["5", "6", "7", "8"]: await show_(part); return
 	play.begin(); finger(0, Vector2(200, hud.size.y - 200), true)
 	var u := Vector2(0, -1); var d := Vector2(0, 1); var l := Vector2(-1, 0); var g := Vector2(1, 0); var plan := []

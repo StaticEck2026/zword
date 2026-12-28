@@ -23,8 +23,8 @@ func pic(n: String) -> void:
 	await wait(1); await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s_%s.png" % [out, n])
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l"] else [1, 1]; play.begin(); await wait(2)
-	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l"] else 3)); await pic("start")
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m"] else [1, 1]; play.begin(); await wait(2)
+	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m"] else 3)); await pic("start")
 	if part == "a":
 		# up the ice with the thumb
 		finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); var x0: float = r.place(0).origin.x; await wait(30); check("up is up the ice", r.place(r.you()).origin.x > x0 + 1.0); await until(func(): return r.holder() == r.you(), 60)
@@ -172,4 +172,28 @@ func _initialize() -> void:
 				turn = maxf(turn, rad_to_deg(way.angle_to(w))); top = maxf(top, s_.length()); low = minf(low, p.y); out_ = maxf(out_, absf(p.x)); was = p; speed = s_; way = w
 			print("view %d: right, fastest %.1f m/s, change in a frame %.2f m/s, lowest %.1f m, furthest %.1f m, turns %.1f deg a frame" % [v, top, jerk, low, out_, turn]); if v == 3: check("a quiet flight", top < 18.0 and jerk < 1.5 and low > 2.2 and out_ < 36.0 and turn < 3.0)
 		RenderingServer.render_loop_enabled = true; r.look_on(false); play.view = 3; hud.set_.view = 3; await wait(20); var a_: Vector3 = -main.cam.global_transform.basis.z; var s2: Vector2 = play.steer(Vector2(0, -1)); check("up is away from the camera", s2.normalized().dot(Vector2(a_.x, a_.z).normalized()) > 0.95); play.view = 0; hud.set_.view = 0; check("as ever in the first view", play.steer(Vector2(0, -1)).dot(Vector2(1, 0)) > 0.99)
+	if part == "m":
+		# a fight by finger: the menu, the challenge, every button, and what comes after
+		r.fights(true); hud.set_.fights = true; hud.set_.crowd = 2; for i in 200: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+		r.news(); var y: int = r.you(); var tap := func(at: Vector2): finger(3, at, true); await wait(1); finger(3, at, false); await wait(1)
+		var foe := -1; for i in r.count(): if r.team(i) == 1 and r.role(i) != 0: foe = i; break
+		var p: Vector3 = r.place(y).origin; p.x = clampf(p.x, -15, 15); p.z = clampf(p.z, -6, 6); r.put(y, Vector2(p.x, p.z), 0.0, Vector2.ZERO); r.put(foe, Vector2(p.x + 2.2, p.z), PI, Vector2.ZERO); await wait(1); check("nobody to fight without a reason", r.dare() < 0); await tap.call(s[3][0]); check("and the button does nothing", r.fight().is_empty())
+		r.rile(y, foe); await wait(1); check("now one can be challenged", r.dare() >= 0); finger(4, s[3][0], true); await wait(3); finger(4, Vector2.ZERO, false); check("gloves off", play.boxing.size() == 13); await until(func(): return r.kit(play.both[0]) == 7 and r.kit(play.both[1]) == 7, 90); check("everything thrown down", r.kit(y) == 7 and r.gear_count() == 6 and play.scrap.fists.size() == 2)
+		await wait(20); await pic("guard"); var hits := 0; var seen := {}; var thrown := {}; var worst := 0.0; var deep := 0.0; var t := 0
+		RenderingServer.render_loop_enabled = false
+		while not play.boxing.is_empty() and t < 2600:
+			if t % 14 == 0: var b := 2 if t % 42 else (1 if t % 84 else 0); finger(1, s[b][0], true)
+			if t % 14 == 5: finger(1, Vector2.ZERO, false)
+			await process_frame; t += 1
+			if play.boxing.is_empty(): break
+			for k in 2: var a: String = r.act(play.both[k]); (seen if k == 0 else thrown)[a] = true
+			for k in r.gear_count(): var g: Transform3D = r.gear_at(k); deep = minf(deep, g.origin.y); worst = maxf(worst, absf(g.origin.z))
+			if t > 60: hits = maxi(hits, int(play.boxing[9])); var c_: Vector3 = main.cam.position; if not play.on_ice(c_, 0.3): worst = 99.0
+		finger(1, Vector2.ZERO, false); print("m: %d ticks, yours: %s" % [t, " ".join(seen.keys())]); check("it ends", t > 200 and t < 2500); check("you punched", hits > 2 and seen.size() >= 6); check("nothing through the ice or the boards, camera inside", deep > -0.05 and worst < 13.2)
+		RenderingServer.render_loop_enabled = true; await wait(40); check("the referee calls it", r.called().x == 18 and hud.sent.size() == 2); await pic("called"); RenderingServer.render_loop_enabled = false; await until(func(): return r.serving().size() >= 2, 900); check("both must sit", r.serving().size() >= 2); await until(func(): return not r.paused(), 1200); check("the ice is swept and all is on again", r.gear_count() == 0 and play.scrap.fists.is_empty() and play.scrap.bared.is_empty() and r.kit(y) == 0 and not r.paused()); RenderingServer.render_loop_enabled = true
+		# out of the menu, and never
+		await tap.call(hud.corner().get_center()); var row := func(n: String) -> Vector2: return Vector2(z.x / 2, hud.panel().position.y + 88 + 48 * (hud.rows.map(func(w_): return w_[0]).find(n) + 0.5))
+		await tap.call(row.call("match")); await pic("menu"); check("all of the page fits", hud.panel().position.y >= 0.0 and hud.panel().end.y <= z.y); var on_: bool = hud.set_.fights; await tap.call(row.call("fights")); check("off", on_ and not hud.set_.fights); await tap.call(row.call("fights")); check("on", hud.set_.fights)
+		play.begin(); for i in 300: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+		r.news(); await tap.call(row.call("scrap")); await wait(3); check("a fight from the menu", not play.boxing.is_empty() or hud.menu)
 	print(good, " right, ", bad, " not"); quit(1 if bad else 0)

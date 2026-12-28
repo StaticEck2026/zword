@@ -78,3 +78,13 @@ for i in range(150):a=rng.exponential(.28);f=rng.uniform(2300,8200);v=ring(.16,(
 save("shatter",hall(g,.45,1.),.95,.1)
 # the light behind the goal turns, and with it a motor siren howls
 x=t(3.9);f=660+250*np.sin(2*np.pi*.85*x-1.35);f=f*(1-np.exp(-x/.16));f*=np.where(x>3.1,np.exp(-(x-3.1)/.9),1);p=2*np.pi*np.cumsum(f)/R;h=sum(np.sin(p*k)*a for k,a in((1,1.),(2,.55),(3,.42),(4,.2),(5,.16),(7,.08)))*(1+.10*np.sin(p/12));save("alarm",hall(band(np.tanh(h*.8),260,3800)*np.minimum(x/.08,1)*np.minimum((3.9-x)/.5,1),.65,1.3),.75,.3)
+# a fight: fists on bone and on cloth, the air of a miss, a stick and gloves on the ice, a seam that gives
+save("punch0",hall(ring(.26,(82,131,205),.05)*1.5+band(noise(.26),180,2600)*env(.26,.0008,.016)*3.2+band(noise(.26),1500,6500)*env(.26,.0006,.006)*1.6,.40,.7),.98)
+save("punch1",hall(ring(.26,(69,112,171),.06)*1.6+band(noise(.26),140,1700)*env(.26,.0015,.024)*2.8+band(noise(.26),1200,5200)*env(.26,.0006,.007)*.9,.40,.7),.98)
+save("thump",hall(ring(.24,(61,97),.055)*1.5+band(noise(.24),90,900)*env(.24,.003,.035)*2.2,.35,.6),.9)
+x=t(.22);save("whoosh",band(noise(.22),500,3200)*np.sin(np.pi*x/.22)**2.2*(1+.6*x/.22),.5)
+g=np.zeros(int(R*.75))
+for a,k in((0,1.),(.085,.55),(.20,.42),(.245,.30),(.36,.16)):v=(ring(.2,(690,1240,2230,3350),.026)+band(noise(.2),500,4600)*env(.2,.0006,.009)*1.6)*k;n=int(a*R);g[n:n+len(v)]+=v
+save("stick",hall(g,.5,.9),.9)
+save("glove",hall(band(noise(.2),110,1300)*env(.2,.003,.028)*2.4+ring(.2,(88,140),.03)*.7,.35,.5),.6)
+x=t(.62);z=band(noise(.62),900,7500);k=np.repeat(rng.uniform(.1,1.,64),int(R*.62)//64+1)[:len(x)];save("rip",hall(z*k*np.minimum(x/.03,1)*np.exp(-np.maximum(x-.34,0)/.09),.3,.5),.75)

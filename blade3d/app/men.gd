@@ -31,9 +31,14 @@ func meshes(name: String) -> Array:
 	for k in f.get_32():
 		var n := f.get_32(); var q := f.get_32(); var a := []; a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_NORMAL] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_TEX_UV] = row(f, TYPE_PACKED_VECTOR2_ARRAY, n, 8); a[Mesh.ARRAY_COLOR] = row(f, TYPE_PACKED_COLOR_ARRAY, n, 16); a[Mesh.ARRAY_BONES] = f.get_buffer(n * 16).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = f.get_buffer(n * 16).to_float32_array(); a[Mesh.ARRAY_INDEX] = f.get_buffer(q * 4).to_int32_array()
-		var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-2.2, -0.2, -2.2), Vector3(4.4, 3.4, 4.4)); list.append(m)
+		mark(a); var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-2.2, -0.2, -2.2), Vector3(4.4, 3.4, 4.4)); list.append(m)
 	return list
 
+# how high a corner is on the standing figure, and whether it belongs to the left (0.25) or the right arm (0.5)
+func mark(a: Array) -> void:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	for i in v.size(): var k := b[i * 4]; c[i] = Color(c[i].r, c[i].g, clampf(v[i].y * 0.5, 0.0, 1.0), 0.25 if k >= 5 and k <= 7 else (0.5 if k >= 8 and k <= 10 else 0.0))
+	a[Mesh.ARRAY_COLOR] = c
 func dress(team: int, number: int, below: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://man.gdshader"); var c := PackedColorArray(); var g := PackedFloat32Array()
 	for k in 32:

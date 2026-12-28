@@ -61,7 +61,7 @@ func _ready() -> void:
 	tune = get_parent().tune
 	var layer := CanvasLayer.new(); add_child(layer); hud = Control.new(); hud.set_script(load("res://hud.gd")); hud.play = self; layer.add_child(hud)
 	if not ClassDB.class_exists("Rules"): hud.trouble = "THE RUST PART DOES NOT RUN ON THIS DEVICE"; return
-	r = ClassDB.instantiate("Rules"); men = Node3D.new(); men.set_script(load("res://men.gd")); add_child(men)
+	r = ClassDB.instantiate("Rules"); men = Node3D.new(); men.set_script(load("res://men.gd")); add_child(men); scrap = Node3D.new(); scrap.set_script(load("res://scrap.gd")); add_child(scrap)
 	for under in [false, true]:
 		var p := MeshInstance3D.new(); p.mesh = CylinderMesh.new(); p.mesh.top_radius = 0.088; p.mesh.bottom_radius = 0.088; p.mesh.height = 0.046; p.mesh.radial_segments = 20; p.mesh.rings = 1; var m := ShaderMaterial.new(); m.shader = Shader.new()
 		m.shader.code = "shader_type spatial; render_mode unshaded; uniform float lift; varying vec3 n; void vertex(){ n = MODEL_NORMAL_MATRIX * NORMAL; } void fragment(){ vec3 q = normalize(n); float l = 0.5 + 0.5 * abs(q.y); float e = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0); ALBEDO = mix(vec3(0.022, 0.024, 0.03) * l + 0.10 * e, vec3(0.5, 0.56, 0.64), lift); }"; m.set_shader_parameter("lift", 0.45 if under else 0.0)
@@ -77,7 +77,7 @@ func _ready() -> void:
 	tracks = MultiMesh.new(); tracks.transform_format = MultiMesh.TRANSFORM_3D; tracks.use_colors = true; var q := PlaneMesh.new(); q.size = Vector2(0.022, 1.0); line_look = ShaderMaterial.new(); line_look.shader = Shader.new(); line_look.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; uniform float strong = 1.0; uniform float wide = 1.0; uniform float dark = 0.5; void vertex(){ VERTEX.x *= wide; } void fragment(){ vec3 c = dark > 0.5 ? mix(COLOR.rgb, vec3(0.010, 0.024, 0.095), dark * 2.0 - 1.0) : mix(vec3(0.97, 0.99, 1.0), COLOR.rgb, dark * 2.0); ALBEDO = c; ALPHA = clamp(COLOR.a * strong, 0.0, 1.0); }"; q.material = line_look; tracks.mesh = q; tracks.instance_count = TRACKS
 	for i in TRACKS: tracks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)); tracks.set_instance_color(i, Color(0, 0, 0, 0))
 	var tm := MultiMeshInstance3D.new(); tm.multimesh = tracks; tm.position.y = 0.003; tm.custom_aabb = AABB(Vector3(-32, -1, -14), Vector3(64, 2, 28)); add_child(tm)
-	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop", "siren", "alarm", "shatter", "crowd", "cheer", "ooh", "boo", "clap", "organ0", "organ1", "organ2"]: snd[n] = load("res://snd/%s.wav" % n)
+	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop", "siren", "alarm", "shatter", "crowd", "cheer", "ooh", "boo", "clap", "organ0", "organ1", "organ2", "punch0", "punch1", "thump", "whoosh", "stick", "glove", "rip"]: snd[n] = load("res://snd/%s.wav" % n)
 	for i in 14: var v := AudioStreamPlayer.new(); add_child(v); voices.append(v)
 	hall = AudioStreamPlayer.new(); var h: AudioStreamWAV = snd["hall"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); hall.stream = h; hall.volume_db = -22.0; add_child(hall); hall.play()
 	murmur = AudioStreamPlayer.new(); h = snd["crowd"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); murmur.stream = h; murmur.volume_db = -20.0; add_child(murmur); murmur.play()
@@ -93,6 +93,14 @@ func press_on() -> void:
 	elif hud.sheet:
 		if hud.ready_ > 0.8: begin()
 	elif after > 1.0: party = -2; hud.summary(true)
+# from the menu: you and the nearest of the others
+func fight_now() -> bool:
+	if r.stage() > 0 or r.count() < 10 or not boxing.is_empty() or not r.serving().is_empty(): return false
+	var y: int = r.you(); var best := -1; var near := INF
+	for i in r.count():
+		if r.team(i) == 1 and r.role(i) != 0 and r.act(i) in ["Free", "Stop", "Draw"]: var d: float = (r.place(i).origin - r.place(y).origin).length(); if d < near: near = d; best = i
+	if best < 0 or not r.act(y) in ["Free", "Stop", "Draw"]: return false
+	r.square_up(y, best); return true
 func settle() -> void: focus = Vector2.ZERO; lead = 0.0; for f in feet: f[0] = Vector3.INF; f[1] = Vector3.INF
 func recess(yes: bool) -> void:
 	scene = yes
@@ -119,7 +127,8 @@ func begin() -> void:
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
 	r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
-	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); men.fill(r); feet = []
+	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); scrap.clear(); boxing = []; men.fill(r); if scrap.men == null: scrap.start(men)
+	feet = []
 	if men.bench.is_empty() or own.is_empty(): men.sit()
 	for s in snow: s.queue_free()
 	snow = []
@@ -137,7 +146,7 @@ func sound(n: String, db := 0.0, pitch := 1.0) -> void:
 func steer(s: Vector2) -> Vector2:
 	if s.length() < 0.32: return Vector2.ZERO
 	if hud.set_.eight: s = Vector2.from_angle(roundf(s.angle() / (PI / 4)) * PI / 4)
-	if view < 3 and tune.v.turn == 0.0: return (s if view == 1 else Vector2(-s.y, s.x))
+	if view < 3 and tune.v.turn == 0.0 and boxing.is_empty(): return (s if view == 1 else Vector2(-s.y, s.x))
 	# any other camera: up on the stick is away from it; while it turns the way you go turns after it slowly
 	var f := Vector2(cos(held_yaw), sin(held_yaw)); return f * -s.y + f.orthogonal() * -s.x
 
@@ -145,7 +154,8 @@ func _process(dt: float) -> void:
 	if r == null: return
 	dt = minf(dt, 0.1) if step == 0.0 else step; var main := get_parent(); hall.stream_paused = not hud.set_.sound
 	if not paused and not main.looking:
-		r.run(dt * tune.v.time, steer(hud.stick()), hud.held()); hear()
+		r.run(dt * tune.v.time, steer(hud.stick()), hud.held()); boxing = r.fight(); if not boxing.is_empty(): both = [int(boxing[0]), int(boxing[1])]
+		hear()
 		if r.stage() > 0: aftermath(dt)
 		else: life(dt)
 	crowd.skin.set_shader_parameter("puck", r.puck().origin); murmur.stream_paused = not hud.set_.sound or not people(); murmur.volume_db = -21.0 + 9.0 * maxf(crowd.mood.x, crowd.mood.y)
@@ -191,14 +201,27 @@ func hear() -> void:
 			24: sound("drop", -6.0)
 			25: sound("pad", far - 3.0, p * 1.15)
 			31: hud.note("PENALTY COMING: %s" % ["BLUE", "RED"][r.team(who)], 2.6)
-			32: hud.penalty(int(how), who); closeup = 0.0; closed = 0.0; yell("boo" if r.team(who) == 0 else "clap", -9.0); if r.team(who) == 1: crowd.rise(0, 0.5, 2.0)
+			32:
+				if int(how) == 18: hud.sent = [hud.man(both[0]), hud.man(both[1])]
+				hud.penalty(int(how), who); closeup = 0.0; closed = 0.0; yell("clap" if int(how) == 18 else "boo" if r.team(who) == 0 else "clap", -9.0); if r.team(who) == 1: crowd.rise(0, 0.5, 2.0)
 			33: hud.call_out("OFFSIDE", 1.9)
 			34: hud.call_out("ICING", 1.9)
+			37:
+				if how < 0.5: yell("ooh", -5.0); crowd.rise(2, 0.7, 3.0)
+				else: hud.call_out("GLOVES OFF!", 1.9); yell("cheer", -6.0); crowd.rise(2, 1.0, 5.0); crowd.snaps = 14.0; hud.buzz(120)
+			38: sound("stick" if int(how) == 1 else "glove", far - (3.0 if int(how) == 1 else 5.0), p)
+			39: sound("whoosh", far - 12.0 + how * 2.0, p)
+			40:
+				sound("punch%d" % (randi() % 2) if how > 0.5 else "thump", far + clampf(how * 5.0 - 7.0, -6.0, 0.0), p); shake = maxf(shake, minf(how, 1.6) * 0.035); jolt = maxf(jolt, how); crowd.rise(2, 0.8, 1.6); if you: hud.buzz(40)
+				if how > 0.9 and randf() < 0.55: yell("ooh", -7.0)
+			41:
+				sound("rip", far - (3.0 if how > 0.5 else 9.0), p)
+				if how > 0.5: hud.call_out("JERSEY!", 1.5); yell("cheer", -8.0)
 			36: hud.note("%s IS BACK" % hud.man(who), 2.4); sound("push0", far - 5.0, 0.8)
 		if k in [6, 7] and r.team(who) == 0: hud.shot(how * 3.6)
 
 func draw_all(dt: float) -> void:
-	var cam: Camera3D = get_parent().cam; turn += dt; if not scene: men.show_men(cam.position); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); get_parent().tell(r, hud); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
+	var cam: Camera3D = get_parent().cam; turn += dt; if not scene: men.show_men(cam.position); scrap.show_scrap(); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); get_parent().tell(r, hud); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
 	lights(dt); beacon.run(0.0 if paused else dt)
 	if scene: trail.visible = false; cross.visible = false; return
 	fall_of_hats(dt)
@@ -231,7 +254,9 @@ func camera(dt: float) -> void:
 	closed += dt; if close():
 		var o: Transform3D = r.place(r.count()); var f := o.basis.z; var k := clampf((closed - 0.55) / 2.7, 0.0, 1.0); var u := (f * 4.7 + f.cross(Vector3.UP) * lerpf(1.3, 0.4, k)) * lerpf(1.0, 0.92, k); while not on_ice(o.origin + u, 0.7) and u.length() > 2.2: u *= 0.95
 		var e := o.origin + u; var c_: Camera3D = get_parent().cam; c_.fov = 38.0; c_.position = Vector3(e.x, 1.72, e.z); c_.look_at(o.origin + Vector3(0, 1.12, 0)); return
-	lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
+	if not boxing.is_empty() and boxing[2] > 0.0 and view != 4 and view != 6: ringside(dt); return
+	if not from_.is_empty() and closed < 0.6 and r.paused(): return # until the referee shows it, stay there
+	from_ = []; lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
 	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt * tune.v.quick)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake * tune.v.shake; # the arena always lies the same way: only the sides change ends
 	var pos: Vector3; var see: Vector3; var fov: float
 	match view:
@@ -258,6 +283,24 @@ func camera(dt: float) -> void:
 	if view != 3: cable = []
 	place(c, pos, see, fov, j)
 
+# at a fight every camera comes down to them and goes round them slowly, on the side where there is room
+var boxing := []
+var both := [0, 0]
+var scrap: Node3D
+var from_ := []
+var side_yaw := 0.0
+var jolt := 0.0
+func ringside(dt: float) -> void:
+	var c: Camera3D = get_parent().cam; var a: Vector3 = r.place(int(boxing[0])).origin; var b: Vector3 = r.place(int(boxing[1])).origin; var mid := (a + b) * 0.5; var line := Vector2(b.x - a.x, b.z - a.z); var down: bool = boxing[3] >= 0.0
+	var home := Vector2(-mid.x, -mid.z * 1.6 + 0.5); var side := line.orthogonal(); if side.dot(home) < 0.0: side = -side
+	if from_.is_empty(): from_ = [c.position, c.global_transform.basis.get_rotation_quaternion(), c.fov, 0.0, mid, 4.4]; side_yaw = side.angle()
+	elif side.dot(Vector2.from_angle(side_yaw)) < 0.0: side = -side # whichever flank is nearer: when they turn it goes with them, never through them
+	from_[3] += dt; side_yaw += clampf(wrapf(side.angle() + 0.30 * sin(from_[3] * 0.5) - side_yaw, -PI, PI), -1.0, 1.0) * (1.0 - exp(-dt * 4.5)); jolt = move_toward(jolt, 0.0, dt * 5.0)
+	from_[4] = (from_[4] as Vector3).lerp(mid, 1.0 - exp(-dt * 5.0)); from_[5] = lerpf(from_[5], (5.0 if down else (3.5 if boxing[5] > 0.0 else 3.9)) - jolt * 0.12, 1.0 - exp(-dt * 2.2)); var d: Vector2 = Vector2.from_angle(side_yaw) * from_[5]; var at: Vector3 = from_[4] + Vector3(d.x, 0, d.y); var n := 0
+	while not on_ice(at, 0.45) and n < 30: d = d.rotated(0.06 * (1.0 if d.cross(home) > 0.0 else -1.0)); at = from_[4] + Vector3(d.x, 0, d.y); n += 1
+	var pos := Vector3(at.x, 1.95 if down else 1.62, at.z); var see: Vector3 = from_[4] + Vector3(0, 0.92 if down else 1.12, 0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), 0) * shake * tune.v.shake; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); place(c, pos, see, 40.0, j)
+	var k := smoothstep(0.0, 1.15, from_[3])
+	if k < 1.0: var q := c.global_transform.basis.get_rotation_quaternion(); var p := c.position; var f := c.fov; c.transform = Transform3D(Basis((from_[1] as Quaternion).slerp(q, k)), (from_[0] as Vector3).lerp(p, k)); c.fov = lerpf(from_[2], f, k)
 # what the debug mode adds to every camera
 func place(c: Camera3D, pos: Vector3, see: Vector3, fov: float, j: Vector3) -> void:
 	var t: Dictionary = tune.v; var d := pos - see; var f := clampf(fov * t.persp, 4.0, 130.0); d *= t.far * tan(deg_to_rad(fov) * 0.5) / tan(deg_to_rad(f) * 0.5)

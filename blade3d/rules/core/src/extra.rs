@@ -43,7 +43,7 @@ impl Game {
     /// everybody learns which goal is his now; benches and penalty boxes stay where they are
     fn change_ends(&mut self) { for i in 0..self.men.len() { let w = self.way(self.men[i].team); self.men[i].way = w; } }
     /// on with the next period
-    pub fn go_on(&mut self) { if self.time.stage != Stage::Break { return; } self.time.period += 1; self.time.clock = if self.time.period > 3 { self.time.len.min(OVERTIME) } else { self.time.len }; self.change_ends(); self.time.stage = Stage::Play; self.time.broken = false; self.spot = v2(0.0, 0.0); self.pause = 0; for m in self.men.iter_mut() { m.shift = m.shift.max(1200); } self.drop_puck(); }
+    pub fn go_on(&mut self) { if self.time.stage != Stage::Break { return; } self.time.period += 1; self.law.fought = 0; self.time.clock = if self.time.period > 3 { self.time.len.min(OVERTIME) } else { self.time.len }; self.change_ends(); self.time.stage = Stage::Play; self.time.broken = false; self.spot = v2(0.0, 0.0); self.pause = 0; for m in self.men.iter_mut() { m.shift = m.shift.max(1200); } self.drop_puck(); }
     /// the winners round their captain, who lifts the cup; `way`: which way he looks, 1 or -1
     pub fn trophy(&mut self, way: f32) -> Option<usize> {
         if self.time.stage != Stage::Done || self.score[0] == self.score[1] { return None; } let won = if self.score[0] > self.score[1] { 0 } else { 1 }; let mut n = 0; let mut k = 0; let mut who = None; self.holder = None; self.puck.p = v3(0.0, 0.0, 9.0); self.puck.v = v3(0.0, 0.0, 0.0); self.puck_was = self.puck.p;
@@ -84,7 +84,7 @@ impl Game {
         if m.act == (Act::Down { back: true }) && hurt < 2 && side < 0.015 + 0.06 * (1.0 - m.breath) { let out = r < 0.4; m.go(Act::Hurt { out }); self.time.hurt += 1; self.time.out = if out { 420 } else { 0 }; }
     }
     /// caught hold of him, by the arm or with the stick: both lose their speed
-    pub(crate) fn tangle(&mut self, i: usize, h: usize, stick: bool) { let v = (self.men[i].v + self.men[h].v) * 0.5; for (k, a) in [(i, Act::Tug { stick }), (h, Act::Held)] { let m = &mut self.men[k]; m.v = v * 0.75; m.safe = 160; m.go(a); } self.aim = None; if self.dice.next() < 0.35 { self.loose(h, v2(0.0, 0.0)); } self.last = h; self.say(Tell::Hold, 1.0, i); self.foul(i, h, if stick { HOOKING } else { HOLDING }, 0.32); }
+    pub(crate) fn tangle(&mut self, i: usize, h: usize, stick: bool) { let v = (self.men[i].v + self.men[h].v) * 0.5; for (k, a) in [(i, Act::Tug { stick }), (h, Act::Held)] { let m = &mut self.men[k]; m.v = v * 0.75; m.safe = 160; m.go(a); } self.aim = None; if self.dice.next() < 0.35 { self.loose(h, v2(0.0, 0.0)); } self.last = h; self.temper(i, h, 5.0); self.say(Tell::Hold, 1.0, i); self.foul(i, h, if stick { HOOKING } else { HOLDING }, 0.32); }
     /// a loose puck in the air within reach of a hand
     pub(crate) fn high_puck(&mut self) {
         if self.holder.is_some() || self.pause > 0 || !(0.9..1.9).contains(&self.puck.p.y) || self.puck.v.len() > 15.0 { return; } let at = self.puck.flat();
