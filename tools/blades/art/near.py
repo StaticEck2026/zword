@@ -6,8 +6,8 @@ y,x=np.mgrid[0:H2,0:W2]
 def base(top,foot,cap,edge,r):
     "ice from foot on; boards between cap and foot; returns picture and what"
     o=np.full((H2,W2),N["night"],"u1");s=lambda m,c:o.__setitem__(m,N[c]);w=np.zeros((H2,W2),"u1");ice=y>=foot
-    s(ice,"ice");k=(x+y*2.1)%150;s(ice&((k>18)&(k<44)|(k>50)&(k<56)),"ice_l")
-    for q in(18,44,50,56):s(ice&(np.abs(k-q)<1.6)&((x+y)%2==0),"ice_l")
+    k=(x+y*2.1)%150;f=np.maximum(np.clip(np.minimum(k-14,48-k)/9,0,1),.6*np.clip(np.minimum(k-49,59-k)/4,0,1));q=1-np.hypot((x-W2/2)/270,(y-foot-90)/95)
+    ramp(o,ice,.06+.27*np.clip((y-foot)/34,0,1)+.26*np.clip(q,0,1)+.2*f,("ice_d","ice","ice_l","ice_w"))
     for a in range(64):
         X,Y,L_=int(r.integers(0,W2)),int(r.integers(foot+8,H2)),int(r.integers(6,22));c="ice_w" if a%3 else "ice_d";sl=r.choice([-.35,-.2,.2,.35])
         for t in range(L_):
@@ -62,7 +62,7 @@ def pickle_net(G,Y,Q):
         l,r_=q.min(),q.max()
         if r_-l<40:l,r_=a,b
         for i in range(l,r_+1):
-            P_[j,i]=N["net_l"] if ((Q[j,i]+Y[j,i])%4==0 or (Q[j,i]-Y[j,i])%4==0) else N["net_k"]
+            P_[j,i]=N["net_l"] if ((Q[j,i]+Y[j,i])%4==0 or (Q[j,i]-Y[j,i])%4==0) else 0
     P_[red]=N["red"];P_[bk&(P_>0)]=N["red_d"];up=np.zeros_like(red);up[1:]=red[:-1];P_[red&~up&(np.roll(red,1,1)|np.roll(red,-1,1))]=N["red_l"]
     P_[Y>71]=0;P_[(np.abs(Q-319.5)>30)&(Y<62)]=0;return P_
 BIG="""

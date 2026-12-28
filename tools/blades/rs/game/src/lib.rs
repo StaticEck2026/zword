@@ -10,6 +10,7 @@ mod sound;
 pub mod skate;
 pub mod keeper;
 pub mod puck;
+pub mod brawl;
 mod state;
 mod course;
 mod players;
@@ -44,9 +45,12 @@ pub fn run(g: &mut Game) {
         code::next_picture(g);
         g.placed.clear();
         g.screen.skaters = [[-1.0, 0.0, 0.0, -1.0]; 10];
+        g.screen.wind = [(0.0, 0); 10];
         for k in g.keepers.iter_mut().chain(&mut g.screen.keepers) { k.on = false }
         code::every_picture(g);
         puck::tell(g);
+        if g.ram[0x30] != 0x10 || g.ram[0x80] < 2 { g.brawl.on = false }
+        g.screen.brawl = g.brawl;
     }
 }
 #[doc(hidden)]

@@ -7,16 +7,11 @@ def poly(pts):
 def line(*pts):
     im=Image.new("1",(W,H));ImageDraw.Draw(im).line(pts,fill=1);return np.array(im)
 def goal(o,x,y,flip):
-    "the net: the frame in red, the mesh in white strings"
-    f=(lambda p:[(831-a,b) for a,b in p]) if flip else (lambda p:p);X=831-x if flip else x
-    F1,F0,N1,N0=(98,114),(98,133),(87,139),(87,162);s=lambda m,c:o.__setitem__(m,N[c])
-    inn=poly(f([F1,F0,(88,133),(88,137)]));s(inn,"net_k");s(inn&((X+y)%3==0),"net_d")
-    top=poly(f([F1,(89,113),(82,118),(77,128),(79,137),N1]));side=poly(f([N1,(79,137),(77,146),(72,153),(72,159),(76,162),N0]))
-    s(top,"net");s(top&(((X+y)%4==0)|((X-y)%4==0)),"net_l");s(side,"net_s");s(side&(((X+y)%4==0)|((X-y)%4==0)),"net_l")
-    e=line(*f([(89,113),(82,118),(77,128),(79,137),(77,146),(72,153),(72,159),(76,162)]));s(e,"net_d");s(line(*f([(79,137),N1])),"net_d")
-    s(line(*f([(76,162),N0])),"red_d");s(line(*f([(88,162),(87,162)])),"red_d")
-    for a in((F1,F0),(N1,N0)):s(line(*f(list(a))),"red");s(line(*f([(p+1,q) for p,q in a])),"red_d")
-    s(line(*f([F1,N1])),"red");s(line(*f([(F1[0]-1,F1[1]),(N1[0]-1,N1[1])])),"red_l");s(line(*f([F1,(89,113)])),"red")
+    "the ice in the goal lies in the shade of the netting; frame and netting are drawn while playing"
+    X=831-x if flip else x;m=poly([(98,133),(87,162),(73,162),(70,159),(81,133)]);m=m[:,::-1] if 0 else m
+    if flip:m=np.roll(m[:,::-1],831-(W-1),1)
+    m&=(o!=N["red"]);m&=~nd.binary_dilation(o==N["red"],iterations=0+1)|(X<90)
+    o[m]=N["ice_d"];o[m&((x+y)%2==0)&(X-(y-133)*-.38<93)]=N["ice_s"]
 def finish():
     g=paint();o,y,x,ice,board,up,near,r=[g[k] for k in "o y x ice board up near r".split()];s=lambda m,c:o.__setitem__(m,N[c]);seat=np.zeros((H,W),"u1")
     goal(o,x,y,0);goal(o,x,y,1)
@@ -62,6 +57,7 @@ def finish():
     # near boards seen from behind
     n=~ice&(y>=near)&(y<near+17)&(x>=25)&(x<807);d=y-near;seat[n]=0
     for i,c in enumerate("cap_l cap line blue_l blue blue blue blue blue blue_d blue_d blue_d blue_d line grey_k step line".split()):s(n&(d==i),c)
+    ramp(o,n&(d>=4)&(d<13),1-(d-4)/8.5,("blue_d","blue","blue_l"))
     k=n&(d>=3)&(d<13)&((x-16)%40==0)&(x>60)&(x<772);s(k,"blue_d");s(n&(d>=4)&(d<13)&((x-16)%40==1)&(x>60)&(x<772),"blue_l")
     # the glass on our side, before the players: edge and posts, a few streaks of light, nothing that hides the play
     over=np.zeros((H,W),"u1");v=lambda m,c:over.__setitem__(m,N[c]);E=bowl.X;run=bowl.s;nh=24;cg=np.zeros((H,W),bool)

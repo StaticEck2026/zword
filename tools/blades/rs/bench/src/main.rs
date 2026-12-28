@@ -4,13 +4,20 @@ struct H { ram: Vec<u8>,  v: View, f: usize, script: Vec<(usize, String)>, shots
 thread_local!(static TOSS: std::cell::Cell<Option<f32>> = std::cell::Cell::new(None));
 impl Host for H {
     fn toss(&mut self) -> Option<f32> { TOSS.take() }
-    fn look(&mut self, ram: &mut [u8; 0x800]) { if let Ok(q) = std::env::var("LAB") { lab(q.parse().unwrap(), self.f, ram) } if std::env::var("HOLD").is_ok() && ram[0x18] == 5 && ram[0x30] == 7 { let i = ram[0x602] as usize; for k in 0..12 { ram[0x437 + k] = (k == i) as u8 * ram[0x437 + i].max(1) } ram[0xac] = i as u8 } self.ram.copy_from_slice(&ram[..]); for (f, a, v) in &self.poke { if *f == self.f { ram[*a] = *v } } if std::env::var("CALLS").is_ok() && ram[0x36] >= 0x80 && self.f % 32 == 0 { println!("call {:x} at {}", ram[0x36], self.f) } let k = (ram[0x18], ram[0x30], ram[0x31]); if self.scenes.last() != Some(&k) { self.scenes.push(k); if std::env::var("SCENES").is_ok() { println!("{} {:x} {:x} {:x}", self.f, k.0, k.1, k.2) } } }
+    fn look(&mut self, ram: &mut [u8; 0x800]) { if std::env::var("MENU").is_ok() { thread_local!(static M: std::cell::Cell<[u8; 10]> = std::cell::Cell::new([0; 10])); let n = [ram[0x18], ram[0x60], ram[0x61], ram[0x1d], ram[0x29], ram[0x28], ram[0x2a], ram[0x2b], ram[0x7ea], ram[0x32]]; if M.get() != n { println!("m {} {:x?}", self.f, n); M.set(n) } } if std::env::var("FIGHT").is_ok() && std::env::var("CPU").is_err() && ram[0x30] == 0x10 { ram[0x1d] = 1 } if let Ok(q) = std::env::var("LAB") { lab(q.parse().unwrap(), self.f, ram) } if std::env::var("HOLD").is_ok() && ram[0x18] == 5 && ram[0x30] == 7 { let i = ram[0x602] as usize; for k in 0..12 { ram[0x437 + k] = (k == i) as u8 * ram[0x437 + i].max(1) } ram[0xac] = i as u8 } self.ram.copy_from_slice(&ram[..]); for (f, a, v) in &self.poke { if *f == self.f { ram[*a] = *v } } if std::env::var("CALLS").is_ok() && ram[0x36] >= 0x80 && self.f % 32 == 0 { println!("call {:x} at {}", ram[0x36], self.f) } let k = (ram[0x18], ram[0x30], ram[0x31]); if self.scenes.last() != Some(&k) { self.scenes.push(k); if std::env::var("SCENES").is_ok() { println!("{} {:x} {:x} {:x}", self.f, k.0, k.1, k.2) } } }
     fn figures(&mut self, placed: &[Figure], ram: &[u8; 0x800], screen: &Screen) {
         if std::env::var("TRACE").is_ok() { use std::io::Write; let mut o = std::io::stdout().lock(); let mut b = (self.f as u32).to_le_bytes().to_vec(); b.extend(ram.iter()); b.push(placed.len() as u8); for p in placed { b.extend([p.kind, p.slot, p.id, p.look]); b.extend(p.x.to_le_bytes()); b.extend(p.y.to_le_bytes()) } o.write_all(&b).unwrap() }
         let t = std::time::Instant::now();
         // CROP=dir: what each new movement looks like in the match, 72 by 56 dots every 6th picture
         let was = self.v.moves.begun;
         if std::env::var("EV").is_ok() { thread_local!(static N: std::cell::Cell<u32> = std::cell::Cell::new(0)); while N.get() < screen.count { let e = screen.events[N.get() as usize % 8]; println!("e {} {} {} {:.0} {:.0} {:.1} {:.2} {:.2} {:.2} act {}", self.f, e.kind, e.who, e.x, e.y, e.z, e.force, e.vx, e.vy, ram[0x49f + e.who as usize] & 15); N.set(N.get() + 1) } }
+        // SLICK=1: passes and shots in numbers: how long from the button to the ice, where they end
+        if std::env::var("SLICK").is_ok() { if ram[0x18] == 5 && ram[0x30] == 7 { thread_local!(static S: std::cell::Cell<([u8; 12], usize, usize, usize, bool, f32, u8)> = std::cell::Cell::new(([0; 12], 0, 99, 0, false, 0.0, 0)));
+            let (mut act, mut press, mut who, mut left, loose, mut top, mut kind) = S.get(); let v = (i16::from_be_bytes([ram[0x9c], ram[0x9b]]) as f32 / 256.0).hypot(i16::from_be_bytes([ram[0x9e], ram[0x9d]]) as f32 / 256.0);
+            for i in 0..12 { let n = ram[0x49f + i] & 15; if n != act[i] && (n == 1 || n == 2) { press = self.f; who = i; kind = n } act[i] = n }
+            let now = ram[0x54] & 0x80 != 0; if now && !loose { left = self.f; top = v } if now { top = top.max(v) }
+            if !now && loose && who < 12 && self.f - left < 200 { let to = ram[0xac] as usize; println!("s {} man {} act {} wait {} flew {} v {:.1} to {} {}", self.f, who, kind, left - press, self.f - left, top, to, if to == who { "self" } else if to & 1 == who & 1 { "mate" } else { "foe" }); who = 99 }
+            S.set((act, press, who, left, now, top, kind)) } return }
         if std::env::var("KEEP").is_ok() { if ram[0x18] == 5 { let k = &screen.keepers; println!("k {} {} {} {} {} {:.1} {:.1} {:.2} {:.2} {} {:x} {} {} | {} {} {} {:.1} {:.1} {} | {} {} {} {:.1} {:.1} {}", self.f, ram[0x30], ram[0x54], ram[0xac], ram[0x6c], ram[0x96] as f32 + ram[0x97] as f32 * 256.0, ram[0x99], i16::from_be_bytes([ram[0x9c], ram[0x9b]]) as f32 / 256.0, i16::from_be_bytes([ram[0x9e], ram[0x9d]]) as f32 / 256.0, ram[0xa1], ram[0x34], ram[0x7e5], ram[0x7e9],
             k[0].kind, k[0].age, k[0].side, k[0].x, k[0].y, k[0].hit, k[1].kind, k[1].age, k[1].side, k[1].x, k[1].y, k[1].hit) } return }
         // EVENT=picture:kind:who:x:y:z:force:vx:vy, more after a space: things at the boards, to look at
@@ -76,14 +83,23 @@ impl Host for H {
             let (dx, dy) = (to.0 - me.0, to.1 - me.1); k = String::new();
             if dx.abs() * 2 > dy.abs() && dx.abs() > 3 { k.push(if dx < 0 { 'l' } else { 'r' }) } if dy.abs() * 2 > dx.abs() && dy.abs() > 3 { k.push(if dy < 0 { 'u' } else { 'd' }) }
             let goal = (at(i).0 - if r[0x444 + i] & 1 == 0 { 740 } else { 90 }).abs(); if two && h == i && goal < 140 && self.f % 45 < 3 || !two && h == i && dx.abs() < 130 || r[0x30] == 6 || h != i && dx * dx + dy * dy < 900 && self.f % 40 < 3 { k.push('B') } if h & 1 == 1 && self.f % 50 == 0 { k.push('a') }
+            // BOT=4: passes near the goal and takes the shot straight off the pass
+            if std::env::var("BOT").as_deref() == Ok("4") { k.retain(|c| !"aAbB".contains(c)); let c = match std::env::var("PASSKEY") { Ok(_) => ('a', 'b'), _ => ('b', 'a') }; if h == i && dx.abs() < 230 && self.f % 60 < 3 { k.push(c.0) } if r[0x54] & 0x80 != 0 && self.f % 8 < 3 { k.push(c.1) } if h == i && dx.abs() < 110 && self.f % 60 > 40 { k.push(c.1) } }
             // BOT=3: goes for the body
             if std::env::var("BOT").as_deref() == Ok("3") && h != i { k.retain(|c| !"aB".contains(c)); if dx * dx + dy * dy * 2 < 2300 && self.f % 24 < 3 { k.push('a'); k.push('b') } }
         }
-        let tap = self.f % 16 < 4;
+        // FIGHT="0:ra 40:": what the left man presses in a fight, counted from its first picture; FOE the other one; BRAWL=1 says what goes on
+        let mut foe = None; if screen_on(s) { let t = self.f - FROM.with(|c| { if c.get() == 0 { c.set(self.f) } c.get() });
+            let at = |q: String| { let mut k = String::new(); for w in q.split(' ') { let (a, b) = w.split_once(':').unwrap(); if t >= a.parse::<usize>().unwrap() { k = b.to_string() } } k };
+            if let Ok(q) = std::env::var("FIGHT") { k = at(q); foe = Some(at(std::env::var("FOE").unwrap_or("0:".into()))) }
+            if std::env::var("BRAWL").is_ok() { let b = &s.brawl; println!("b {} {} | {} {} {:.0} {} | {} {} {:.0} {} | tug {:.2} {:?}", self.f, t, b.men[0].act, b.men[0].t, b.men[0].x, b.men[0].life, b.men[1].act, b.men[1].t, b.men[1].x, b.men[1].life, b.tug, b.hit) } } else { FROM.set(0) }
+        let tap = self.f % 16 < 4; if let Some(q) = foe { let h = |k: &str, c: char| k.contains(c) || tap && k.contains(c.to_ascii_uppercase()); let i = |k: &str| Input { up: h(k, 'u'), down: h(k, 'd'), left: h(k, 'l'), right: h(k, 'r'), a: h(k, 'a'), b: h(k, 'b'), ..Default::default() }; return [i(&k), i(&q)] }
         let h = |c: char| k.contains(c) || tap && k.contains(c.to_ascii_uppercase());
         [Input { up: h('u'), down: h('d'), left: h('l'), right: h('r'), a: h('a'), b: h('b'), start: h('s'), select: h('e'), aim: 0 }, if std::env::var("TWO").is_ok() { Input { left: h('u'), right: h('b'), up: h('l'), down: h('d'), a: h('r'), b: h('a'), ..Default::default() } } else { Input::default() }]
     }
 }
+fn screen_on(s: &Screen) -> bool { s.brawl.on }
+thread_local!(static FROM: std::cell::Cell<usize> = std::cell::Cell::new(0));
 /// LAB=1: shots from everywhere at everywhere, nobody else about; 2: one across first, then at once a shot; 3: hard and close
 fn lab(kind: u32, f: usize, r: &mut [u8; 0x800]) {
     thread_local!(static S: std::cell::Cell<(u32, f32, f32, f32, u64)> = std::cell::Cell::new((0, 0.0, 0.0, 0.0, 88172645463325252)));

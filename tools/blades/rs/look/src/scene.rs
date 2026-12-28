@@ -75,30 +75,6 @@ impl Scenes {
             o.dot(to + 4 + i, up + 4 + j, if v != 0 { v } else if (i & 1) + (j & 1) == 0 { 0x161a2c } else { 0x080a12 });
         } }
     }
-    /// Windows and letters that the game puts over the rink or on black. `rink`: tiles of the rink are left out.
-    pub fn windows(&mut self, o: &mut Canvas, m: &Moment, left: i32, top: i32, mut own: Vec<bool>) {
-        back(m.screen, &mut self.dots);
-        let Some(old) = &m.screen.old else { return };
-        let c = &m.screen.colours;
-        // only what has paper or ink in it is a window; black without letters is one that opens
-        let mut empty = vec![false; 960];
-        for t in 0..960 {
-            let (mut paper, mut ink) = (0, 0);
-            for j in 0..64 { match c[self.dots[(t / 32 * 8 + j / 8) * 256 + t % 32 * 8 + j % 8] as usize] & 63 { 0x20 | 0x30 => paper += 1, 0x0f => ink += 1, _ => {} } }
-            if t < 32 || paper + ink == 0 { own[t] = true }
-            empty[t] = ink == 64;
-        }
-        for i in 0..256 * 240 {
-            let t = i / 2048 * 32 + i % 256 / 8;
-            let (x, y) = ((i % 256) as i32 + left, (i / 256) as i32 + top);
-            let v = c[if self.dots[i] & 3 == 0 { 0 } else { self.dots[i] as usize }] & 63;
-            // a figure of the game over it: the arrow, the number of the player
-            if old[i] != v && !empty[t] { if own[t] { continue } o.dot(x, y, match old[i] & 63 { 0x0f => 0x0c0e1a, k => TV[k as usize] }); continue }
-            if own[t] { continue }
-            if empty[t] { o.dot(x, y, 0x1c2450); continue }
-            o.dot(x, y, match v { 0x20 | 0x30 => 0x1c2450, 0x0f | 0x0d | 0x0e => 0xf4f6fa, 0x10 => 0xa8b4cc, 0 => 0x545c7a, 1 | 2 | 0x11 | 0x12 => 0xffd838, 6 | 0x16 | 0x05 | 0x15 => 0xf0404c, 3 | 4 | 0x13 | 0x14 => 0xff8c90, k => TV[k as usize] });
-        }
-    }
     /// The letters of the title: steel, light above and dark below
     pub fn title(&mut self, o: &mut Canvas, m: &Moment, left: i32, top: i32) {
         let Some(old) = &m.screen.old else { return };
@@ -112,7 +88,9 @@ impl Scenes {
             for y in b..=d { for x in a..=c { o.dot(x + left, y + top, match old[(y * 256 + x) as usize] & 63 { 0x10 => 0xd3e9f6, 0 => 0x7088a8, 0x0f => 0x10121e, k => TV[k as usize] }) } }
         }
         let at = |x: i32, y: i32| if (a - 4..=c + 4).contains(&x) && (b - 4..=d + 4).contains(&y) { None } else if (0..256).contains(&x) && (0..240).contains(&y) { match old[(y * 256 + x) as usize] & 63 { 0x0f | 0x0d | 0x0e => None, k => Some(k) } } else { None };
+        let own = m.ram[0x18] < 4 && m.ram[0x18] != 2;
         for y in 0..240 { for x in -1..257 {
+            if own && (130..168).contains(&y) { continue }
             if (a - 4..=c + 4).contains(&x) && (b - 4..=d + 4).contains(&y) { continue }
             if at(x, y).is_none() && [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)].iter().any(|(a, b)| at(x + a, y + b).is_some()) { o.dot(x + left, y + top, 0x080a14) }
             let Some(k) = at(x, y) else { continue };

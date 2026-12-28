@@ -61,6 +61,7 @@ pub struct Game {
     pub skate: [crate::skate::Skate; 10],
     pub keepers: [crate::keeper::Keeper; 2],
     pub puck: crate::puck::Puck,
+    pub brawl: crate::brawl::Brawl,
     /// the figures of this round
     pub placed: Vec<Figure>,
     /// this picture's round of the game is finished: every routine returns at once
@@ -83,7 +84,7 @@ pub struct Game {
 impl Game {
     pub fn new(host: Box<dyn Host>) -> Game {
         Game { a: 0, x: 0, y: 0, zero: false, minus: false, carry: false, saved: Vec::new(), second: false, ram: [0; 0x800], data: DATA,
-            bank: 0, pads: [0; 2], fixes: false, smooth: false, skate: [Default::default(); 10], keepers: [Default::default(); 2], puck: Default::default(), placed: Vec::new(), round_over: false, screen: Screen::new(), sound: Sound::new(), input: Default::default(), host, wider: false, before: Vec::new(), still: 0, luck: 0x1357_9bdf, nothing: 0 }
+            bank: 0, pads: [0; 2], fixes: false, smooth: false, skate: [Default::default(); 10], keepers: [Default::default(); 2], puck: Default::default(), brawl: Default::default(), placed: Vec::new(), round_over: false, screen: Screen::new(), sound: Sound::new(), input: Default::default(), host, wider: false, before: Vec::new(), still: 0, luck: 0x1357_9bdf, nothing: 0 }
     }
     pub fn get(&self, address: u16) -> u8 {
         match address {

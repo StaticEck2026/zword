@@ -23,4 +23,6 @@ bw=g["bowl"];CH[13]=bytes([len(bw.stairs)])+b"".join(struct.pack("<4f",*bw.place
 CH[14]=g["pane"].tobytes()+g["bare"].astype("u1").tobytes()+g["bseat"].astype("u1").tobytes()+bytes([len(g["info"])])+b"".join(struct.pack("<B4f",*v) for v in g["info"])
 import extra;extra.add(CH,u16,fig,g)
 import poses;poses.add(CH,u16)
+import brawl;brawl.add(CH,u16)
+import room;room.add(CH,u16,fig)
 write()

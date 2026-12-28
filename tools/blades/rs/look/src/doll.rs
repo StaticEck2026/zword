@@ -24,7 +24,7 @@ pub fn mix(a: &Pose, b: &Pose, k: f32) -> Pose { core::array::from_fn(|i| a[i] +
 
 type V = [f64; 3];
 const GROUND: f64 = 0.42;
-const LINE: u8 = 1; const A: u8 = 2; const AD: u8 = 3; const B: u8 = 5; const BD: u8 = 6; const WHITE: u8 = 8; const WOOD: u8 = 12; const BOOT: u8 = 14; const BOOTL: u8 = 15; const STEEL: u8 = 16;
+const LINE: u8 = 1; const A: u8 = 2; const AD: u8 = 3; const B: u8 = 5; const BD: u8 = 6; const WHITE: u8 = 8; const WOOD: u8 = 12; const WOODD: u8 = 13; const BOOT: u8 = 14; const BOOTL: u8 = 15; const STEEL: u8 = 16;
 pub const W: usize = 112; pub const H: usize = 92; const OX: i32 = 56; const OY: i32 = 64;
 pub(crate) fn darker(c: u8) -> u8 { match c { 2 | 4 => AD, 5 | 7 => BD, 8 => 9, 14 => LINE, c => c } }
 fn sub(a: V, b: V) -> V { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
@@ -153,12 +153,15 @@ impl Dolls {
                     let ([a, b], [c, d]) = (q.p[0], q.p[1]); let n = ((c - a).abs().max((d - b).abs()) + 0.5) as i32 + 1;
                     let at = |i: i32| { let t = i as f64 / (n - 1).max(1) as f64; (near(a + (c - a) * t) + OX, near(b + (d - b) * t) + OY) };
                     if q.kind == Kind::Steel { for i in 0..n { let (x, y) = at(i); if ok(x, y) && (o[ix(x, y)] == 0 || own[ix(x, y)]) { o[ix(x, y)] = STEEL; own[ix(x, y)] = true } } continue }
-                    let level = (c - a).abs() >= (d - b).abs(); let u = if c >= a { 1 } else { -1 };
-                    for i in 0..n { let (x, y) = at(i); let z = if level { (x, y + 1) } else { (x - u, y) }; if ok(z.0, z.1) && !(0..n).any(|j| at(j) == z) { o[ix(z.0, z.1)] = LINE; own[ix(z.0, z.1)] = true } }
-                    for i in 0..n { let (x, y) = at(i); if ok(x, y) { o[ix(x, y)] = WOOD; own[ix(x, y)] = true } }
-                    let (bx, by) = at(n - 1);
-                    for (i, j) in [(0, 0), (1, 0), (2, 0), (-1, 1), (0, 1), (1, 1), (2, 1), (3, 1)] { let (x, y) = (bx + near(i as f64 * bdir[0]), by + j - 1 + near(i as f64 * bdir[1])); if ok(x, y) { o[ix(x, y)] = LINE; own[ix(x, y)] = true } }
-                    let (x, y) = (bx + near(3.0 * bdir[0]), by - 1 + near(3.0 * bdir[1])); if ok(x, y) { o[ix(x, y)] = WOOD; own[ix(x, y)] = true }
+                    // one piece from the grip to the tip of the blade: the wood runs on round the heel, one dark line follows it underneath
+                    let mut way: Vec<(i32, i32)> = (0..n).map(at).collect(); let (hx, hy) = at(n - 1); let long = near(5.0 * hypot(bx, by)).max(2);
+                    for i in 1..=long { way.push((hx + near(i as f64 * bdir[0]), hy + near(i as f64 * bdir[1]))) }
+                    let heel = n as usize; let u = if c >= a { 1 } else { -1 }; let steep = [(c - a).abs() < (d - b).abs(), bx.abs() < by.abs()];
+                    let mut dot = |x: i32, y: i32, v: u8| if ok(x, y) { o[ix(x, y)] = v; own[ix(x, y)] = true };
+                    for (i, &(x, y)) in way.iter().enumerate() { let blade = i + 1 >= heel; let z = if steep[blade as usize] { (x - u, y) } else { (x, y + 1) }; if !way.contains(&z) { dot(z.0, z.1, LINE) } }
+                    for (i, &(x, y)) in way.iter().enumerate() { dot(x, y, if i > heel && i + 1 < way.len() { WOODD } else { WOOD }) }
+                    // round the tip
+                    let (x, y) = way[way.len() - 1]; if !steep[1] { let k = if bx >= 0.0 { 1 } else { -1 }; dot(x + k, y, LINE) } else { dot(x, y + if by >= 0.0 { 1 } else { -1 }, LINE) }
                 }
                 Kind::Body => {
                     let g = &self.body[key + if mir { 5 } else { 0 }]; let (x0, y0) = (near(q.p[0][0]) + OX, near(q.p[0][1]) + OY); let sc = (l / 10.4).clamp(0.45, 1.08);
@@ -214,7 +217,7 @@ impl Dolls {
             Thing::Stick(q) => { let (a, b) = (at(q[0], q[1], q[2]), at(q[3], q[4], q[5])); let n = (a.0 - b.0).abs().max((a.1 - b.1).abs()) + 1; let m = (n - 1).max(1) as f64;
                 let mut dot = |x: i32, y: i32, v: u8, back: bool| if ok(x, y) && !(back && o[ix(x, y)] != 0) { o[ix(x, y)] = v };
                 for i in 0..n { let (x, y) = (a.0 + near((b.0 - a.0) as f64 * i as f64 / m), a.1 + near((b.1 - a.1) as f64 * i as f64 / m)); dot(x, y + 1, LINE, true); dot(x, y, WOOD, false) }
-                if q[6] > 0.5 { for i in 0..3 { dot(b.0 + i - 1, b.1, LINE, false); dot(b.0 + i - 1, b.1 + 1, LINE, false) } } }
+                if q[6] > 0.5 { let u = if b.0 >= a.0 { 1 } else { -1 }; for i in 1..5 { dot(b.0 + i * u, b.1 + 1, LINE, true); dot(b.0 + i * u, b.1, if i < 4 { WOODD } else { WOOD }, false) } dot(b.0 + 5 * u, b.1, LINE, true) } }
             Thing::Breath(q) => { let (x, y) = at(q[0], q[1], q[2]); let s = if c >= -0.01 { 1 } else { -1 };
                 let d: &[(i32, i32)] = match q[3] as i32 { 0 => &[(0, 0)], 1 => &[(0, 0), (1, 0), (0, -1)], 2 => &[(0, 0), (1, 0), (1, -1), (2, -1), (0, -2)], _ => &[(0, 0), (2, -1), (3, -2), (1, -3)] };
                 for (i, j) in d { let (a, b) = (x + i * s, y + j); if ok(a, b) { o[ix(a, b)] = if (i + j) % 2 == 0 { 30 } else { 29 } } } }

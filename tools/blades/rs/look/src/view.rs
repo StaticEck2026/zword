@@ -34,6 +34,11 @@ pub struct View {
     pub high: i32,
     pub picture: Vec<u32>,
     pub rink: Rink,
+    fight: crate::brawl::Fight,
+    room: crate::room::Room,
+    brawled: u32,
+    /// how far the picture has gone along with the two who fight
+    pan: f32,
     pub men: Men,
     pub moves: crate::moves::Moves,
     board: Board,
@@ -47,7 +52,7 @@ pub struct View {
     bodies: [Body; 10],
     keepers: [crate::keeper::Body; 2], painter: crate::keeper::Painter,
     pub dolls: Dolls,
-    pub grains: Vec<Grain>, idle: [i32; 2], pub trouble: crate::boards::Trouble, led: crate::led::Led, last_goal: usize, pub show: crate::show::Show, last: (f32, f32), held_air: f32,
+    pub grains: Vec<Grain>, idle: [i32; 2], pub trouble: crate::boards::Trouble, led: crate::led::Led, last_goal: usize, pub show: crate::show::Show, nets: crate::net::Nets, sky: crate::sky::Sky, scored: bool, flew: f32, last: (f32, f32), held_air: f32,
     eye: Eye,
     was: [(f32, f32, i32); 32],
     held: (f32, f32), grip: f32,
@@ -67,7 +72,7 @@ fn shirt(a: u8, b: u8) -> u8 { let v = TV[b as usize & 63]; if (v >> 16) + (v >>
 fn close(m: &Moment) -> usize { if !matches!(m.ram[0x18], 2 | 5 | 7) { return 0 } match m.ram[0x30] { 0x10 => 2, 0x0d | 0x11 | 0x12 => 1, _ => 0 } }
 impl View {
     pub fn new() -> View {
-        View { wide: 400, high: 240, picture: Vec::new(), rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], parts: Layers::default(), whole: true, bodies: [Body::default(); 10], dolls: Dolls::load(), grains: Vec::new(), idle: [0; 2], trouble: Default::default(), led: crate::led::Led::load(), last_goal: 0, show: crate::show::Show::load(), last: (0.0, 0.0), held_air: 0.0, keepers: [Default::default(); 2], painter: crate::keeper::Painter::new(), eye: Eye::default(), was: [(0.0, 0.0, -9); 32], held: (0.0, 0.0), grip: 0.24, dice: 0, joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
+        View { wide: 400, high: 240, picture: Vec::new(), fight: crate::brawl::Fight::load(), room: crate::room::Room::load(), brawled: 0, pan: 0.0, rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], parts: Layers::default(), whole: true, bodies: [Body::default(); 10], dolls: Dolls::load(), grains: Vec::new(), idle: [0; 2], trouble: Default::default(), led: crate::led::Led::load(), last_goal: 0, show: crate::show::Show::load(), nets: Default::default(), sky: Default::default(), scored: false, flew: 0.0, last: (0.0, 0.0), held_air: 0.0, keepers: [Default::default(); 2], painter: crate::keeper::Painter::new(), eye: Eye::default(), was: [(0.0, 0.0, -9); 32], held: (0.0, 0.0), grip: 0.24, dice: 0, joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
     }
     pub fn show(&mut self, m: &Moment) {
         self.now += 1;
@@ -138,16 +143,19 @@ impl View {
         }
         // where our own play puts them: through the gate, warming up, at the bench
         if let Some(s) = self.game.scored { self.last_goal = s }
+        if self.game.scored.is_some() && !self.scored { let v = self.flew; self.nets.hit(r[0x96] as f32 + r[0x97] as f32 * 256.0, r[0x99] as f32, (v * 1.1).clamp(3.0, 6.5)) }
+        self.scored = self.game.scored.is_some(); self.nets.step();
         let spots = self.show.step(r, if matches!(r[0x30], 8 | 9) { Some(1 - self.last_goal) } else { None }, self.now);
         for i in 0..10 { if let Some(s) = &spots[i] { all.retain(|q| q.0.slot as usize != i + 1); if s.light >= 0.0 { all.push((Figure { kind: 0, slot: i as u8 + 1, id: 4, look: (i & 1) as u8, ..Figure::default() }, s.at.0, s.at.1)) } }
             else if let Some(q) = all.iter_mut().find(|q| q.0.slot as usize == i + 1) { let d = self.show.rest(i, (q.1, q.2)); q.1 += d.0; q.2 += d.1 } }
         // what the new movements make of it
         let puck = all.iter().find(|q| q.0.slot == 0).map(|q| (q.1 as i32, q.2 as i32));
         let play = r[0x30] == 7;
+        if let (Some(q), true) = (all.iter().find(|q| q.0.slot == 0), play) { let p = self.was[0]; if p.2 == self.now - 1 { let v = (q.1 - p.0).abs() + (q.2 - p.1).abs(); self.flew = v.max(self.flew * 0.9) } }
         let steers = |t: usize| (6..=7).contains(&r[0x30]) && r[0x1c] == 0 && (t == 0 || r[0x1d] != 0);
         let own = |i: usize| steers(i & 1) && r[0x602 + (i & 1)] as usize == i;
         let lit = (0..10).filter(|i| own(*i)).fold(0, |v, i| v | 1 << i);
-        self.moves.watch(r, puck, lit, &m.screen.skaters);
+        self.moves.watch(r, puck, lit, &m.screen.skaters, &m.screen.wind);
         let holds = r[0xac] as usize;
         for i in 0..10 {
             let Some(q) = all.iter().find(|q| q.0.slot as usize == i + 1) else { self.bodies[i].forget(); continue };
@@ -197,7 +205,7 @@ impl View {
             self.grip = if blade.is_some() { (self.grip + 0.05).min(1.0) } else { 0.24 }; let k = self.grip; if !far { self.held.0 += (to.0 - self.held.0) * k; self.held.1 += (to.1 - self.held.1) * k }
             q.1 += self.held.0; q.2 += self.held.1; if let (Some(b), false) = (blade, far) { depth = Some(b.2) }
         }
-        let deep = |q: &(Figure, f32, f32)| match depth { Some(d) if q.0.slot == 0 => d, _ => q.2 };
+        let deep = |q: &(Figure, f32, f32)| match depth { _ if q.0.slot == 0 && depth.is_none() && crate::net::Nets::holds(q.1, q.2) => 133.5, Some(d) if q.0.slot == 0 => d, _ if matches!(q.0.slot, 11 | 12) => q.2.max(134.0), _ => q.2 };
         all.sort_by(|a, b| deep(a).partial_cmp(&deep(b)).unwrap_or(core::cmp::Ordering::Equal).then(a.0.slot.cmp(&b.0.slot)));
         // where everybody was one picture ago
         let now = self.now;
@@ -245,10 +253,15 @@ impl View {
         let what = &self.rink.places[0].what;
         let ice = |a: i32, b: i32| a >= 0 && a < WIDE && b >= 0 && b < TALL && what[(b * WIDE + a) as usize] & 16 != 0;
         // the puck: how high it is, its shadow
+        // the camera over the ice looks at the puck, or at whoever has scored
+        let hung_up = self.screen == 0 && !matches!(r[0x30], 0 | 1 | 3); if hung_up { let far = if r[0x30] == 8 { self.moves.scorer().and_then(|i| all.iter().find(|q| q.0.slot as usize == i + 1)) } else { None }; let see = far.map_or(at, |q| (q.1, q.2)); self.sky.step(see, to.1, r[0x30] == 8, self.now) } else { self.sky.forget() }
+        { let c = [0, 1].map(|i| TV[self.game.colours[i] as usize & 63]); self.sky.below(&mut o, &self.rink, &self.board, &self.game, c, to.0 + mid, self.now) }
         let air = m.screen.air; let round = crate::boards::puck(air, self.now); let hidden = |a: i32, b: i32| { if a < 0 || a >= WIDE || b < 0 || b >= TALL { return false } let w = what[(b * WIDE + a) as usize]; w & 16 == 0 && (w != 0 || self.rink.pane_at(a, b) != 0) };
         if let Some(q) = all.iter().find(|q| q.0.slot == 0 && q.0.id == 2) { let p = (q.1, q.2); self.below(&mut o, p, before(&self.was, 0, p.0, p.1), air) }
         for pass in 0..2 {
-            for &(f, x, y) in &all {
+            let mut hung = 0;
+            for q in &all { let &(f, x, y) = q;
+                if pass == 1 { while hung < 3 && deep(q) > crate::net::DEEP[hung] { self.nets.put(hung, &mut o); hung += 1 } }
                 let k = f.slot as usize; if k == 0 && self.trouble.gone.is_some() || f.id == 0x2a && self.trouble.fine { continue }
                 let new = drawn.iter().find(|d| d.0 == k).map(|d| &d.1);
                 let new = if k == 0 && f.id == 2 { Some(&round) } else { new }; let gone = over.is_some_and(|v| v.0 == k);
@@ -265,9 +278,10 @@ impl View {
                     o.put(s, turned, p, edge, was, (x, y), if behind { Some(&clip) } else if f.look & 0x20 != 0 { Some(&ice) } else if gone && over.unwrap().1 { Some(&hidden) } else { None })
                 }
             }
+            if pass == 1 { while hung < 3 { self.nets.put(hung, &mut o); hung += 1 } }
         }
         for &(f, x, y) in &all { self.was[f.slot as usize & 31] = (x, y, now) }
-        self.held_air = air; self.rink.over(&mut o.front, lw, lh, vx, vy, false); self.above(m, &mut o);
+        self.held_air = air; self.sky.above(&mut o, to.1, self.now); self.rink.over(&mut o.front, lw, lh, vx, vy, false); self.above(m, &mut o);
         for g in &self.grains { let (x, y) = (g.x.round() as i32 - vx, (g.y - g.z).round() as i32 - vy); for (a, b) in if g.air && g.left > 9 { &[(0, 0), (1, 0), (0, 1)][..] } else { &[(0, 0)] } { let (x, y) = (x + a, y + b); if x >= 0 && y >= 0 && x < lw && y < lh { let d = &mut o.front[(y * lw + x) as usize]; if *d == HOLE { *d = paints[0][g.c as usize] & 0xff_ffff } } } }
         self.show.machine(&mut o.front, (lw, lh), (vx, vy), self.now, 256);
         // what the referee calls
@@ -322,8 +336,10 @@ impl View {
     fn close(&mut self, m: &Moment, k: usize) {
         self.follow(m);
         let (w, h) = (self.wide, self.high);
-        let vx = self.rink.places[k].w / 2 - w / 2;
-        let left = (w - 256) / 2;
+        let b = &m.screen.brawl; let to = if k == 2 && b.on { ((b.men[0].x + b.men[1].x) / 2.0 - 126.0).clamp(-60.0, 60.0) } else { 0.0 }; if k == 2 && b.on { self.pan += (to - self.pan) * 0.05 } else { self.pan = 0.0 }
+        let pan = (self.pan as i32).clamp(w / 2 - self.rink.places[k].w / 2, self.rink.places[k].w / 2 - w / 2);
+        let vx = self.rink.places[k].w / 2 - w / 2 + pan;
+        let left = (w - 256) / 2 - pan;
         self.rink.ground(k, &mut self.picture, w, h, vx, 0);
         self.lights(m, k); self.led.paint(k, &mut self.picture, w, h, vx, 0);
         let c = &m.screen.colours;
@@ -331,7 +347,8 @@ impl View {
         self.rink.people(k, &mut self.picture, w, h, vx, 0, &mood);
         let p = |a: u8, b: u8| self.men.paint(a, b, false);
         let (man, plates) = if k == 1 { self.scenes.shooter(m) } else { (None, false) };
-        for f in m.placed.iter().rev().filter(|f| f.kind == 1) {
+        let b = &m.screen.brawl; if k == 2 && b.on { let q = [p(c[17], c[18]), p(c[21], c[22])]; self.fight.paint(&mut self.picture, (w, h), left, b, &q) }
+        for f in m.placed.iter().rev().filter(|f| f.kind == 1 && !(k == 2 && b.on)) {
             if man.is_some() && f.y > 150 { continue }
             let Some(s) = self.men.sheet(256 + f.id as usize) else { continue };
             let q = if k == 2 { let i = 16 + (f.look as usize & 1) * 4; p(c[i + 1], c[i + 2]) } else { p(c[17], c[18]) };
@@ -372,6 +389,21 @@ impl View {
             }
         }
         b.text(&mut o, "VS", w / 2 - b.long("VS") / 2, y + 8, 0xffd838);
+        // holding each other: whose shirt goes up
+        let f = &m.screen.brawl; if !f.on { self.brawled = 0; return }
+        // for the first moments, and while they hold each other: what the buttons do
+        self.brawled += 1; let own = m.ram[0x1c] == 0; let held = f.men.iter().any(|m| m.act == blades_game::brawl::HOLD);
+        if own && (held || self.brawled < 260) && f.men.iter().all(|m| m.life > 0) {
+            let q: [(&str, &str); 3] = if held { [("A", "TAP TO PULL HIS SHIRT"), ("B", "PUNCH"), ("BACK AND B", "SHOVE")] } else { [("B", "PUNCH"), ("A", "BLOCK"), ("A AND B", "GRAB HIM")] };
+            let n: i32 = q.iter().map(|q| b.long(q.0) + b.long(q.1) + 4).sum::<i32>() + 24; let (mut x, y) = (w / 2 - n / 2, h - 24); crate::room::tape(&mut o, x - 9, y - 4, n + 18, 14, if held { 3 } else { 17 }, false);
+            for (k, d) in q { b.text(&mut o, k, x, y, 0xb01c28); x += b.long(k) + 4; b.text(&mut o, d, x, y, 0x1c2c60); x += b.long(d) + 12 }
+        }
+        let mid = (w - 256) / 2 - self.pan as i32 + ((f.men[0].x + f.men[1].x) / 2.0) as i32; use blades_game::brawl as z;
+        if f.men.iter().any(|m| matches!(m.act, z::HOLD | z::SHORT)) {
+            let (x, y) = (mid - 34, 100); o.plate(x, y, 68, 9, [0x262c48, 0xa8b4cc, 0x10121e]); o.fill(x + 2, y + 2, 64, 5, 0x0c0e1a);
+            let n = (f.tug.abs() * 32.0) as i32; let s = if f.tug > 0.0 { 0 } else { 1 }; let c = crate::men::tones(TV[g.colours[s] as usize & 63]); if n > 0 { let a = if s == 0 { x + 34 } else { x + 34 - n }; o.fill(a, y + 2, n, 5, c[0]); o.fill(a, y + 2, n, 1, c[2]) }
+            o.fill(x + 33, y + 1, 2, 7, 0xffd838); let t = "PULL!"; if self.now / 12 & 1 == 0 { b.text(&mut o, t, mid - b.long(t) / 2, y - 8, 0xffd838) }
+        }
     }
     fn paints(&self, m: &Moment) -> [Paint; 4] {
         let c = &m.screen.colours;
@@ -406,6 +438,7 @@ impl View {
         let (w, h) = (self.wide, self.high);
         let vx = (420 - w / 2 + ((self.now as f32 / 260.0).sin() * 60.0) as i32).clamp(0, WIDE - w);
         self.rink.ground(0, &mut self.picture, w, h, vx, 0);
+        self.nets.flat(&mut self.picture, (w, h), (vx, 0));
         self.led.step(&self.board, crate::led::Now::Title, self.game.teams, [0x2848a8, 0xc02838], self.now, 0); self.led.paint(0, &mut self.picture, w, h, vx, 0);
         self.rink.people(0, &mut self.picture, w, h, vx, 0, &Mood { home: 0x2848a8, away: 0xc02838, joy: [20, 20], now: self.now });
         self.board.band(&mut Canvas { dots: &mut self.picture, w, h }, "BLADES OF STEEL", vx, 0, self.now, 0xffb030);
@@ -432,17 +465,20 @@ impl View {
         if r[0x18] == 4 && r[0x32] == 0 {
             self.hall(150); self.show.rounds(); let vx = (420 - w / 2 + ((self.now as f32 / 260.0).sin() * 60.0) as i32).clamp(0, WIDE - w);
             self.show.wet(&mut self.picture, (w, h), (vx, 0), 200); self.show.machine(&mut self.picture, (w, h), (vx, 0), self.now, 200);
-            let cam = r[0x40] as i32 | (r[0x41] as i32) << 8;
-            let own: Vec<bool> = (0..32 * 30).map(|i| self.rink.own(&m.screen.map, (i % 32 * 8 + cam) >> 3, i / 32)).collect();
-            self.scenes.windows(&mut Canvas { dots: &mut self.picture, w, h }, m, left, top, own);
+            self.room.paint(&mut self.picture, (w, h), m, &self.board, &self.men, self.now);
             let k = match m.screen.colours[0] { 0x11 => 256, 1 => 128, 0x0f => 0, _ => 256 };
             if k < 256 { for c in &mut self.picture { *c = blend(0, *c, k) } }
             return
         }
-        self.show.drive = None;
+        self.show.drive = None; self.room.leave();
         if dark > 24000 {
             self.hall(96);
             self.scenes.title(&mut Canvas { dots: &mut self.picture, w, h }, m, left, top);
+            // one or two of them: written on tape, the puck lies beside the choice
+            if r[0x18] < 4 && r[0x18] != 2 && (130..166).any(|y| o[y * 256..y * 256 + 256].iter().any(|c| !matches!(*c & 63, 0x0f | 0x0d | 0x0e))) {
+                let mut o = Canvas { dots: &mut self.picture, w, h }; let cur = (r[0x22] != 0) as i32;
+                for k in 0..2 { let on = r[0x18] > 0 && k == cur; let s = ["1 PLAYER", "2 PLAYERS"][k as usize]; let n = self.board.long(s) * 2; let (x, y) = (w / 2 - 52 + if on { 4 } else { 0 }, top + 130 + k * 19); crate::room::tape(&mut o, x, y, 108, 16, 40 + k * 7, !on && r[0x18] > 0); crate::room::big(&mut o, &self.board, s, x + (108 - n) / 2, y + 3, if on { 0x18327c } else { 0x283048 }, true); if on { crate::room::puck(&mut o, x - 20 + ((self.now as f32 * 0.12).sin() * 2.0) as i32, y + 5) } }
+            }
             return
         }
         self.picture.fill(if dark > 9000 { 0 } else { TV[m.screen.colours[0] as usize & 63] });

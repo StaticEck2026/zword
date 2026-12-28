@@ -35,6 +35,10 @@ def put(o,m,x,y,c):
     ys,xs=np.nonzero(m);k=(ys+y>=0)&(ys+y<o.shape[0])&(xs+x>=0)&(xs+x<o.shape[1]);o[ys[k]+y,xs[k]+x]=c
 
 CT=z["c"]
+B4=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])
+def ramp(o,m,v,names):
+    "brightness 0..1 in the few colours there are, the steps between them woven of dots as the old machines did it"
+    h,w=o.shape;y,x=np.mgrid[0:h,0:w];n=len(names)-1;k=np.floor(np.clip(v,0,.9999)*n+(B4[y%4,x%4]+.5)/16).astype(int).clip(0,n);o[m]=np.array([N[c] for c in names],"u1")[k[m]]
 def shift(a,dy,dx=0):
     o=np.zeros_like(a);h,w=a.shape;o[max(dy,0):h+min(dy,0),max(dx,0):w+min(dx,0)]=a[max(-dy,0):h-max(dy,0),max(-dx,0):w-max(dx,0)];return o
 def line_of(red,y,x):
@@ -64,10 +68,15 @@ def paint(seed=4):
     ef=np.where(first<900,first,0)
     board=(up>0)&(up<=15);b=up
     # --- ice
-    put_(ice,"ice");sh=(x*1.0+y*1.9);sheen=np.zeros((H,W),bool)
+    put_(ice,"ice");sh=(x*1.0+y*1.9);sheen=np.zeros((H,W),bool);soft=np.zeros((H,W))
     for a,w in((150,46),(215,10),(420,70),(515,14),(700,40),(770,8),(960,58),(1050,12),(1230,40)):
-        d=np.minimum(sh-a,a+w-sh);sheen|=(d>3)|((d>0)&((x+y)%2==0))
-    put_(ice&sheen,"ice_l")
+        d=np.minimum(sh-a,a+w-sh);sheen|=d>3;soft=np.maximum(soft,np.clip((d+5)/min(16,w/2+4),0,1)*min(1,.45+w/60))
+    # light of the lamps under the roof: pools on the ice, dimmer along the boards and in the corners
+    lamp=np.zeros((H,W))
+    for a in(128,272,416,560,704):
+        for b_,r_ in((112,1.),(196,1.15)):lamp=np.maximum(lamp,1-np.hypot((x-a)/(84*r_),(y-b_)/(40*r_)))
+    rim=np.clip(nd.distance_transform_edt(ice,sampling=(1.5,1))/46,0,1)
+    ramp(o,ice,.02+.31*rim**.7+.24*np.clip(lamp,0,1)+.2*soft,("ice_d","ice","ice_l","ice_w"))
     for _ in range(150):   # marks of skates: short flat curves
         cx,cy=r.integers(40,W-40),r.integers(70,250);l=int(r.integers(8,34));bend=r.uniform(-.02,.02);sl=r.uniform(-.5,.5);c=N["ice_w"] if r.random()<.45 else N["ice_d"]
         for t in range(l):

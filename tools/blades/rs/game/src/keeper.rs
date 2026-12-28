@@ -17,7 +17,7 @@ pub struct Keeper { pub x: f32, pub y: f32, pub vx: f32, pub vy: f32, wrote: [u8
 const MID: f32 = 147.0;
 /// how much longer a step up the rink is than it looks
 const DEEP: f32 = 1.57;
-const LATE: f32 = 15.0; const MISS: f32 = 5.0;
+const LATE: f32 = 13.2; const MISS: f32 = 5.0;
 fn line(y: f32) -> f32 { 96.0 - 0.36 * (y - 135.0) }
 /// how far in front of the goal line of the left or right goal
 fn depth(right: bool, x: f32, y: f32) -> f32 { if right { 829.0 - x - line(y) } else { x - line(y) } }
@@ -91,7 +91,7 @@ pub fn step(g: &mut Game) {
             if yc > 129.0 && yc < 164.0 && tg < 55.0 && zc < 24.0 {
                 threat = true;
                 // he does not see every shot equally well: the more he was on his way, the later
-                if k.seen == 0 { let c = k.chance(); k.late = LATE + 9.0 * c * c + 5.0 * abs(k.vy) - 2.0 * good; k.off = (k.chance() - k.chance()) * (MISS - 0.8 * good) }
+                if k.seen == 0 { let c = k.chance(); k.late = LATE + 9.0 * c * c + 5.0 * abs(k.vy) - 2.0 * good + if g.puck.first { 3.0 } else { 0.0 }; k.off = (k.chance() - k.chance()) * (MISS - 0.8 * good) }
                 k.seen = k.seen.saturating_add(1); let wait = k.late;
                 // hit from close by: no time to think, he only drops
                 if (k.seen as f32) < wait && tk < 5.5 && tk > 0.0 && k.kind == READY && k.seen > 3 && k.chance() < 0.3 { k.begin(BUTTERFLY, 0.0) }

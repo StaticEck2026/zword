@@ -35,3 +35,11 @@ smooth movement switched off the game still equals the original. `rs/look/src/ke
 - `rs/look/src/led.rs`: the boards as white screens with moving words, small pictures and seven ways from one to the next; `rs/look/src/lines.rs`: all the lines, to be added to freely.
 - `art/stands.py`, `art/rink.py`: long benches, tunnels, gates; chapter 15 tells which lamp each dot of the boards is, chapter 16 holds the ice machine.
 - `tr/leds.py` shows the boards over time, `tr/wide.py` whole pictures side by side; `JUMP=1` in the bench reports anybody who moves too far in one picture.
+
+## Fight, dressing room, passes and shots (0.7)
+- `rs/game/src/brawl.rs`: the fight with jab, cross, hook, uppercut, haymaker, high and low block, leaning back, taking hold of each other and pulling the shirt over the other man's head. It takes over from `e_a3ab` in the generated `fights.rs` in the smooth mode only; without it the game stays identical to the original. `rs/look/src/brawl.rs` draws it.
+- `art/bigdoll.py` cuts head, shirt, shorts and boot out of the game's own big fighter (not here) and adds jointed arms and legs; `art/brawl.py` holds the twenty-four movements as poses (chapter 17).
+- `rs/look/src/room.rs`, `art/room.py`: all menus as a dressing room - the coach's board, a door to the rink, eight lockers with the shirts of the teams (chapters 18 and 19). The game's own menus run underneath, only their cursor is read. Up and down now choose on the title too.
+- `rs/game/src/puck.rs`: a tap is a wrist shot, holding a slap shot, the shot button before the pass arrives a one-timer; quicker passes that bend a little towards the mate.
+- `rs/look/src/net.rs` nets one can see through, `rs/look/src/sky.rs` the camera on its cables and the reflection of the big screen, dither in `art/rink.py`, `art/stands.py`, `art/near.py`.
+- `tr/slick.py` passes and shots in numbers, `tr/duel.py` how fights end at each level, `tr/fight.py` and `tr/sheet.py` contact sheets.

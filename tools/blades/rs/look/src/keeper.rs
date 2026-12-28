@@ -148,9 +148,10 @@ impl Painter {
                     let at = |i: i32| { let t = i as f64 / (n - 1).max(1) as f64; (near(a.a[0] + dx * t) + OX, near(a.a[1] + dy * t) + OY) };
                     let mut dot = |x: i32, y: i32, v: u8| if ok(x, y) { o[ix(x, y)] = v; own[ix(x, y)] = v == LINE };
                     for i in from..n { let (x, y) = at(i); if i * 5 > n * 2 { for (p, q) in if flat { [(0, -1), (0, 1), (0, 2)] } else { [(-1, 0), (1, 0), (2, 0)] } { dot(x + p, y + q, LINE) } } else { let z = if flat { (x, y + 1) } else { (x - u, y) }; dot(z.0, z.1, LINE) } }
-                    for i in from..n { let (x, y) = at(i); let broad = i * 5 > n * 2; dot(x, y, if broad { PADL } else { WOOD }); if broad { if flat { dot(x, y + 1, WOODD) } else { dot(x + 1, y, WOODD) } } }
                     let (x, y) = at(n - 1); let w = if up > 99.0 { 0 } else { u };
-                    for i in -1..5 { dot(x + i * w, y - 1, LINE); dot(x + i * w, y + 2, LINE) } dot(x + 5 * w, y, LINE); dot(x + 5 * w, y + 1, LINE); for i in -1..5 { dot(x + i * w, y, PADL); dot(x + i * w, y + 1, WOODD) }
+                    for i in -1..5 { dot(x + i * w, y - 1, LINE); dot(x + i * w, y + 2, LINE) } dot(x + 5 * w, y, LINE); dot(x + 5 * w, y + 1, LINE);
+                    for i in -1..5 { dot(x + i * w, y, PADL); dot(x + i * w, y + 1, WOODD) }
+                    for i in from..n { let (x, y) = at(i); let broad = i * 5 > n * 2; dot(x, y, if broad { PADL } else { WOOD }); if broad { if flat { dot(x, y + 1, WOODD) } else { dot(x + 1, y, WOODD) } } }
                 }
                 kind => {
                     let (r, lim) = (a.r, a.r + 0.1); let (x0, x1) = (floor(a.a[0].min(a.b[0]) - r) as i32 + OX - 2, floor(a.a[0].max(a.b[0]) + r) as i32 + OX + 3); let (y0, y1) = (floor(a.a[1].min(a.b[1]) - r) as i32 + OY - 2, floor(a.a[1].max(a.b[1]) + r) as i32 + OY + 3);

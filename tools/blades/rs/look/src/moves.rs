@@ -70,6 +70,8 @@ impl Moves {
         let pose = mix(&from.pose, &key.pose, u);
         Some(Now { n: m.n, pose: if m.flip { turned(&pose) } else { pose }, key, begins: t == 0 && m.t >= 0, flip: m.flip, away: if m.yaw != m.dir { Some(m.yaw) } else { None } })
     }
+    /// who has just scored
+    pub fn scorer(&self) -> Option<usize> { self.goal.map(|g| g.1) }
     /// what the game lets him do: its number
     pub fn act(&self, i: usize) -> u8 { self.men[i].act }
     pub fn dir(&self, i: usize) -> i32 { self.men[i].dir }
@@ -77,7 +79,7 @@ impl Moves {
     fn free(&self, i: usize) -> bool { let m = &self.men[i]; m.n == NONE && m.rest == 0 && m.act == 0 }
     pub fn forget(&mut self) { for m in &mut self.men { m.n = NONE; m.t = 0; m.rest = 0; m.still = 0; m.past = [(m.x as i16, m.y as i16, m.dir as i8); 16] } self.flies = 0; self.goal = None }
     /// `lit`: who has just been marked as the one that is steered
-    pub fn watch(&mut self, r: &[u8; 0x800], puck: Option<(i32, i32)>, lit: u16, brake: &[[f32; 4]; 10]) {
+    pub fn watch(&mut self, r: &[u8; 0x800], puck: Option<(i32, i32)>, lit: u16, brake: &[[f32; 4]; 10], wind: &[(f32, u8); 10]) {
         self.now += 1;
         let phase = r[0x30];
         if !matches!(phase, 5..=8 | 0xe | 0xf) { self.forget(); return }
@@ -131,7 +133,7 @@ impl Moves {
             // the game lets him do something else: that goes first
             if act != 0 && act != was && !(act == LIES && matches!(m.n, FLAT | RISE)) { m.n = NONE; m.rest = 0 }
         }
-        if play { self.play(r, owner, run, fell, passed, brake) } else if phase == 8 { self.goal(r) } else if matches!(phase, 5 | 6) { self.wait(r) } else { self.end(r) }
+        if play { self.play(r, owner, run, fell, passed, brake, wind) } else if phase == 8 { self.goal(r) } else if matches!(phase, 5 | 6) { self.wait(r) } else { self.end(r) }
         self.owner = owner;
     }
     /// dots per picture over the last `n` pictures
@@ -145,7 +147,7 @@ impl Moves {
     }
     fn foes(i: usize) -> impl Iterator<Item = usize> { (0..10).filter(move |k| (k ^ i) & 1 != 0) }
     fn close(&self, i: usize, within: i32) -> Option<usize> { Self::foes(i).filter(|k| self.men[*k].act != LIES).map(|k| (near(&self.men[i], &self.men[k]), k)).filter(|q| q.0 < within).min().map(|q| q.1) }
-    fn play(&mut self, r: &[u8; 0x800], owner: i32, run: (i32, i32), fell: Option<usize>, passed: Option<usize>, brake: &[[f32; 4]; 10]) {
+    fn play(&mut self, r: &[u8; 0x800], owner: i32, run: (i32, i32), fell: Option<usize>, passed: Option<usize>, brake: &[[f32; 4]; 10], wind: &[(f32, u8); 10]) {
         // ---- a hit
         if let Some(i) = fell {
             self.begin(i, FLAT, 0, self.men[i].dir);
@@ -173,12 +175,17 @@ impl Moves {
                 if first {
                     self.shots += 1;
                     let d = self.men[i].dir;
-                    if (1..24).contains(&self.men[i].had) { self.begin(i, ONCE, 0, d) }
-                    else if self.close(i, 56).is_some() || self.shots % 3 == 0 { self.begin(i, if self.shots & 1 == 0 { WRIST } else { BACKHAND }, -3, d) }
+                    if wind[i].1 == 3 || wind[i].1 == 0 && (1..24).contains(&self.men[i].had) { self.begin(i, ONCE, 0, d) }
+                    else if wind[i].1 == 1 || self.close(i, 56).is_some() || self.shots % 3 == 0 { self.begin(i, if self.shots & 1 == 0 { WRIST } else { BACKHAND }, -3, d) }
                     else { self.begin(i, SLAP, 0, d) }
                 }
             }
-            if v == 0x82 { self.flies = 50; self.from = i as i32 }
+            // the swing keeps time with the game: held on, a wrist shot becomes a slap shot
+            if v & 0x7f == SHOOTS && wind[i].1 != 0 && matches!(self.men[i].n, ONCE | WRIST | BACKHAND | SLAP) {
+                if wind[i].1 == 2 && matches!(self.men[i].n, WRIST | BACKHAND) { let (d, t) = (self.men[i].yaw, self.men[i].t); self.begin(i, SLAP, t, d) }
+                let t = (wind[i].0 * 24.0) as i32; let m = &mut self.men[i]; if m.t < t { m.t = (m.t + 4).min(t) }
+            }
+            if v == 0x82 { if matches!(self.men[i].n, ONCE | WRIST | BACKHAND | SLAP) { self.men[i].t = self.men[i].t.max(24) } self.flies = 50; self.from = i as i32 }
         }
         if self.flies > 0 && (0..10).contains(&owner) && owner != self.from { self.flies = 0 }
         // ---- in the way of a shot
