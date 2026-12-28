@@ -1,0 +1,193 @@
+//! How a body moves: from what a skater does to where every bone is. Nothing is recorded; feet, hands and stick are led to
+//! their places and the limbs follow. In here x is the skater's left, y behind him, z up; he looks along -y. Metres.
+use crate::{game::*, math::*};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+/// measures of the figure (blade3d/skater.py, KIND "power")
+pub struct Size { pub hip: f32, pub knee: f32, pub ankle: f32, pub hx: f32, pub kx: f32, pub ax: f32, pub waist: f32, pub chest: f32, pub neck: f32, pub head: f32, pub sx: f32, pub sh: f32, pub arm: (f32, f32), pub spread: f32, pub glove: f32 }
+pub const POWER: Size = Size { hip: 0.80, knee: 0.475, ankle: 0.20, hx: 0.140, kx: 0.185, ax: 0.20, waist: 0.93, chest: 1.20, neck: 1.405, head: 1.590, sx: 0.305, sh: 1.335, arm: (0.300, 0.265), spread: 0.66, glove: 1.62 };
+pub const SHAFT: f32 = 1.41;
+pub const BONES: [&str; 18] = ["hips", "spine", "chest", "neck", "head", "arm.L", "fore.L", "hand.L", "arm.R", "fore.R", "hand.R", "thigh.L", "shin.L", "foot.L", "thigh.R", "shin.R", "foot.R", "stick"];
+const LEFT: f32 = 1.0;
+pub struct Joints { pub at: [V3; 18] }
+impl Joints {
+    pub fn new(s: &Size) -> Joints {
+        let d = v3(s.spread.cos(), 0.0, -s.spread.sin()); let sh = v3(s.sx, 0.012, s.sh); let el = sh + d * s.arm.0 + v3(0.0, 0.012, 0.0); let wr = el + (d + v3(0.0, -0.13, 0.0)).unit() * s.arm.1;
+        let m = |v: V3| v3(-v.x, v.y, v.z); let (th, kn, an) = (v3(s.hx, 0.0, s.hip - 0.03), v3(s.kx, -0.012, s.knee), v3(s.ax, 0.02, s.ankle));
+        Joints { at: [v3(0.0, 0.0, s.hip), v3(0.0, 0.0, s.waist), v3(0.0, 0.01, s.chest - 0.06), v3(0.0, 0.015, s.neck - 0.02), v3(0.0, 0.0, s.head - 0.09), sh, el, wr, m(sh), m(el), m(wr), th, kn, an, m(th), m(kn), m(an), v3(0.0, 0.0, 0.0)] }
+    }
+}
+// ---- a pose is a row of numbers, so that any two can be mixed
+pub const N: usize = 35;
+pub type Pose = [f32; N];
+const HX: usize = 0; const HY: usize = 1; const HZ: usize = 2; const HL: usize = 3; const HR: usize = 4; const HW: usize = 5; // hips: place, lean, tilt, turn
+const CL: usize = 6; const CR: usize = 7; const CW: usize = 8; const NL: usize = 9; const NR: usize = 10; const NW: usize = 11; // chest, head
+const LF: usize = 12; const RF: usize = 18; // feet: x y z pitch tilt turn
+const TX: usize = 24; const TY: usize = 25; const TZ: usize = 26; const BX: usize = 27; const BY: usize = 28; const BZ: usize = 29; // upper hand, blade
+const GR: usize = 30; const FX: usize = 31; const FY: usize = 32; const FZ: usize = 33; const LOW: usize = 34; // lower hand on the stick or free, how far down
+const READY: Pose = [0.0, 0.15, 0.65, 0.30, 0.0, 0.03, 0.66, 0.05, 0.10, 0.10, 0.0, 0.03, 0.31, -0.02, 0.0, 0.0, 0.0, 0.16, -0.31, 0.03, 0.0, 0.0, 0.0, -0.16, -0.30, -0.36, 0.92, 0.30, -1.50, 0.0, 1.0, 0.42, -0.45, 0.95, 0.50];
+fn with(p: &Pose, s: &[(usize, f32)]) -> Pose { let mut q = *p; for (i, v) in s { q[*i] = *v; } q }
+fn foot(p: &mut Pose, at: usize, f: [f32; 6]) { p[at..at + 6].copy_from_slice(&f); }
+fn between(a: &Pose, b: &Pose, k: f32) -> Pose { let mut q = *a; for i in 0..N { q[i] = mix(a[i], b[i], k); } q }
+/// from key to key, resting a little at each
+fn keys(t: f32, k: &[(f32, Pose)]) -> Pose { if t <= k[0].0 { return k[0].1; } for w in k.windows(2) { if t <= w[1].0 { return between(&w[0].1, &w[1].1, ease((t - w[0].0) / (w[1].0 - w[0].0))); } } k[k.len() - 1].1 }
+/// one skate through a stride: set down below the body, gliding, pushed out to the side and back, lifted home. x is towards its own side
+const STEP: [(f32, [f32; 6]); 8] = [(0.0, [0.13, -0.20, 0.0, 0.0, 0.0, 0.04]), (0.22, [0.16, -0.15, 0.0, 0.0, 0.0, 0.06]), (0.40, [0.27, -0.01, 0.0, 0.0, 0.10, 0.30]), (0.56, [0.42, 0.25, 0.0, 0.10, 0.28, 0.62]), (0.66, [0.45, 0.40, 0.04, 0.46, 0.25, 0.70]), (0.78, [0.34, 0.40, 0.12, 0.58, 0.12, 0.48]), (0.90, [0.18, 0.08, 0.07, 0.12, 0.0, 0.14]), (1.0, [0.13, -0.20, 0.0, 0.0, 0.0, 0.04])];
+fn stride(p: f32) -> [f32; 6] {
+    let p = p.rem_euclid(1.0); let n = STEP.len(); let i = (0..n - 1).find(|i| p < STEP[i + 1].0).unwrap_or(n - 2); let (a, b) = (STEP[i], STEP[i + 1]); let h = b.0 - a.0; let k = (p - a.0) / h;
+    let before = if i > 0 { STEP[i - 1] } else { (STEP[n - 2].0 - 1.0, STEP[n - 2].1) }; let after = if i + 2 < n { STEP[i + 2] } else { (STEP[1].0 + 1.0, STEP[1].1) }; let mut o = [0.0; 6];
+    for (j, v) in o.iter_mut().enumerate() { let (m0, m1) = ((b.1[j] - before.1[j]) / (b.0 - before.0) * h, (after.1[j] - a.1[j]) / (after.0 - a.0) * h); let (k2, k3) = (k * k, k * k * k); *v = (2.0 * k3 - 3.0 * k2 + 1.0) * a.1[j] + (k3 - 2.0 * k2 + k) * m0 + (3.0 * k2 - 2.0 * k3) * b.1[j] + (k3 - k2) * m1; }
+    o[2] = o[2].max(0.0); o
+}
+#[derive(Clone)]
+pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2] }
+impl Default for Body { fn default() -> Self { Self::new() } }
+impl Body {
+    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2] }; b.solve(&POWER, &Joints::new(&POWER)); b }
+    /// `k`: part of a tick already gone; puck: where it is, if he has it
+    pub fn step(&mut self, m: &Skater, place: V2, face: f32, puck: Option<V3>, k: f32, dt: f32, z: &Size, j: &Joints) {
+        let dt = dt.clamp(0.0, 0.1); self.time += dt; let slow = |x: f32, to: f32, t: f32| to + (x - to) * (-dt / t).exp(); let (f, l) = (V2::turned(face), V2::turned(face).left());
+        if dt > 0.0 { let a = (m.v - self.v) * (1.0 / dt.max(1.0 / 60.0)); let a = if a.len() > 26.0 { a.unit() * 26.0 } else { a }; let n = (-dt / 0.13).exp(); self.acc = a.mix(self.acc, n); self.v = m.v; }
+        let pace = m.v.len(); self.drive = slow(self.drive, if m.act == Act::Burst { 1.0 } else { m.push }, 0.11); self.back = slow(self.back, if m.back { 1.0 } else { 0.0 }, 0.10); self.side = slow(self.side, m.side, 0.05);
+        let d = if pace > 1.5 { wrap(m.v.angle() - face) } else { 0.0 }; let d = if d.abs() > 2.0 { 0.0 } else { -d.clamp(-1.0, 1.0) * (pace / 4.0).min(1.0) }; self.drift = slow(self.drift, d, 0.10); self.cross = slow(self.cross, (-m.turning / 2.5).clamp(-1.0, 1.0) * self.drive * (pace / 5.0).min(1.0), 0.12);
+        // the beat of the game, seen between its ticks
+        let gap = m.beat - self.beat; self.beat = if gap.abs() > 0.4 { m.beat } else { slow(self.beat, m.beat, 0.03) };
+        if m.act != self.act { if m.act == Act::Stop { self.stop = if m.turning.abs() > 0.4 { -m.turning.signum() } else if self.side < 0.0 { -1.0 } else { 1.0 }; } self.act = m.act; }
+        let t = m.t as f32 + k; let aim = self.aim(m, t, self.acc.dot(l), self.acc.dot(f), pace);
+        let w = match m.act { Act::Shot | Act::Pass => 42.0, Act::Wind | Act::Burst | Act::Poke | Act::Flip => 30.0, Act::Down { .. } => 26.0, Act::Reel => 30.0, _ => 24.0 };
+        let n = (dt * 240.0).ceil().max(1.0) as usize; let h = dt / n as f32;
+        for _ in 0..n { for i in 0..N { let w = if (LF..TX).contains(&i) && matches!(m.act, Act::Free | Act::Burst) { 46.0 } else { w }; let a = w * w * (aim[i] - self.pose[i]) - 2.0 * w * self.speed[i]; self.speed[i] += a * h; self.pose[i] += self.speed[i] * h; } }
+        // with the puck the blade is where the puck is
+        let on = puck.is_some() && !matches!(m.act, Act::Wind) ; self.hold = slow(self.hold, if on { 1.0 } else { 0.0 }, if on { 0.05 } else { 0.03 });
+        if let Some(p) = puck && on {
+            let q = v2(p.x, p.z) - place; let (x, y) = (q.dot(l), -q.dot(f)); let h = v2(x - self.pose[TX], y - self.pose[TY]).unit(); let s = self.side.clamp(-1.0, 1.0); let off = 0.075 * if s.abs() < 0.35 { s / 0.35 } else { s.signum() };
+            for (i, v) in [(BX, x - h.y * off), (BY, y + h.x * off), (BZ, 0.0)] { let n = mix(self.pose[i], v, self.hold); self.pose[i] = n; self.speed[i] *= 1.0 - self.hold; }
+        }
+        // when the arms are too short for it, the shoulders turn and bend towards the puck
+        self.bend = if on { (self.bend + (self.miss * 14.0 - self.bend * 0.9) * dt).clamp(0.0, 1.0) } else { slow(self.bend, 0.0, 0.12) };
+        self.quick = 1.0 - (-dt / 0.026).exp(); self.solve(z, j);
+    }
+    /// what he is after just now
+    fn aim(&self, m: &Skater, t: f32, side: f32, ahead: f32, pace: f32) -> Pose {
+        let mut q = READY; let s = self.side; let amp = self.drive * (1.0 - self.back); let fast = (pace / 11.0).min(1.0); let calm = (self.time * 1.7).sin();
+        // standing or gliding: one skate a little in front
+        foot(&mut q, LF, [0.24, -0.16 * fast, 0.0, 0.0, 0.0, mix(0.16, 0.03, fast)]); foot(&mut q, RF, [-0.24, 0.14 * fast, 0.0, 0.0, 0.0, -mix(0.16, 0.03, fast)]);
+        q[HZ] = mix(0.66, 0.69, fast) + 0.004 * calm; q[HY] = mix(0.15, 0.10, fast); q[CL] = mix(0.60, 0.56, fast) + 0.01 * calm;
+        if amp > 0.01 { // striding
+            for (at, o, sign) in [(LF, 0.0, 1.0), (RF, 0.5, -1.0)] {
+                let p = (self.beat + o).rem_euclid(1.0); let mut g = stride(p); let outer = (-self.cross * sign).max(0.0); let inner = (self.cross * sign).max(0.0);
+                // over in a bend: the outer skate steps across, the inner one pushes below the body
+                let near = |c: f32, w: f32| { let d = (p - c + 0.5).rem_euclid(1.0) - 0.5; (1.0 - (d / w).powi(2)).max(0.0) }; g[0] -= outer * 0.40 * near(0.10, 0.36); g[1] -= outer * 0.14 * near(0.05, 0.30); g[2] += outer * 0.06 * near(0.92, 0.12); g[0] -= inner * 0.62 * near(0.58, 0.30); g[5] -= inner * 0.45 * near(0.58, 0.30);
+                let g = [g[0] * sign, g[1], g[2], g[3], g[4] * sign, g[5] * sign]; let was: [f32; 6] = q[at..at + 6].try_into().unwrap(); let mut o = [0.0; 6]; for i in 0..6 { o[i] = mix(was[i], g[i], amp); } foot(&mut q, at, o);
+            }
+            let c = ((self.beat - 0.20) * TAU).cos(); q[HX] += 0.075 * c * amp; q[HR] -= 0.07 * c * amp; q[CR] += 0.05 * c * amp; q[HW] += 0.10 * c * amp; q[CW] -= 0.13 * c * amp; q[NW] += 0.03 * c * amp; q[HZ] += (-0.045 - 0.015 * (2.0 * (self.beat - 0.08) * TAU).cos()) * amp; q[HY] -= 0.05 * amp; q[CL] += 0.14 * amp; q[HL] += 0.10 * amp; q[NL] -= 0.04 * amp;
+            q[BX] += 0.16 * c * amp; q[TX] += 0.05 * c * amp; q[TY] += 0.03 * c * amp;
+        }
+        if self.back > 0.01 { // backwards: low, both skates on the ice, cutting out in turn
+            let mut b = q; let a = self.beat * TAU; for (at, o, sign) in [(LF, 0.0, 1.0f32), (RF, PI, -1.0)] { let (w, y) = ((a + o).sin(), (a + o).cos()); let k = self.drive; foot(&mut b, at, [sign * (0.27 + 0.13 * w * k), 0.02 - 0.15 * y * k, 0.0, 0.0, sign * 0.10 * w * k, sign * (0.05 - 0.38 * y * k)]); }
+            b[HX] = -0.05 * a.sin() * self.drive; b[HZ] = 0.60; b[HY] = 0.20; b[HL] = 0.26; b[CL] = 0.52; b[HW] = 0.10 * a.cos() * self.drive; b[NL] = 0.02; b[TY] = -0.44; b[BY] = -1.62; b[BX] = 0.05 + 0.18 * (self.time * 1.9).sin(); q = between(&q, &b, self.back);
+        }
+        // hands to the side where the puck is
+        q[TX] += 0.13 * (1.0 - s) * 0.5 + 0.02; q[CW] += 0.05 * s - 0.05; q[BX] = mix(-0.42, q[BX], (s + 1.0) * 0.5);
+        // skates and hips follow the way he travels, the chest looks where he turns
+        let d = self.drift; for i in [LF, RF] { q[i + 5] += d * 0.62; let (x, y) = (q[i], q[i + 1]); let (sn, c) = (d * 0.5).sin_cos(); q[i] = x * c - y * sn; q[i + 1] = x * sn + y * c; } q[HW] += d * 0.38; q[CW] -= d * 0.10; q[NW] -= d * 0.22 + self.cross * -0.20;
+        match m.act {
+            Act::Stop => {
+                let e = self.stop; q = READY; let bite = (pace / 6.0).clamp(0.35, 1.0); let turn = 1.35 * bite; let (lead, rear) = if e > 0.0 { (RF, LF) } else { (LF, RF) };
+                foot(&mut q, lead, [-0.10 * e, -0.40 * bite, 0.0, 0.0, 0.42 * e * bite, turn * e]); foot(&mut q, rear, [0.12 * e, 0.10, 0.0, 0.0, 0.42 * e * bite, (turn - 0.12) * e]);
+                for (i, v) in [(HX, 0.02 * e), (HY, 0.36), (HZ, 0.58), (HL, 0.16), (HW, 0.85 * e * bite), (CL, 0.56), (CW, 0.30 * e), (NL, 0.05), (NW, 0.0), (BX, 0.30 * s), (BY, -1.44), (TY, -0.30)] { q[i] = v; }
+            }
+            Act::Wind => {
+                let w = m.wind as f32; let left = m.release() as f32 - t; let loaded = with(&q, &[(HX, 0.07), (HY, 0.12), (HZ, 0.63), (HL, 0.26), (HW, 0.32), (CL, 0.56), (CW, 0.72), (NL, 0.10), (NW, 0.10), (TX, -0.26), (TY, -0.62), (TZ, 0.86), (LOW, 0.60)]);
+                let high = ((w - 8.0) / 9.0).clamp(0.0, 1.0); let mut a = with(&loaded, &[(BX, mix(0.60, 0.88, high)), (BY, mix(-0.80, 0.62, high)), (BZ, mix(0.02, 1.18, high)), (TX, mix(-0.24, -0.34, high)), (TY, mix(-0.52, -0.66, high)), (TZ, mix(0.86, 1.04, high)), (CW, mix(0.45, 0.98, high))]);
+                if m.letgo && high > 0.0 && left < 8.0 { let k = ease(1.0 - left / 8.0); let hit = with(&loaded, &[(BX, 0.46), (BY, -1.02), (BZ, 0.0), (CW, 0.30), (HX, -0.04), (HY, 0.04)]); a = between(&a, &hit, k); }
+                foot(&mut a, LF, [0.27, 0.20, 0.0, 0.0, 0.0, 0.40]); foot(&mut a, RF, [-0.24, -0.26, 0.0, 0.0, 0.0, -0.10]); q = a;
+            }
+            Act::Shot => {
+                let hard = ((m.wind as f32 - 4.0) / 14.0).clamp(0.25, 1.0); let mut p = with(&q, &[(HX, -0.08), (HY, 0.02), (HZ, 0.62), (HL, 0.34), (HW, -0.20), (CL, 0.66), (CW, 0.10), (TX, -0.20), (TY, -0.46), (TZ, 0.98), (LOW, 0.56), (NW, 0.05), (NL, 0.05)]); foot(&mut p, RF, [-0.17, -0.30, 0.0, 0.0, 0.0, 0.0]); foot(&mut p, LF, [0.30, 0.34, 0.03 * hard, 0.35 * hard, 0.1, 0.45]);
+                let hit = with(&p, &[(BX, 0.32), (BY, -1.25), (BZ, 0.0)]); let through = with(&p, &[(BX, -0.10), (BY, -1.75), (BZ, 0.25 + 0.35 * hard), (CW, -0.28), (HW, -0.34), (TZ, 0.96)]); let end = with(&p, &[(BX, -0.95), (BY, -1.45), (BZ, 0.45 + 0.85 * hard), (CW, -0.62), (HW, -0.46), (TX, -0.16), (TZ, 1.02), (LF + 2, 0.12 * hard), (LF + 3, 0.6 * hard), (HZ, 0.66)]);
+                q = keys(t, &[(0.0, hit), (4.0, through), (9.0, end), (15.0, end), (23.0, q)]);
+            }
+            Act::Pass => { let p = with(&q, &[(CW, 0.05), (HW, -0.08), (TY, -0.44)]); q = keys(t, &[(0.0, with(&p, &[(BX, 0.36), (BY, -1.25), (CW, 0.28)])), (5.0, with(&p, &[(BX, 0.02), (BY, -1.68), (BZ, 0.06), (CW, -0.14)])), (10.0, with(&p, &[(BX, -0.30), (BY, -1.66), (BZ, 0.22), (CW, -0.26)])), (15.0, with(&p, &[(BX, -0.28), (BY, -1.64), (BZ, 0.18), (CW, -0.22)])), (24.0, q)]); }
+            Act::Flip => { q = keys(t, &[(0.0, with(&q, &[(BX, 0.26), (BY, -1.30), (HZ, 0.60)])), (5.0, with(&q, &[(BX, 0.12), (BY, -1.62), (BZ, 0.10), (HZ, 0.64)])), (10.0, with(&q, &[(BX, 0.05), (BY, -1.70), (BZ, 0.85), (TZ, 0.86), (CL, 0.42), (HZ, 0.70)])), (16.0, with(&q, &[(BX, 0.05), (BY, -1.68), (BZ, 0.75), (CL, 0.44)])), (26.0, q)]); }
+            Act::Burst => { let p = with(&q, &[(HZ, 0.58), (HL, 0.62), (CL, 1.02), (CW, -0.50), (HW, -0.20), (CR, 0.10), (NL, -0.10), (NW, -0.02), (TX, -0.34), (TY, -0.42), (TZ, 0.86), (BX, -0.75), (BY, -1.42), (BZ, 0.10), (HY, 0.02)]); q = keys(t, &[(0.0, q), (5.0, p), (17.0, p), (26.0, q)]); }
+            Act::Poke => { let p = with(&q, &[(CL, 0.92), (CW, 0.50), (HL, 0.44), (HZ, 0.58), (TX, -0.10), (TY, -0.86), (TZ, 0.80), (BX, 0.02), (BY, -2.05), (GR, 0.0), (FX, 0.52), (FY, 0.02), (FZ, 0.92), (LF + 1, 0.30), (RF + 1, -0.36), (LF + 5, 0.4)]); q = keys(t, &[(0.0, q), (5.0, p), (10.0, p), (22.0, q)]); }
+            Act::Hook => { let tug = (t * 0.55).sin(); let p = with(&q, &[(CL, 0.62), (CW, 0.20 + 0.12 * tug), (TX, -0.22), (TY, -0.46 + 0.06 * tug), (TZ, 0.98), (BX, 0.10 - 0.15 * tug), (BY, -1.60 + 0.10 * tug), (BZ, 0.72)]); q = keys(t, &[(0.0, q), (7.0, p), (22.0, p), (30.0, q)]); }
+            Act::Reel => { let w = (t * 0.5).sin() * (1.0 - t / 26.0).max(0.0); let p = with(&q, &[(CL, 0.15), (CR, 0.45 * w), (HR, -0.2 * w), (HX, 0.08 * w), (GR, 0.0), (FX, 0.62), (FY, -0.12), (FZ, 1.25), (TX, -0.70), (TY, -0.48), (TZ, 0.95), (BX, -0.9), (BY, -1.1), (BZ, 0.35), (NL, -0.15)]); q = keys(t, &[(0.0, q), (6.0, p), (15.0, p), (25.0, q)]); }
+            Act::Down { back } => { q = keys(t, &if back { [(0.0, q), (7.0, tumble()), (15.0, lying(true)), (74.0, lying(true)), (92.0, sitting()), (112.0, kneeling())] } else { [(0.0, q), (7.0, trip()), (15.0, lying(false)), (74.0, lying(false)), (92.0, propped()), (112.0, kneeling())] }); }
+            Act::Rise { .. } => { q = keys(t, &[(0.0, kneeling()), (12.0, half_up()), (28.0, q)]); }
+            Act::Joy => { let hop = (t * 0.20).sin(); let mut p = with(&q, &[(HZ, 0.72 + 0.03 * hop), (HL, 0.05), (HY, 0.0), (CL, -0.10), (CR, 0.10 * hop), (NL, -0.28), (TX, -0.46), (TY, -0.22), (TZ, 1.72 + 0.05 * hop), (BX, -0.75), (BY, -0.70), (BZ, 2.95), (GR, 0.0), (FX, 0.50), (FY, -0.22), (FZ, 1.82 + 0.07 * hop)]); if amp < 0.5 { foot(&mut p, LF, [0.20, -0.12, 0.0, 0.0, 0.0, 0.05]); foot(&mut p, RF, [-0.20, 0.12, 0.0, 0.0, 0.0, -0.05]); } q = keys(t, &[(0.0, q), (14.0, p), (150.0, p), (170.0, q)]); }
+            Act::Free => {}
+        }
+        if m.standing() && m.act != Act::Stop {
+            // into the bend, and against what pushes: the body leans the way it is being speeded
+            let b = (side / 9.8 * 0.72).clamp(-0.46, 0.46); let (sn, c) = b.sin_cos(); q[HX] += q[HZ] * sn * 0.85; q[HZ] *= c.max(0.9); q[HR] += b * 0.85; q[CR] += b * 0.75; q[NR] += b * 0.25; for i in [LF, RF] { q[i + 4] += b * 0.8; } q[TX] += 0.10 * sn; q[BX] += 0.10 * sn * 0.0;
+            let a = (ahead * 0.013).clamp(-0.20, 0.17); q[CL] += a; q[HY] -= a * 0.45;
+        }
+        q
+    }
+    fn solve(&mut self, z: &Size, j: &Joints) {
+        let mut p = self.pose; let e = self.bend; p[CW] -= 0.75 * e; p[HW] -= 0.25 * e; p[CL] += 0.22 * e; p[HL] += 0.08 * e; let at = &j.at; let hr = M3::rot(p[HL], p[HR], p[HW]); let cr = M3::rot(p[CL], p[CR], p[CW]); let sr = M3::rot(mix(p[HL], p[CL], 0.62), mix(p[HR], p[CR], 0.6), mix(p[HW], p[CW], 0.6)); let nr = M3::rot(p[NL], p[NR], p[NW]);
+        let mut hips = v3(p[HX], p[HY], p[HZ]); let mut feet = [(v3(p[LF], p[LF + 1], p[LF + 2].max(0.0)), M3::rot(p[LF + 3], p[LF + 4], p[LF + 5])), (v3(p[RF], p[RF + 1], p[RF + 2].max(0.0)), M3::rot(p[RF + 3], p[RF + 4], p[RF + 5]))];
+        // a tilted skate still stands on the ice with its lowest corner
+        for (f, r) in feet.iter_mut() { let low = [(-0.17f32), 0.13].iter().map(|y| (*r * v3(0.0, *y, 0.0)).z).fold(0.0f32, f32::min); f.z -= low; }
+        let ankle = |k: usize, f: &(V3, M3)| f.0 + f.1 * (v3(0.0, at[13 + 3 * k].y, at[13 + 3 * k].z) - v3(0.0, 0.0, 0.004));
+        // legs have an end: the hips sink a little, then the foot stays nearer
+        let full = |k: usize| ((at[12 + 3 * k] - at[11 + 3 * k]).len() + (at[13 + 3 * k] - at[12 + 3 * k]).len()) * 0.990; let over = |k: usize, f: &(V3, M3), hips: V3| { let a = hips + hr * (at[11 + 3 * k] - at[0]); let an = ankle(k, f); let d = v2(an.x - a.x, an.y - a.y); (a.z - an.z - (full(k).powi(2) - d.dot(d)).max(0.0).sqrt(), d) };
+        if p[HZ] > 0.4 { let mut sink = 0.0f32; for (k, f) in feet.iter().enumerate() { let o = over(k, f, hips).0; if o > 0.0 { sink = sink.max(0.055 * (1.0 - (-o / 0.055).exp())); } } hips.z -= sink; }
+        for _ in 0..3 { for (k, f) in feet.iter_mut().enumerate() { let (o, d) = over(k, f, hips); if o > 0.0 { let a = hips + hr * (at[11 + 3 * k] - at[0]); let h = a.z - ankle(k, f).z; let may = (full(k).powi(2) - h * h).max(0.0).sqrt(); let l = d.len(); if l > may && l > 1e-3 { let q = d * ((l - may) / l); f.0.x -= q.x; f.0.y -= q.y; } if h > full(k) { f.0.z += h - full(k); } } } }
+        self.short = 0.0; let b = &mut self.bones; b[0] = (hr, hips); let go = |b: &[(M3, V3); 18], i: usize, q: V3| b[i].0 * (q - at[i]) + b[i].1;
+        b[1] = (sr, go(b, 0, at[1])); b[2] = (cr, go(b, 1, at[2])); b[3] = (cr.mean(nr), go(b, 2, at[3])); b[4] = (nr, go(b, 3, at[4]));
+        for (k, f) in feet.iter().enumerate() {
+            let n = 11 + 3 * k; let a = go(b, 0, at[n]); let an = ankle(k, f); let (l1, l2) = ((at[n + 1] - at[n]).len(), (at[n + 2] - at[n + 1]).len()); let (kn, e, pole) = limb(a, an, l1, l2, f.1 * v3(0.0, -1.0, 0.0) + hr * v3(0.0, -0.6, 0.2));
+            b[n] = (M3::aim(kn - a, pole) * M3::aim(at[n + 1] - at[n], v3(0.0, -1.0, 0.0)).t(), a); b[n + 1] = (M3::aim(e - kn, pole) * M3::aim(at[n + 2] - at[n + 1], v3(0.0, -1.0, 0.0)).t(), kn); b[n + 2] = (f.1, e); self.short = self.short.max((e - an).len());
+        }
+        self.arms(z, j);
+    }
+    fn arms(&mut self, z: &Size, j: &Joints) {
+        let p = self.pose; let at = &j.at; let b = &mut self.bones; let cr = b[2].0; let g = z.glove; let grip = 0.085 * g.powf(0.4); let blade = v3(p[BX], p[BY], p[BZ]); let mut guide = v3(p[TX], mix(p[TY], p[TY].max(p[BY] + 0.85), self.hold), p[TZ]); let sh = [cr * (at[5] - at[2]) + b[2].1, cr * (at[8] - at[2]) + b[2].1]; let reach = (z.arm.0 + z.arm.1) * 0.985 + 0.040 * g;
+        guide.z += (b[0].1.z - p[HZ]).min(0.0);
+        // not into his own ribs: the upper hand keeps clear of the shoulder it hangs from
+        { let d = guide - sh[1]; let (n, near) = (d.len(), 0.40); if n < near { guide += (d.unit() * 0.4 + cr * v3(-0.25, -0.75, -0.55)).unit() * (near - n); } }
+        let place = |guide: V3| -> (V3, V3, V3) {
+            let to = v2(blade.x - guide.x, blade.y - guide.y); let to = to + v2(0.0, -1.5) * (0.7 - to.len()).max(0.0); let h = if to.len() < 0.02 { v2(0.0, -1.0) } else { to.unit() }; let sn = ((guide.z - 0.012 - blade.z) / SHAFT).clamp(-0.97, 0.97); let c = (1.0 - sn * sn).sqrt(); let h = v3(h.x, h.y, 0.0); let s = h * c - v3(0.0, 0.0, sn);
+            (v3(blade.x - h.x * (0.19 + c * SHAFT), blade.y - h.y * (0.19 + c * SHAFT), guide.z), s, h)
+        };
+        let (mut top, mut s, mut h) = place(guide); let mut kept = blade; let mut low = p[LOW];
+        for turn in 0..10 {
+            // the upper hand has to reach the end of the stick
+            for _ in 0..8 { let d = sh[1] - (top + s * grip); let n = d.len(); if n > reach { let m = d * ((n - reach) / n); guide += m; top += m; let sn = ((top.z - 0.012 - kept.z) / SHAFT).clamp(-0.97, 0.97); let c = (1.0 - sn * sn).sqrt(); s = h * c - v3(0.0, 0.0, sn); } else { break; } }
+            // and the lower one some place on it
+            let least = grip + 0.115 * g; let slack = (1.0 - p[GR]).clamp(0.0, 1.0) * 3.0; let far = |low: f32| (sh[0] - (top + s * low)).len() - reach - slack; if far(low) <= 0.0 { break; }
+            if far(least) <= 0.0 { let (mut a, mut c) = (least, low); for _ in 0..14 { let m = (a + c) * 0.5; if far(m) > 0.0 { c = m; } else { a = m; } } low = a; break; }
+            low = least; let d = sh[0] - (top + s * low); let n = d.len(); let m = d * ((n - reach - slack) / n + 0.002); top += m; kept += v3(m.x, m.y, 0.0); { let sn = ((top.z - 0.012 - kept.z) / SHAFT).clamp(-0.97, 0.97); s = h * (1.0 - sn * sn).sqrt() - v3(0.0, 0.0, sn); } if turn == 9 { break; }
+        }
+        self.miss = v2(kept.x - blade.x, kept.y - blade.y).len();
+        // the stick never leaps, whatever happens to the puck
+        let k = self.quick; let o = self.stick; top = o.0.mix(top, k); s = o.1.mix(s, k).unit(); h = o.2.mix(h, k); h = if h.len() < 0.05 { o.2 } else { h.unit() }; low = mix(o.3, low, k); self.stick = (top, s, h, low); let b = &mut self.bones;
+        let y = -(h - s * h.dot(s)).unit(); let zz = -s; h = y; b[17] = (M3(y.cross(zz), y, zz), top);
+        for k in 0..2 {
+            let n = 5 + 3 * k; let sg = if k == 0 { LEFT } else { -LEFT }; let a = sh[k]; let (l1, l2) = ((at[n + 1] - at[n]).len(), (at[n + 2] - at[n + 1]).len()); let ur = (at[n + 2] - at[n + 1]).unit(); let sr = (v3(0.0, -1.0, 0.0) - ur * -ur.y).unit(); let nr = ur.cross(sr) * sg; let pole = cr * v3(sg * 0.9, 0.8, -0.45);
+            let gp = top + s * if k == 1 { grip } else { low }; let (was, quick, raw) = (self.elbow[k], self.quick, pole); let steady = |to: V3| { let u = to.unit(); let want = raw - u * raw.dot(u); let sure = (want.len() / 0.7).min(1.0); let (q, w) = (was - u * was.dot(u), want.unit()); if q.len() < 0.004 { w } else { let q = q.unit(); let a = u.dot(q.cross(w)).atan2(q.dot(w)); let a = (a * quick * 0.6 * sure).clamp(-0.45 * quick, 0.45 * quick); q * a.cos() + u.cross(q) * a.sin() } }; let pole = steady(gp - a); let mut uu = gp - a; uu = (uu - s * uu.dot(s)).unit(); let mut sl = 0.0f32; let mut wr = gp;
+            for _ in 0..36 { let q = uu.cross(s) * sg; let hu = uu * sl.cos() + s * sl.sin(); wr = gp - (hu * 0.078 + q * 0.029) * g; let (el, e, _) = limb(a, wr, l1, l2, pole); let w = (e - el).unit(); sl = sl * 0.8 + 0.2 * w.dot(s).atan2(w.dot(uu).max(0.05)).clamp(-0.85, 0.85); let w = w - s * w.dot(s); uu = (uu * 0.8 + (w + uu * 0.03).unit() * 0.2).unit(); uu = (uu - s * uu.dot(s)).unit(); }
+            let q = uu.cross(s) * sg; let mut hand = M3(uu * sl.cos() + s * sl.sin(), s * sl.cos() - uu * sl.sin(), q) * M3(ur, sr, nr).t();
+            let free = if k == 0 { ease(1.0 - p[GR]) } else { 0.0 }; if free > 0.0 { wr = wr.mix(v3(p[FX], p[FY], p[FZ]), free); }
+            { let d = wr - a; let n = d.len(); if n < 0.20 && n > 1e-3 { wr += d * ((0.20 - n) / n); } } let pole = steady(wr - a); let (el, e, pl) = limb(a, wr, l1, l2, pole); let fore = M3::aim(e - el, pl) * M3::aim(at[n + 2] - at[n + 1], v3(0.0, 1.0, 0.0)).t();
+            if free > 0.0 { hand = M3(hand.0.mix(fore.0, free), hand.1.mix(fore.1, free), hand.2.mix(fore.2, free)).tidy(); }
+            self.elbow[k] = el - a; b[n] = (M3::aim(el - a, pl) * M3::aim(at[n + 1] - at[n], v3(0.0, 1.0, 0.0)).t(), a); b[n + 1] = (fore, el); b[n + 2] = (hand, e); if free < 0.01 { self.short = self.short.max((e - wr).len()); }
+        }
+        let _ = h;
+    }
+}
+fn limb(a: V3, t: V3, l1: f32, l2: f32, pole: V3) -> (V3, V3, V3) { let d = t - a; let n = d.len().clamp((l1 - l2).abs() + 0.02, (l1 + l2) * 0.998); let u = d.unit(); let x = (l1 * l1 - l2 * l2 + n * n) / (2.0 * n); let h = (l1 * l1 - x * x).max(0.0).sqrt(); let p = (pole - u * pole.dot(u)).unit(); (a + u * x + p * h, a + u * n, p) }
+// ---- on the ice and up again
+fn lying(back: bool) -> Pose {
+    let mut p = READY; if back { for (i, v) in [(HX, 0.0), (HY, 0.05), (HZ, 0.19), (HL, -1.45), (HR, 0.0), (HW, 0.1), (CL, -1.42), (CR, 0.0), (CW, 0.1), (NL, -0.95), (NR, 0.0), (NW, 0.3), (TX, -0.62), (TY, 0.45), (TZ, 0.12), (BX, -1.55), (BY, -0.45), (BZ, 0.0), (GR, 0.0), (FX, 0.74), (FY, 0.38), (FZ, 0.12)] { p[i] = v; } foot(&mut p, LF, [0.30, -0.62, 0.15, -1.15, 0.0, 0.45]); foot(&mut p, RF, [-0.22, -0.50, 0.02, -0.30, 0.0, -0.20]); }
+    else { for (i, v) in [(HX, 0.0), (HY, -0.05), (HZ, 0.20), (HL, 1.50), (HR, 0.0), (HW, 0.0), (CL, 1.46), (CR, 0.0), (CW, 0.08), (NL, 0.75), (NR, 0.0), (NW, 0.25), (TX, -0.46), (TY, -1.02), (TZ, 0.12), (BX, -0.75), (BY, -2.5), (BZ, 0.0), (GR, 0.0), (FX, 0.52), (FY, -0.95), (FZ, 0.11)] { p[i] = v; } foot(&mut p, LF, [0.26, 0.62, 0.17, 1.35, 0.0, 0.25]); foot(&mut p, RF, [-0.24, 0.66, 0.17, 1.40, 0.0, -0.25]); } p
+}
+fn tumble() -> Pose { let mut p = with(&READY, &[(HY, 0.28), (HZ, 0.52), (HL, -0.55), (CL, -0.45), (NL, -0.30), (GR, 0.0), (FX, 0.78), (FY, 0.05), (FZ, 1.15), (TX, -0.72), (TY, 0.0), (TZ, 1.20), (BX, -1.5), (BY, -0.6), (BZ, 0.9)]); foot(&mut p, LF, [0.28, -0.40, 0.22, -0.7, 0.0, 0.2]); foot(&mut p, RF, [-0.24, -0.30, 0.05, -0.3, 0.0, -0.2]); p }
+fn trip() -> Pose { let mut p = with(&READY, &[(HY, -0.10), (HZ, 0.50), (HL, 0.95), (CL, 1.15), (NL, 0.35), (GR, 0.0), (FX, 0.50), (FY, -0.85), (FZ, 0.55), (TX, -0.45), (TY, -0.85), (TZ, 0.55), (BX, -0.8), (BY, -2.0), (BZ, 0.1)]); foot(&mut p, LF, [0.25, 0.42, 0.15, 0.9, 0.0, 0.2]); foot(&mut p, RF, [-0.24, 0.30, 0.05, 0.6, 0.0, -0.2]); p }
+fn sitting() -> Pose { let mut p = with(&lying(true), &[(HZ, 0.21), (HL, -0.35), (CL, 0.18), (NL, 0.10), (TX, -0.40), (TY, -0.30), (TZ, 0.55), (BX, -0.6), (BY, -1.6), (FX, 0.50), (FY, 0.35), (FZ, 0.13)]); foot(&mut p, LF, [0.28, -0.52, 0.0, -0.3, 0.0, 0.2]); foot(&mut p, RF, [-0.24, -0.45, 0.0, -0.2, 0.0, -0.2]); p }
+fn propped() -> Pose { let mut p = with(&lying(false), &[(HZ, 0.34), (HY, 0.10), (HL, 1.1), (CL, 1.05), (NL, 0.30), (TX, -0.36), (TY, -0.62), (TZ, 0.30), (BX, -0.4), (BY, -1.95), (FX, 0.36), (FY, -0.55), (FZ, 0.13)]); foot(&mut p, LF, [0.24, 0.55, 0.10, 1.2, 0.0, 0.1]); foot(&mut p, RF, [-0.24, 0.55, 0.10, 1.2, 0.0, -0.1]); p }
+fn kneeling() -> Pose { let mut p = with(&READY, &[(HY, 0.10), (HZ, 0.42), (HL, 0.42), (CL, 0.70), (NL, 0.12), (TX, -0.26), (TY, -0.42), (TZ, 0.72), (BX, 0.2), (BY, -1.35), (GR, 0.0), (FX, 0.34), (FY, -0.42), (FZ, 0.50)]); foot(&mut p, LF, [0.23, -0.22, 0.0, 0.0, 0.0, 0.1]); foot(&mut p, RF, [-0.20, 0.40, 0.08, 1.1, 0.0, -0.1]); p }
+fn half_up() -> Pose { let mut p = with(&kneeling(), &[(HZ, 0.52), (CL, 0.86), (GR, 1.0)]); foot(&mut p, RF, [-0.24, 0.20, 0.02, 0.4, 0.0, -0.1]); p }
+pub fn turned(face: f32) -> f32 { FRAC_PI_2 - face }

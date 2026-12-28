@@ -6,8 +6,10 @@ cd "$(dirname "$0")"; PY=${PY:-python3}; GODOT=${GODOT:-godot}; mkdir -p tex out
 $PY paint.py                 # ice, net, big screen, LED band
 $PY arena.py                 # the arena: out/arena.blend, out/seats.json
 $PY bake.py 100              # its light: out/arena.glb, seat.glb, seatfar.glb, seats.bin
-$PY marks.py 17; $PY lineup.py build   # number and crest, the skaters: out/skater_*.glb
-cp out/skater_*.glb out/arena.glb out/seat.glb out/seatfar.glb out/seats.bin tex/net.png tex/screen.png tex/ribbon.png app/; cp tex/ice4k.png app/ice.png
+$PY marks.py 17; $PY shirts.py; $PY letters.py; mkdir -p app/snd; $PY noises.py   # numbers and crests, lettering, sounds
+$PY gameman.py               # the player: app/skater.bin
+(cd rules/core && cargo test --release)   # does it still move like it should?
+cp out/arena.glb out/seat.glb out/seatfar.glb out/seats.bin tex/net.png tex/screen.png tex/ribbon.png app/; cp tex/ice4k.png app/ice.png
 TARGETS="x86_64-unknown-linux-gnu aarch64-linux-android" sh rules/build.sh   # needs NDK=…, the folder of Google's Android NDK
 mkdir -p app/lib/linux app/lib/arm64; cp rules/target/x86_64-unknown-linux-gnu/release/librink_rules.so app/lib/linux/; cp rules/target/aarch64-linux-android/release/librink_rules.so app/lib/arm64/
 $GODOT --headless --path app --import

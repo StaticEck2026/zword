@@ -1,0 +1,50 @@
+extends Node3D
+# The skaters as they are drawn: one mesh each, bent by the Rust side, once more upside down for the ice, and a shadow.
+const KIND := ["jersey", "jersey2", "red", "navy", "pants", "sock", "helmet", "helmet2", "dark", "skin", "lip", "eye", "iris", "brow", "glove", "glove2", "palm", "boot", "boot2", "lace", "holder", "steel", "shaft", "shaft2", "tape", "tape2", "visor", "number", "crest"]
+const BLUE := {"jersey": "1c4fb8", "jersey2": "f2f5fa", "red": "d4213a", "navy": "14214a", "pants": "182650", "sock": "1c4fb8", "helmet": "1c4fb8", "helmet2": "173f96", "dark": "10131c", "skin": "d9a07c", "lip": "a85c4c", "eye": "f4f4f0", "iris": "1b2430", "brow": "3c2418", "glove": "1c4fb8", "glove2": "f2f5fa", "palm": "b9a68a", "boot": "14171f", "boot2": "2b303c", "lace": "e9edf2", "holder": "f1f4f8", "steel": "b9c4cf", "shaft": "20242e", "shaft2": "d4213a", "tape": "eceff2", "tape2": "15171c", "visor": "e88a18", "number": "ffffff", "crest": "ffffff"}
+const RED := {"jersey": "c21f30", "red": "151a2a", "navy": "8f1423", "pants": "1a1d28", "sock": "c21f30", "helmet": "d2283a", "helmet2": "a81a2a", "glove": "1c202c", "shaft": "c9ccd2", "shaft2": "151a2a", "visor": "9fb6c8"}
+const GLOSS := {"helmet": 0.9, "helmet2": 0.9, "dark": 0.35, "visor": 1.6, "steel": 1.0, "holder": 0.6, "boot": 0.55, "boot2": 0.6, "skin": 0.16, "eye": 0.8, "iris": 0.9, "shaft": 0.5, "shaft2": 0.5, "jersey": 0.0, "glove": 0.12, "pants": 0.05, "number": 0.03}
+const SKINS := ["d9a07c", "b97a5a", "8a5638", "e2b08e"]
+var rules: Object
+var men := []
+var fine := []
+var shade: Shader
+
+func row(f: FileAccess, type: int, n: int, size: int) -> Variant:
+	var b := PackedByteArray(); b.resize(8); b.encode_u32(0, type); b.encode_u32(4, n); b.append_array(f.get_buffer(n * size)); return bytes_to_var(b)
+
+func meshes() -> void:
+	var f := FileAccess.open("res://skater.bin", FileAccess.READ)
+	for k in f.get_32():
+		var n := f.get_32(); var q := f.get_32(); var a := []; a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_NORMAL] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_TEX_UV] = row(f, TYPE_PACKED_VECTOR2_ARRAY, n, 8); a[Mesh.ARRAY_COLOR] = row(f, TYPE_PACKED_COLOR_ARRAY, n, 16); a[Mesh.ARRAY_BONES] = f.get_buffer(n * 16).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = f.get_buffer(n * 16).to_float32_array(); a[Mesh.ARRAY_INDEX] = f.get_buffer(q * 4).to_int32_array()
+		var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-2.2, -0.2, -2.2), Vector3(4.4, 3.4, 4.4)); fine.append(m)
+
+func dress(team: int, number: int, below: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://man.gdshader"); var c := PackedColorArray(); var g := PackedFloat32Array()
+	for k in 32:
+		var n: String = KIND[k] if k < KIND.size() else "dark"; var h: String = RED[n] if team == 1 and RED.has(n) else BLUE[n]
+		if n == "skin": h = SKINS[number % 4]
+		c.append(Color(h)); g.append(GLOSS.get(n, 0.0))
+	m.set_shader_parameter("kit", c); m.set_shader_parameter("gloss", g); m.set_shader_parameter("numbers", load("res://numbers.png")); m.set_shader_parameter("crests", load("res://crests.png")); m.set_shader_parameter("crest", float(team)); m.set_shader_parameter("shirt", Vector2(number % 4, number / 4)); m.set_shader_parameter("below", below)
+	if below: m.render_priority = -3
+	return m
+
+func fill(r: Object) -> void:
+	rules = r
+	if fine.is_empty(): meshes()
+	for m in men: m.node.queue_free(); RenderingServer.free_rid(m.bones)
+	men = []
+	for i in rules.count():
+		var t: int = rules.team(i); var node := Node3D.new(); add_child(node); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var man := {"node": node, "bones": s, "level": -1}
+		for below in [false, true]:
+			var o := MeshInstance3D.new(); o.material_override = dress(t, i + (4 if t else 0), below); o.mesh = fine[2 if below else 1]; node.add_child(o)
+			if below: o.scale = Vector3(1, -1, 1)
+			RenderingServer.instance_attach_skeleton(o.get_instance(), s); man["low" if below else "body"] = o
+		var sh := MeshInstance3D.new(); sh.mesh = PlaneMesh.new(); sh.mesh.size = Vector2(6.4, 6.4); sh.position.y = 0.006; var q := ShaderMaterial.new(); q.shader = load("res://shade.gdshader"); q.render_priority = 1; sh.material_override = q; node.add_child(sh); man["shadow"] = q; men.append(man)
+
+func show_men(eye: Vector3) -> void:
+	for i in men.size():
+		var m: Dictionary = men[i]; m.node.transform = rules.place(i); rules.bend(i, m.bones); m.shadow.set_shader_parameter("at", rules.marks(i))
+		var l := 0 if (m.node.position - eye).length() < 5.5 else 1
+		if l != m.level: m.level = l; m.body.mesh = fine[l]; RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)

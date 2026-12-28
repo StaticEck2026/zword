@@ -134,10 +134,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "rink_rules"
+name = "rink_core"
 version = "0.1.0"
+
+[[package]]
+name = "rink_rules"
+version = "0.2.0"
 dependencies = [
  "godot",
+ "rink_core",
 ]
 
 [[package]]

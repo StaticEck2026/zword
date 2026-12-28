@@ -1,5 +1,5 @@
 """The arena, built in Blender out of measures: 1 unit = 1 metre, x along the rink, y across, z up, the middle spot at 0 0 0.
-python arena.py  -> out/arena.blend, out/seats.json (where every seat stands)"""
+python arena.py  -> out/arena.blend, out/arena.glb (without seats), out/seats.json (where every seat stands)"""
 import bpy,json,sys,os
 import numpy as np
 from math import *

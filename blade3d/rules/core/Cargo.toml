@@ -1,0 +1,5 @@
+[package]
+name = "rink_core"
+version = "0.1.0"
+edition = "2024"
+description = "The rules of the game and how a body moves, without any engine"

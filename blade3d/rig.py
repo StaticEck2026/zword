@@ -5,6 +5,7 @@ from math import *
 from mathutils import Matrix,Vector
 from clay import *
 import skater as K
+FINER=1.
 def aim(d,p):
     "axes with the first along d and the second near p"
     a=unit(d);b=unit(np.asarray(p)-a*(np.asarray(p)@a));return np.stack([a,b,np.cross(a,b)],1)
@@ -121,8 +122,9 @@ def build(kind,log=True):
         md=o.modifiers.new("Bones","ARMATURE");md.object=ao;tris+=sum(len(q)-2 for q in f);out.append(o)
     for p in L:
         v,f=skin(p.f,p.lo,p.hi,p.h);me=bpy.data.meshes.new("t");me.from_pydata(v.tolist(),[],f.tolist());o=bpy.data.objects.new("t",me);sc.collection.objects.link(o)
-        if len(f)>p.faces:
-            m=o.modifiers.new("d","DECIMATE");m.ratio=p.faces/len(f)
+        most=p.faces*FINER       # thinned before the colours are cut, so that stripes stay clean
+        if len(f)>most:
+            m=o.modifiers.new("d","DECIMATE");m.ratio=most/len(f)
         dg=bpy.context.evaluated_depsgraph_get();b=bmesh.new();b.from_object(o,dg);bpy.data.objects.remove(o)
         for co,no,reg in p.cuts:
             geo=b.faces[:]

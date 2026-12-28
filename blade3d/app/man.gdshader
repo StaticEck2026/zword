@@ -1,0 +1,31 @@
+shader_type spatial;
+render_mode unshaded, cull_back;
+#include "lit.gdshaderinc"
+// a skater: every corner knows the number of its colour and how open it lies to the light
+uniform vec3 kit[32] : source_color;
+uniform float gloss[32];
+uniform sampler2D numbers : filter_linear_mipmap_anisotropic;
+uniform sampler2D crests : source_color, filter_linear_mipmap_anisotropic;
+uniform vec2 shirt = vec2(0.0);
+uniform float crest = 0.0;
+uniform bool below = false;
+varying flat int cls;
+varying float open;
+varying vec3 wn;
+varying vec3 wp;
+void vertex(){ cls = int(COLOR.r * 32.0 + 0.5); open = COLOR.g; wn = MODEL_NORMAL_MATRIX * NORMAL; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment(){
+	vec3 c = kit[cls]; float g = gloss[cls];
+	if (cls == 27) { vec4 m = texture(numbers, (UV + shirt) * 0.25); c = mix(kit[0], kit[2], m.r); c = mix(c, kit[1], m.g); }
+	if (cls == 28) { vec3 t = texture(crests, vec2((UV.x + crest) * 0.5, UV.y)).rgb; float r = length(UV - 0.5); c = mix(t, kit[0], smoothstep(0.462, 0.470, r)); }
+	vec3 n = normalize(wn); if (below) n.y = -n.y; vec3 v = normalize(CAMERA_POSITION_WORLD - wp); if (below) v.y = -v.y;
+	float ao = mix(0.30, 1.0, smoothstep(0.12, 0.95, open));
+	// lamps all along the roof, a stronger bank to one side, and the bright ice from below
+	vec3 l = mix(vec3(0.44, 0.50, 0.60), vec3(0.62, 0.66, 0.74), n.y * 0.5 + 0.5) * ao;
+	l += vec3(0.80, 0.77, 0.72) * pow(max(dot(n, normalize(vec3(-0.35, 0.80, 0.48))), 0.0), 1.15) * smoothstep(0.15, 0.75, open);
+	l += vec3(0.16, 0.20, 0.28) * max(dot(n, normalize(vec3(0.7, 0.25, -0.6))), 0.0) * ao;
+	float nv = clamp(dot(n, v), 0.0, 1.0); vec3 h = normalize(v + normalize(vec3(-0.35, 0.80, 0.48)));
+	vec3 s = vec3(1.0, 0.98, 0.94) * g * (pow(max(dot(n, h), 0.0), 38.0) * 0.9 + 0.35 * smoothstep(0.86, 0.93, reflect(-v, n).y)) * ao;
+	vec3 o = c * l + s + (0.05 + 0.25 * g) * pow(1.0 - nv, 4.0) * vec3(0.75, 0.85, 1.0) * ao;
+	ALBEDO = below ? mix(tone(o), vec3(0.62, 0.69, 0.78), smoothstep(0.0, 2.6, -wp.y) * 0.6) : tone(o);
+}

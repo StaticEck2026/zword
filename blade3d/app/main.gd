@@ -1,5 +1,5 @@
 extends Node3D
-# The arena, to walk about in. Everything stands where out/arena.py put it; one unit is one metre.
+# The arena, and a way to walk about in it. Everything stands where arena.py put it; one unit is one metre.
 
 const SEAT := {"seatA": Color("1f55c4"), "seatB": Color("1b4bb0"), "seatC": Color("d0273c")}
 # colours and what is special about each material of the model
@@ -22,16 +22,8 @@ var tween: Tween
 var tour := true
 var clock := 0.0
 var fingers := {}
-var fps: Label
-var bar: HBoxContainer
-var men: Node3D
-var row: HBoxContainer
-var who: Label
-var rules: Object
-var round_it := false
-var az := 0.45
-var up := 0.10
-var far := 3.6
+var play: Node3D
+var looking := false
 
 func shader(n: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://%s.gdshader" % n); return m
@@ -91,38 +83,9 @@ func _ready() -> void:
 	var e := WorldEnvironment.new(); e.environment = Environment.new(); e.environment.background_mode = Environment.BG_COLOR; e.environment.background_color = Color("0a0f20"); e.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.environment.ambient_light_color = Color(0.72, 0.8, 0.95); e.environment.ambient_light_energy = 0.62; add_child(e)
 	var a: Node3D = load("res://arena.glb").instantiate(); add_child(a); dress(a, false)
 	var b: Node3D = load("res://arena.glb").instantiate(); b.scale = Vector3(1, -1, 1); b.position.y = -0.004; add_child(b); dress(b, true)
-	seats(); men = Node3D.new(); men.set_script(load("res://skaters.gd")); add_child(men); cam = Camera3D.new(); cam.near = 0.1; cam.far = 220.0; add_child(cam); ui(); go(0, true); meet(0)
-
-func ui() -> void:
-	var l := CanvasLayer.new(); add_child(l); var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.add_child(root)
-	bar = HBoxContainer.new(); bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); bar.offset_top = -84; bar.offset_bottom = -22; bar.alignment = BoxContainer.ALIGNMENT_CENTER; bar.add_theme_constant_override("separation", 12); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(bar)
-	row = HBoxContainer.new(); row.set_anchors_preset(Control.PRESET_TOP_WIDE); row.offset_top = 18; row.offset_bottom = 80; row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 12); row.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(row)
-	for i in VIEWS.size() + 1: button("TOUR" if i == VIEWS.size() else VIEWS[i][0], bar, 118).pressed.connect(pick.bind(i))
-	for i in 3: button(men.NAMES[i], row, 150).pressed.connect(meet.bind(i))
-	button("STANCE", row, 150).pressed.connect(func(): men.strike(men.stance + 1); meet(men.now))
-	who = Label.new(); who.set_anchors_preset(Control.PRESET_TOP_WIDE); who.offset_top = 90; who.offset_bottom = 120; who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; who.add_theme_font_size_override("font_size", 20); who.add_theme_color_override("font_outline_color", Color("0a0f20")); who.add_theme_constant_override("outline_size", 8); root.add_child(who)
-	# the rules of the game are a Rust library; until there is a game, the corner says whether this device runs them
-	if ClassDB.class_exists("Rules"): rules = ClassDB.instantiate("Rules")
-	var note := Label.new(); note.name = "Note"; note.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); note.offset_left = -324; note.offset_right = -24; note.offset_top = -44; note.offset_bottom = -14; note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; note.add_theme_font_size_override("font_size", 18); note.add_theme_color_override("font_outline_color", Color("0a0f20")); note.add_theme_constant_override("outline_size", 6)
-	note.text = "RUST RULES: OK" if rules != null and rules.tick() == 1 else "RUST RULES: NOT RUNNING"; root.add_child(note)
-	fps = Label.new(); fps.position = Vector2(24, 16); fps.add_theme_font_size_override("font_size", 20); fps.add_theme_color_override("font_color", Color(1, 1, 1, 0.75)); root.add_child(fps)
-
-func button(text: String, into: Control, wide: int) -> Button:
-	var t := Button.new(); t.text = text; t.custom_minimum_size = Vector2(wide, 62); t.focus_mode = Control.FOCUS_NONE; t.add_theme_font_size_override("font_size", 22)
-	for q in [["normal", Color(0.05, 0.09, 0.2, 0.82), Color("3f74e0")], ["hover", Color(0.05, 0.09, 0.2, 0.82), Color("3f74e0")], ["pressed", Color("1f55c4"), Color.WHITE]]:
-		var s := StyleBoxFlat.new(); s.bg_color = q[1]; s.border_color = q[2]; s.border_width_bottom = 4; s.set_corner_radius_all(6); t.add_theme_stylebox_override(q[0], s)
-	into.add_child(t); return t
-
-# close to a skater: a finger turns round him, two fingers come nearer
-func meet(i: int) -> void:
-	if tween: tween.kill()
-	men.pick(i); tour = false; round_it = true; who.text = men.NAMES[i].substr(3) + "  ·  " + men.STANCES[men.stance]; fov = 38.0; orbit()
-
-func orbit() -> void:
-	var c := Vector3(0, lerpf(1.34, 0.88, clampf((far - 1.2) / 2.2, 0.0, 1.0)), lerpf(0.45, 0.1, clampf((far - 1.2) / 2.2, 0.0, 1.0))); pos = c + Vector3(sin(az) * cos(up), sin(up), cos(az) * cos(up)) * far; var d := (c - pos).normalized(); yaw = atan2(-d.x, -d.z); pitch = asin(d.y)
+	seats(); cam = Camera3D.new(); cam.near = 0.1; cam.far = 220.0; add_child(cam); go(0, true); play = Node3D.new(); play.set_script(load("res://play.gd")); play.name = "Play"; add_child(play)
 
 func pick(i: int) -> void:
-	round_it = false; who.text = ""
 	if i < VIEWS.size(): go(i); return
 	if tween: tween.kill()
 	tour = true; clock = 0.0
@@ -140,11 +103,12 @@ func ride(t: float) -> void:
 	pos = Vector3(cos(a) * 30.0 * r, h, sin(a) * 25.0 * r); var to := Vector3(-cos(a) * 9.0, 2.6, -sin(a) * 6.0); var d := (to - pos).normalized(); yaw = atan2(-d.x, -d.z); pitch = asin(d.y); fov = 62.0
 
 func _process(dt: float) -> void:
+	if not looking: return
 	if tour: clock += dt; ride(clock)
-	cam.position = pos; cam.rotation = Vector3(pitch, yaw, 0); cam.fov = fov; fps.text = "%d fps" % Engine.get_frames_per_second()
+	cam.position = pos; cam.rotation = Vector3(pitch, yaw, 0); cam.fov = fov
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.device == InputEvent.DEVICE_ID_EMULATION: return
+	if not looking or e.device == InputEvent.DEVICE_ID_EMULATION: return
 	if e is InputEventScreenTouch:
 		if e.pressed: fingers[e.index] = e.position
 		else: fingers.erase(e.index)
@@ -160,9 +124,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [4, 5]: tour = false; walk(1.0 if e.button_index == 4 else -1.0, Vector2.ZERO)
 
 func turn(r: Vector2) -> void:
-	if round_it: az -= r.x * 0.007; up = clampf(up + r.y * 0.004, -0.05, 1.2); orbit(); return
 	yaw += r.x * 0.0028; pitch = clampf(pitch + r.y * 0.0028, -1.4, 1.4)
 func walk(z: float, side: Vector2) -> void:
-	if round_it: far = clampf(far - z * 0.25, 1.1, 9.0); orbit(); return
 	var b := Basis.from_euler(Vector3(pitch, yaw, 0)); pos += -b.z * z - b.x * side.x + b.y * side.y
 	pos = Vector3(clampf(pos.x, -52, 52), clampf(pos.y, 0.4, 23.0), clampf(pos.z, -35, 35))

@@ -1,0 +1,58 @@
+extends SceneTree
+# plays by touching the screen, as a hand would, and looks whether the right things come of it: godot -s try.gd -- OUT W
+var main: Node; var play: Node3D; var hud: Control; var r: Object; var good := 0; var bad := 0; var out := ""
+func check(what: String, ok: bool) -> void:
+	if ok: good += 1
+	else: bad += 1; print("NOT RIGHT: ", what)
+func finger(i: int, at: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = at * root.get_final_transform(); e.position = root.get_final_transform() * at; e.pressed = on; Input.parse_input_event(e)
+func slide(i: int, at: Vector2) -> void: var e := InputEventScreenDrag.new(); e.index = i; e.position = root.get_final_transform() * at; Input.parse_input_event(e)
+func wait(n: int) -> void: for i in n: await process_frame
+func until(f: Callable, n: int) -> void:
+	for i in n:
+		if f.call(): return
+		await process_frame
+func pic(n: String) -> void:
+	if out == "-": return
+	await wait(1); await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s_%s.png" % [out, n])
+func _initialize() -> void:
+	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "mates": 1, "foes": 1, "buzz": true}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.mates = 1; play.foes = 1; play.begin(); await wait(2)
+	var z: Vector2 = hud.size; var s: Array = hud.spots(); check("two skaters and a third", r.count() == 3); await pic("start")
+	if part == "a":
+		# up the ice with the thumb
+		finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); var x0: float = r.place(0).origin.x; await wait(30); check("up is up the ice", r.place(r.you()).origin.x > x0 + 1.0); await until(func(): return r.holder() == r.you(), 60)
+		check("he picks the puck up", r.holder() == r.you()); await wait(10); await pic("carry")
+		# pass
+		r.put(0, Vector2(-2, 0), 0.0, Vector2(6, 0)); r.put(1, Vector2(6, -5), 0.0, Vector2(5, 0)); r.put(2, Vector2(14, 9), PI, Vector2.ZERO); r.give(0); await wait(2)
+		var from: int = r.you(); finger(1, s[1][0], true); await wait(4); check("B passes", r.holder() < 0 or r.holder() != from); finger(1, s[1][0], false); await wait(2); check("then you are the other one", r.you() != from); await pic("pass"); await until(func(): return r.holder() == r.you(), 90)
+		check("the pass arrives", r.holder() == r.you()); slide(0, Vector2(200, z.y - 200)); await wait(3)
+		# a slap shot high to the right
+		r.put(r.you(), Vector2(13, 0), 0.0, Vector2(4, 0)); r.give(r.you()); await wait(2); finger(2, s[2][0], true); await wait(3); slide(0, Vector2(270, z.y - 270)); await wait(9); check("the aim shows", r.aim().y > 0.7 and r.aim().z > 0.4); await pic("wind"); await until(func(): return r.holder() < 0, 60)
+		finger(2, s[2][0], false); check("the shot goes", r.puck_speed().length() > 25.0); await wait(3); await pic("shot"); await until(func(): return r.score(0) > 0, 60)
+		check("goal, or saved by the post", r.score(0) > 0 or r.puck().origin.x > 20.0); await wait(9); await pic("goal"); finger(0, Vector2.ZERO, false); await wait(2); check("thumb off, nobody pushes", hud.stick() == Vector2.ZERO)
+	if part == "b":
+		# check without the puck
+		play.mates = 0; play.begin(); await wait(2); r.put(0, Vector2(-4, 0), 0.0, Vector2(6, 0)); r.put(1, Vector2(1, 0.0), PI, Vector2.ZERO); r.give(1); play.r.give(1); finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); await wait(4); finger(2, s[2][0], true); var fell := false
+		await until(func(): return String(r.act(1)).begins_with("Down"), 50); fell = String(r.act(1)).begins_with("Down")
+		finger(2, s[2][0], false); await wait(6); await pic("check"); check("C knocks him down", fell)
+		# hockey stop
+		r.put(0, Vector2(-10, 3), 0.0, Vector2(11, 0)); await wait(2); slide(0, Vector2(200, z.y - 110)); await wait(14); check("a hockey stop", r.act(0) == "Stop"); await pic("stop"); finger(0, Vector2.ZERO, false)
+	if part == "c":
+		# the other cameras
+		for v in [1, 2]: finger(3, Vector2(80, 40), true); finger(3, Vector2(80, 40), false); await wait(25); check("camera %d" % v, play.view == v); await pic("cam%d" % v)
+		finger(3, Vector2(80, 40), true); finger(3, Vector2(80, 40), false); await wait(2); check("and round again", play.view == 0)
+		# menu
+		finger(3, hud.corner().get_center(), true); finger(3, hud.corner().get_center(), false); await wait(3); check("the menu opens and time stands", hud.menu and play.paused); await pic("menu"); var p: Rect2 = hud.panel()
+		var row := func(i: int) -> void: var at := p.position + Vector2(300, 88 + i * 48 + 24); finger(4, at, true); finger(4, at, false)
+		row.call(6); await wait(2); check("B and C change places", hud.set_.swap); finger(1, s[1][0], true); await wait(1); await wait(1); finger(1, s[1][0], false); row.call(6); await wait(2); check("and back", not hud.set_.swap)
+		row.call(4); await wait(2); check("two opponents", r.count() == 4); row.call(4); await wait(2); row.call(4); await wait(2); check("none", r.count() == 2); row.call(4); await wait(2); row.call(5); await wait(2); check("fewer buttons", hud.set_.touch == 1); row.call(5); await wait(2); row.call(5); await wait(2); row.call(3); await wait(2)
+		row.call(10); await wait(20); check("a look round", main.looking); await pic("look"); finger(3, hud.corner().get_center(), true); finger(3, hud.corner().get_center(), false); await wait(3); check("back to the menu", hud.menu and not main.looking); row.call(0); await wait(2); check("play on", not hud.menu and not play.paused)
+		# pad and keys
+		var j := InputEventJoypadButton.new(); j.button_index = JOY_BUTTON_A; j.pressed = true; Input.parse_input_event(j); await wait(2); check("a pad hides the touch buttons", not hud.touch_on()); await pic("pad"); finger(5, Vector2(640, 300), true); finger(5, Vector2(640, 300), false); await wait(2); check("a finger brings them back", hud.touch_on())
+		var k := InputEventKey.new(); k.physical_keycode = KEY_RIGHT; k.keycode = KEY_RIGHT; k.pressed = true; Input.parse_input_event(k); await wait(2); check("arrow keys steer", hud.stick().x > 0.5)
+		# an hour's worth of hands in a few seconds of picture
+		k = InputEventKey.new(); k.physical_keycode = KEY_RIGHT; k.keycode = KEY_RIGHT; k.pressed = false; Input.parse_input_event(k); seed(3); var ok := true
+		for i in 90:
+			finger(0, Vector2(200, z.y - 200), i % 7 != 0); slide(0, Vector2(200, z.y - 200) + Vector2.from_angle(randf() * TAU) * 80); finger(1 + randi() % 2, s[randi() % 3][0], randf() < 0.5); await wait(2); var q: Vector3 = r.puck().origin; ok = ok and q.is_finite() and absf(q.x) < 31 and absf(q.z) < 13.5 and main.cam.position.is_finite()
+		check("wild hands", ok); check("limbs reach", r.stuck_limbs() < 0.2)
+	print(good, " right, ", bad, " not"); quit(1 if bad else 0)

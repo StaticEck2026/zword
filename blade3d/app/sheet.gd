@@ -1,0 +1,46 @@
+extends SceneTree
+# pictures of one skater doing things: godot -s sheet.gd -- OUT what...
+var a: Node; var r: Object; var men: Node3D; var cam: Camera3D; var puck: MeshInstance3D
+const D := 1.0 / 60.0
+func say(what: String) -> Array: # stick, buttons by tick, how many ticks, every how many a picture, from where, start speed, has puck
+	var u := Vector2(1, 0); var z := Vector2.ZERO
+	match what:
+		"go": return [func(_t): return [u, 0], 40, 4, 1.2, 9.0, false, 60]
+		"puck": return [func(_t): return [u, 0], 40, 4, 0.5, 9.0, true, 60]
+		"side": return [func(_t): return [u, 0], 40, 4, -1.4, 9.0, true, 60]
+		"front": return [func(_t): return [u, 0], 40, 4, 0.0, 9.0, true, 60]
+		"start": return [func(_t): return [u, 0], 40, 4, 1.2, 0.0, false, 0]
+		"right": return [func(_t): return [Vector2(0, 1), 0], 40, 4, 0.3, 12.0, true, 40]
+		"left": return [func(_t): return [Vector2(0, -1), 0], 40, 4, 0.3, 12.0, false, 40]
+		"stop": return [func(_t): return [-u, 0], 60, 6, 1.0, 12.0, false, 40]
+		"slap": return [func(t): return [z, 4 if t < 30 else 0], 70, 7, -0.7, 3.0, true, 0]
+		"wrist": return [func(t): return [z, 4 if t < 3 else 0], 30, 3, -0.7, 5.0, true, 0]
+		"pass": return [func(t): return [z, 2 if t < 3 else 0], 30, 3, -0.7, 5.0, true, 0]
+		"flip": return [func(t): return [z, 1 if t < 3 else 0], 30, 3, -0.7, 5.0, true, 0]
+		"burst": return [func(t): return [u, 4 if t < 3 else 0], 30, 3, 1.2, 8.0, false, 20]
+		"poke": return [func(t): return [z, 2 if t < 3 else 0], 30, 3, 0.8, 5.0, false, 0]
+		"hook": return [func(t): return [z, 1 if t < 3 else 0], 30, 3, 0.8, 5.0, false, 0]
+		"back": return [func(_t): return [-u, 0], 60, 6, 0.6, 0.0, false, 40]
+		"fallback": return [func(_t): return [z, 0], 150, 15, 1.2, 2.0, false, 0]
+		"fallfront": return [func(_t): return [z, 0], 150, 15, 1.2, 2.0, false, 0]
+		"stand": return [func(_t): return [z, 0], 40, 4, 0.5, 0.0, true, 20]
+	return []
+func _initialize() -> void:
+	a = load("res://main.tscn").instantiate(); root.add_child(a); await process_frame; await process_frame
+	var args := OS.get_cmdline_user_args(); var out := args[0]; r = ClassDB.instantiate("Rules"); a.set_process(false); if "men" in a and a.men: a.men.visible = false
+	for c in a.find_children("*", "CanvasLayer", true, false): c.visible = false
+	men = Node3D.new(); men.set_script(load("res://men.gd")); a.add_child(men); cam = a.cam; puck = MeshInstance3D.new(); puck.mesh = CylinderMesh.new(); puck.mesh.top_radius = 0.052; puck.mesh.bottom_radius = 0.052; puck.mesh.height = 0.04; a.add_child(puck); var pm := StandardMaterial3D.new(); pm.albedo_color = Color(0.05, 0.05, 0.06); puck.material_override = pm
+	for w in args.slice(1):
+		var s := say(w); r.start(0, 0); men.fill(r); var back := w == "back"; r.put(0, Vector2(-16 if back else -8, 0), 0.0, Vector2(s[4], 0)); if s[5]: r.give(0)
+		else: r.give(-1)
+		if w == "stand": pass
+		for t in s[6]: r.run(D, Vector2(1, 0) if s[4] > 0 else (Vector2(-1, 0) if back else Vector2.ZERO), 0)
+		if w.begins_with("fall"): r.fall(0, w == "fallback")
+		var sheet := Image.create(1600, 640, false, Image.FORMAT_RGB8); var n := 0; var worst := 0.0
+		for t in s[1]:
+			var q: Array = s[0].call(t); r.run(D, q[0], q[1]); worst = maxf(worst, r.stuck_limbs())
+			if t % s[2] == 0 and n < 10:
+				var p: Vector3 = r.place(0).origin + Vector3(0, 0.85, 0); var az: float = s[3]; cam.position = p + Vector3(cos(az), 0.28, sin(az)) * 4.6; cam.look_at(p); cam.fov = 36.0; men.show_men(cam.position); puck.transform = r.puck(); puck.position.y += 0.022; await process_frame; await process_frame
+				var im := root.get_texture().get_image(); im.convert(Image.FORMAT_RGB8); var h := im.get_height(); im = im.get_region(Rect2i((im.get_width() - h) / 2, 0, h, h)); im.resize(320, 320, Image.INTERPOLATE_LANCZOS); sheet.blit_rect(im, Rect2i(0, 0, 320, 320), Vector2i(n % 5 * 320, n / 5 * 320)); n += 1
+		sheet.save_png("%s_%s.png" % [out, w]); print(w, " limbs short by ", snappedf(worst, 0.001))
+	quit()

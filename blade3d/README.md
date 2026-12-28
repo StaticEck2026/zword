@@ -1,6 +1,18 @@
-# Blade 3D – the rink
+# Blade 3D
 
-The basis of a new 3D ice hockey game: an empty arena, modelled in Blender by script and shown live by Godot 4.
+The basis of a new 3D ice hockey game: an arena and players modelled in Blender by script, rules in Rust, picture by Godot 4.
+For now: your skater, up to three team mates and opponents, puck, goals. Not yet: goalkeepers, full teams, crowd, clock, penalties.
+
+How it plays: movement, turning, stopping, passing and shooting are tuned to times and distances measured in a 16-bit hockey classic
+(`rules/core/tests/feel.rs` compares them). None of its code or art is in here.
+
+| | with the puck | without |
+|---|---|---|
+| A | flip | hook |
+| B | pass | switch player (poke if you are the nearest) |
+| C | shoot – hold for a slap shot, aim with the stick, B fakes | burst / check, one-timer while a pass is coming |
+
+Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
 
 * `paint.py` draws the pictures: ice with its lines, goal net, big screen, LED band.
 * `arena.py` builds the arena with Blender's Python module (1 unit = 1 m): a 60.96 × 25.91 m rink, boards, glass, safety nets,
@@ -12,10 +24,13 @@ The basis of a new 3D ice hockey game: an empty arena, modelled in Blender by sc
 * `skater.py`, `retro.py`, `marks.py` make the three skaters to choose from – pro (28,900 triangles), power (30,400), retro (1,700, with painted
   pixels) –, `rig.py` their bones and stances. `lineup.py build` writes `out/skater_KIND.blend` and `.glb`; `lineup.py W H SAMPLES view…` takes
   pictures of them on the ice, `look.py` of one alone.
-* `rules/` is the Rust library for the rules of the game, loaded by Godot (godot-rust). For now it only answers; the app shows bottom right
-  whether the device runs it. godot-rust 0.5.6 does not compile for 32-bit tablets, so the app is for 64-bit ones.
-* `app/` is the Godot project: the arena to look round in, with six cameras, a tour and the three skaters.
-* `try.gd` presses all buttons, drags and pinches in the packed app.
+* `gameman.py` turns the power skater into the player of the game: three finenesses, colour numbers, openness, bones, all in `app/skater.bin`.
+  `shirts.py` draws numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
+* `rules/core/` is the game itself, plain Rust without Godot: skating, puck, sticks, simple computer players (`bot.rs`) and the body (`body.rs`:
+  every stance is worked out live, so that feet, hands and stick follow what the player does). `cargo test --release` in there.
+* `rules/` hands all that to Godot (godot-rust). godot-rust 0.5.6 does not compile for 32-bit tablets, so the app is for 64-bit ones.
+* `app/` is the Godot project: `play.gd` the game view, `hud.gd` score board, buttons and menu, `men.gd` the figures, `main.gd` the arena and
+  the look round. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film.
 * `build.sh` does everything in a row.
 
 Good to know:
