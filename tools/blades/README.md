@@ -23,3 +23,9 @@ parts with positions finer than a dot, which `Game.java` puts together for each 
 that suits where the puck will cross, smothers loose pucks and passes on. Players no longer steer the goalkeeper; with the
 smooth movement switched off the game still equals the original. `rs/look/src/keeper.rs` draws the figure and its saves.
 `tr/keep.py` counts saves in matches, `tr/lab.py` on a shooting range, `tr/kstrip.py` shows the movements as strips.
+
+## Arena, glass, puck and shots (0.5)
+- `art/bowl.py`, `art/stands.py`: the stands follow the bend of the rink, the stairs slope with the view, glass all round; chapter 13 holds the stairs, chapter 14 which pane each dot belongs to and what is behind it.
+- `rs/game/src/puck.rs`: height of the puck (bounce, bar, boards, glass), shots at nine places of the goal, passes to the mate the pad points at, body checks and hits at the boards as events for picture and sound. Only active in the smooth mode; with it switched off the game stays identical to the original.
+- `rs/look/src/boards.rs`: trembling and breaking glass, a man who goes through it, a puck in the stands, shadow, aim marks.
+- `tr/hits.py` counts such events per minute, `tr/rnd.py` plays with random buttons, `tr/ev.py` shows a piece of the rink over time.

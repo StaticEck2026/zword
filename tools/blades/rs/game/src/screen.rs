@@ -28,13 +28,17 @@ pub struct Screen {
     pub skaters: [[f32; 4]; 10],
     /// the two goalkeepers: what they do
     pub keepers: [crate::keeper::Keeper; 2],
+    /// height of the puck; the goal (0 left, 1 right), column and row somebody aims at, -1: nobody
+    pub air: f32, pub aim: [i8; 3],
+    /// what happened at the boards: the newest is `events[(count - 1) % 8]`
+    pub events: [crate::puck::Event; 8], pub count: u32,
     /// figures beyond the old picture, placed from its corner
     pub around: alloc::vec::Vec<crate::state::Figure>,
 }
 impl Screen {
     pub fn new() -> Screen {
         Screen { map: [0; 0x800], tiles: [0; 0x2000], colours: [0; 32], figures: [0; 256], settings: 0, shown: 0, place: 0, scroll: 0, fine: 0, second: false, kept: 0,
-            over: false, drawn: 0, marked: 240, old: None, skaters: [[-1.0, 0.0, 0.0, -1.0]; 10], around: alloc::vec::Vec::new(), keepers: [Default::default(); 2] }
+            over: false, drawn: 0, marked: 240, old: None, skaters: [[-1.0, 0.0, 0.0, -1.0]; 10], around: alloc::vec::Vec::new(), keepers: [Default::default(); 2], air: 0.0, aim: [-1; 3], events: [Default::default(); 8], count: 0 }
     }
     pub fn keep_old(&mut self) { self.old = Some(vec![15; WIDTH * HEIGHT].into_boxed_slice()) }
     fn spot(&self, a: u16) -> usize { a as usize & 0x7ff }

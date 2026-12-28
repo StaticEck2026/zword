@@ -9,6 +9,7 @@ mod screen;
 mod sound;
 pub mod skate;
 pub mod keeper;
+pub mod puck;
 mod state;
 mod course;
 mod players;
@@ -17,6 +18,7 @@ mod lists;
 mod fights;
 mod palettes;
 mod music;
+pub use puck::Event;
 pub use screen::{Screen, HEIGHT, WIDTH};
 pub use sound::{Sound, Synth};
 pub use state::{Figure, Game, Host, Input};
@@ -44,6 +46,7 @@ pub fn run(g: &mut Game) {
         g.screen.skaters = [[-1.0, 0.0, 0.0, -1.0]; 10];
         for k in g.keepers.iter_mut().chain(&mut g.screen.keepers) { k.on = false }
         code::every_picture(g);
+        puck::tell(g);
     }
 }
 #[doc(hidden)]

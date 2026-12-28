@@ -57,7 +57,7 @@ def paint(seed=4):
     ice=inside|((y>=np.minimum(first,900))&(y<near)&(x>=26)&(x<806)&(y>180))
     o=np.full((H,W),N["night"],"u1");put_=lambda m,c:o.__setitem__(m,N[c])
     up=np.zeros((H,W),int);acc=ice.copy()
-    for k_ in range(1,32):
+    for k_ in range(1,44):
         n=shift(ice,-k_)&~acc;up[n&(y<near)]=k_;acc|=n
     # the edge of the ice for each column, for whatever is painted along the boards
     ef=np.where(first<900,first,0)

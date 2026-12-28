@@ -87,8 +87,8 @@ pub fn step(g: &mut Game) {
         // ---- a puck on its way: where and when does it cross the line, and when does it reach him?
         let close = -(pvx * s + 0.36 * pvy); let mut threat = false;
         if play && loose && close > 0.9 && pd > -2.0 {
-            let slow = 1.0 + 0.0016 * pd; let tg = pd / close * slow; let yc = py + pvy * tg; let tk = (pd - kd) / close * slow; let yk = py + pvy * tk;
-            if yc > 129.0 && yc < 164.0 && tg < 55.0 {
+            let slow = 1.0 + 0.0016 * pd; let tg = pd / close * slow; let yc = py + pvy * tg; let tk = (pd - kd) / close * slow; let yk = py + pvy * tk; let zk = crate::puck::later(g, tk); let zc = crate::puck::later(g, tg);
+            if yc > 129.0 && yc < 164.0 && tg < 55.0 && zc < 24.0 {
                 threat = true;
                 // he does not see every shot equally well: the more he was on his way, the later
                 if k.seen == 0 { let c = k.chance(); k.late = LATE + 9.0 * c * c + 5.0 * abs(k.vy) - 2.0 * good; k.off = (k.chance() - k.chance()) * (MISS - 0.8 * good) }
@@ -103,10 +103,12 @@ pub fn step(g: &mut Game) {
                     let ready = k.kind == READY || k.kind == BUTTERFLY && k.age > 12 || k.kind == PASS && k.age > 12;
                     if ready && tk <= 6.5 + 1.2 * good {
                         let c = k.chance();
-                        let kind = if a > 7.6 { if v < 4.0 && c < 0.5 { STACK } else { STRETCH } }
-                            else if a > 3.4 { if c < 0.42 { KICK } else if side < 0.0 { GLOVE } else { BLOCKER } }
+                        let high = zk + (k.off * 0.8) > 9.0;
+                        let kind = if a > 7.6 { if high && c < 0.4 { if side < 0.0 { GLOVE } else { BLOCKER } } else if v < 4.0 && !high && c < 0.5 { STACK } else { STRETCH } }
+                            else if high { if a > 2.6 || side < 0.0 && c < 0.6 { if side < 0.0 { GLOVE } else { BLOCKER } } else { READY } }
+                            else if a > 3.4 { if c < 0.75 || zk < 3.0 { KICK } else if side < 0.0 { GLOVE } else { BLOCKER } }
                             else if v < 3.0 && c < 0.75 || c < 0.12 { STICK } else if c > 0.8 && side < 0.0 { GLOVE } else { BUTTERFLY };
-                        k.begin(kind, side); k.vy += side * s * match kind { STRETCH => 1.0, STACK => 0.9, KICK | GLOVE | BLOCKER => 0.35, _ => 0.0 };
+                        if kind != READY || k.kind != READY { k.begin(kind, side) } k.vy += side * s * match kind { STRETCH => 1.0, STACK => 0.9, KICK | GLOVE | BLOCKER => 0.35, _ => 0.0 };
                     }
                 }
             }
@@ -147,7 +149,23 @@ fn send(g: &mut Game, right: bool, turn: f32, v: f32) {
     g.a = t as u8; g.set(0x94, g.a); h_e69e(g); let v = (v * 256.0) as u16; g.set(0x9f, v as u8); g.set(0xa0, (v >> 8) as u8); h_e637(g);
 }
 /// how far he reaches to his left and to his right with each save, and from which picture on
-fn reach(k: &Keeper) -> (f32, f32) {
+fn reach(k: &Keeper, z: f32) -> (f32, f32) {
+    let (a, b) = arms(k);
+    // how much of it is left at this height
+    let cut = |r: f32, f: f32| r * f; let s = |f: f32| (cut(a, f), cut(b, f)); let on = |save: f32, body: f32| if k.side < 0.0 { (a * save, b * body) } else { (a * body, b * save) };
+    match k.kind {
+        READY => s(if z < 2.5 { 0.85 } else if z < 19.0 { 1.0 } else { 0.7 }),
+        BUTTERFLY => s(if z < 6.0 { 1.0 } else if z < 15.0 { 0.72 } else { 0.4 }),
+        KICK => if z < 7.0 { (a, b) } else if z < 17.0 { on(0.5, 1.3) } else { on(0.3, 0.6) },
+        GLOVE | BLOCKER => if z < 3.0 { on(0.6, 1.0) } else { (a, b) },
+        STICK => s(if z < 5.0 { 1.0 } else if z < 15.0 { 0.7 } else { 0.3 }),
+        STRETCH => if z < 12.0 { (a, b) } else { on(0.6, 0.3) },
+        STACK => if z < 12.0 { (a, b) } else { on(0.25, 0.25) },
+        SMOTHER => s(if z < 8.0 { 1.0 } else { 0.3 }),
+        _ => if z < 19.0 { (a, b) } else { s(0.6) },
+    }
+}
+fn arms(k: &Keeper) -> (f32, f32) {
     let t = (k.age as f32 / 6.0).min(1.0); let up = |r: f32| 3.6 + (r - 3.6) * t; let end = LONG[k.kind as usize] as f32 - k.age as f32; let gone = if end < 9.0 { 0.55 } else { 1.0 };
     let wide = |r: f32, other: f32| if k.side < 0.0 { (up(r) * gone, other) } else { (other, up(r) * gone) };
     match k.kind { BUTTERFLY => { let r = up(6.2); (r, r) } KICK => wide(8.6, 2.6), GLOVE => wide(8.2, 3.2), BLOCKER => wide(7.8, 3.2), STICK => { let r = up(4.8); (r, r) } STRETCH => wide(12.0, 1.8), STACK => wide(11.0, 2.2), SMOTHER => (7.0, 7.0), POKE => (3.0, 3.0), _ => (4.4, 4.4) }
@@ -160,7 +178,7 @@ pub fn touch(g: &mut Game) -> bool {
     let near = if k.kind == SMOTHER { 12.0 } else if v < 1.5 { 6.0 } else { 2.5 };
     let t = if coming > 0.01 { ((d0 - kd) / coming).clamp(0.0, 1.0) } else { 1.0 }; let (d, y) = (d0 + (d1 - d0) * t, oy + (py - oy) * t);
     if abs(d - kd) > near || coming < -0.4 && v > 2.0 || k.hit > 0 { return false }
-    let (l, r) = reach(&k); let off = (y - k.y) * s; if off < -l || off > r { return false }
+    let back = (1.0 - t).max(0.0); let z = crate::puck::later(g, -back); if z > 23.0 { return false } let (l, r) = reach(&k, z); let off = (y - k.y) * s; if off < -l || off > r { return false }
     // his. Does he keep it, or does it come back into play?
     let c = k.chance(); let most = match k.kind { GLOVE => if c < 0.88 { 9.0 } else { 2.0 }, SMOTHER => 9.0, READY | HOLD => 2.4 + 1.6 * c, BUTTERFLY => 2.2 + 2.6 * c, STICK => 2.2 + 1.8 * c, _ => 1.5 + 1.6 * c };
     let side = if k.kind == READY || k.side == 0.0 { if off < 0.0 { -1.0 } else { 1.0 } } else { k.side };
@@ -169,7 +187,7 @@ pub fn touch(g: &mut Game) -> bool {
         if vx * vx + vy * vy > 3.0 { g.set(0x71, 0) }
         a_b32b(g); let c = k.chance();
         let (turn, keep) = match k.kind { BUTTERFLY | READY => (0.35 + 0.85 * c, 0.30), KICK => (0.8 + 0.5 * c, 0.42), BLOCKER => (1.0 + 0.35 * c, 0.45), STICK => (1.1 + 0.3 * c, 0.40), STRETCH | STACK => (0.7 + 0.6 * c, 0.36), _ => (0.6 + 0.5 * c, 0.28) };
-        g.x = i as u8; send(g, right, side * turn, (v * keep).max(1.2)); a_af7f(g); g.a = 0x16; sound(g); g.x = i as u8; g.keepers[n] = k; g.carry = true; return true
+        g.x = i as u8; send(g, right, side * turn, (v * keep).max(1.2)); g.puck.vz = match k.kind { BLOCKER | GLOVE => 0.55, KICK => 0.35 * c, _ => 0.3 * c }; g.puck.z = z.min(14.0); a_af7f(g); g.a = 0x16; sound(g); g.x = i as u8; g.keepers[n] = k; g.carry = true; return true
     }
     g.keepers[n] = k; g.ram[0x0a] = 0; g.x = i as u8; a_b1cc(g); g.carry
 }

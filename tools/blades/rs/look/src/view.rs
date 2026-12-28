@@ -1,5 +1,6 @@
 //! The new picture: as wide and high as the screen, one dot for one dot of the game.
-#[allow(unused_imports)] use crate::prelude::*;
+#[allow(unused_imports)] use crate::boards::puck;
+use crate::prelude::*;
 use crate::board::{Board, Canvas, Match, TEAMS};
 use crate::men::{Men, Paint, Sheet, TV};
 use crate::rink::{Mood, Rink, TALL, WIDE};
@@ -9,7 +10,7 @@ use crate::doll::{Dolls, Thing};
 use crate::layers::{Layers, BAR, HOLE, MORE};
 
 /// a bit of snow in the air
-struct Grain { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, c: u8, left: u8 }
+pub struct Grain { pub x: f32, pub y: f32, pub z: f32, pub vx: f32, pub vy: f32, pub vz: f32, pub c: u8, pub left: u8, /** breath, not snow: rises and thins out */ pub air: bool, /** a splinter: stays where it falls */ pub glass: bool }
 /// The eye that follows the puck: it starts and stops softly.
 #[derive(Clone, Copy, Default)]
 struct Eye { x: f32, y: f32, vx: f32, vy: f32, open: bool }
@@ -32,8 +33,8 @@ pub struct View {
     pub wide: i32,
     pub high: i32,
     pub picture: Vec<u32>,
-    rink: Rink,
-    men: Men,
+    pub rink: Rink,
+    pub men: Men,
     pub moves: crate::moves::Moves,
     board: Board,
     scenes: crate::scene::Scenes,
@@ -45,8 +46,8 @@ pub struct View {
     pub whole: bool,
     bodies: [Body; 10],
     keepers: [crate::keeper::Body; 2], painter: crate::keeper::Painter,
-    dolls: Dolls,
-    grains: Vec<Grain>, idle: [i32; 2],
+    pub dolls: Dolls,
+    pub grains: Vec<Grain>, idle: [i32; 2], pub trouble: crate::boards::Trouble, last: (f32, f32), held_air: f32,
     eye: Eye,
     was: [(f32, f32, i32); 32],
     held: (f32, f32), grip: f32,
@@ -66,7 +67,7 @@ fn shirt(a: u8, b: u8) -> u8 { let v = TV[b as usize & 63]; if (v >> 16) + (v >>
 fn close(m: &Moment) -> usize { if !matches!(m.ram[0x18], 2 | 5 | 7) { return 0 } match m.ram[0x30] { 0x10 => 2, 0x0d | 0x11 | 0x12 => 1, _ => 0 } }
 impl View {
     pub fn new() -> View {
-        View { wide: 400, high: 240, picture: Vec::new(), rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], parts: Layers::default(), whole: true, bodies: [Body::default(); 10], dolls: Dolls::load(), grains: Vec::new(), idle: [0; 2], keepers: [Default::default(); 2], painter: crate::keeper::Painter::new(), eye: Eye::default(), was: [(0.0, 0.0, -9); 32], held: (0.0, 0.0), grip: 0.24, dice: 0, joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
+        View { wide: 400, high: 240, picture: Vec::new(), rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], parts: Layers::default(), whole: true, bodies: [Body::default(); 10], dolls: Dolls::load(), grains: Vec::new(), idle: [0; 2], trouble: Default::default(), last: (0.0, 0.0), held_air: 0.0, keepers: [Default::default(); 2], painter: crate::keeper::Painter::new(), eye: Eye::default(), was: [(0.0, 0.0, -9); 32], held: (0.0, 0.0), grip: 0.24, dice: 0, joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
     }
     pub fn show(&mut self, m: &Moment) {
         self.now += 1;
@@ -180,6 +181,9 @@ impl View {
                 blade = Some(match t.kind { SMOTHER | GLOVE => (q.1 + self.painter.glove.0, q.2 + self.painter.glove.1 + if t.kind == SMOTHER { 2.0 } else { 0.0 }, q.2 - 0.1), _ => (q.1 + self.painter.blade.0, q.2 + self.painter.blade.1, q.2 + 0.1) }) }
             drawn.push((i + 1, s));
         }
+        if play { self.trouble.fine = m.screen.skaters.iter().any(|s| s[0] >= 0.0) }
+        if let Some(i) = (0..10).find(|i| self.bodies[*i].low() && r[0x49f + i] & 15 == 0) { let p = *self.bodies[i].pose(); if self.trouble.thrown.is_none() { self.trouble.stand = Some(p) } }
+        self.trouble(m); let over = self.flying(&mut all, &mut drawn);
         // the puck lies against the blade of whoever has it, and leaves it softly
         let mut depth = None;
         if let Some(q) = all.iter_mut().find(|q| q.0.slot == 0) {
@@ -199,7 +203,7 @@ impl View {
         if play { if let Some(q) = all.iter().find(|q| q.0.slot == 0) { let p = before(&self.was, 0, q.1, q.2); tx = q.1 + ((q.1 - p.0) * 9.0).clamp(-34.0, 34.0) - mid } }
         self.eye.follow(tx.clamp(0.0, (WIDE - w) as f32), ty);
         self.eye.x = self.eye.x.clamp(0.0, (WIDE - w) as f32); self.eye.y = self.eye.y.clamp(0.0, (TALL - h) as f32);
-        let to = (self.eye.x, self.eye.y); let from = if from.2 && (from.0 - to.0).abs() < 8.0 && (from.1 - to.1).abs() < 8.0 { (from.0, from.1) } else { to };
+        let to = (self.eye.x, self.eye.y); let to = (to.0, (to.1 + self.trouble.jolt * (self.now as f32 * 2.1).sin()).clamp(0.0, (TALL - h) as f32)); let from = (self.last.0, self.last.1, from.2); self.last = to; let from = if from.2 && (from.0 - to.0).abs() < 8.0 && (from.1 - to.1).abs() < 8.0 { (from.0, from.1) } else { to };
         self.corner = (to.0.round() as i32, to.1.round() as i32);
         let (lw, lh) = ((w + 2 * MORE).min(WIDE), (h + 2 * MORE).min(TALL));
         let (vx, vy) = ((from.0.min(to.0) as i32 - 1).clamp(0, WIDE - lw), (from.1.min(to.1) as i32 - 1).clamp(0, TALL - lh));
@@ -217,8 +221,10 @@ impl View {
         o.begin(lw, lh, vx, vy, w); o.from = from; o.to = to;
         self.rink.ground(0, &mut o.ground, lw, lh, vx, vy);
         let of = |i: usize| TV[self.game.colours[i] as usize & 63];
+        self.rink.cold(&mut o.ground, lw, lh, vx, vy, self.now);
         let mood = Mood { home: of(0), away: of(1), joy: self.joy, now: self.now };
         self.rink.people(0, &mut o.ground, lw, lh, vx, vy, &mood);
+        self.rink.shiver(&mut o.ground, lw, lh, vx, vy);
         let mut line = format!("{} {} - {} {}", TEAMS[self.game.teams[0] as usize & 7], self.game.score[0], self.game.score[1], TEAMS[self.game.teams[1] as usize & 7]);
         let mut c = 0xffb030;
         if self.game.scored.is_some() { line = "GOAL!".to_string(); if self.now / 8 % 2 == 0 { c = 0xffffff } }
@@ -227,28 +233,33 @@ impl View {
         let paints = self.paints(m);
         let what = &self.rink.places[0].what;
         let ice = |a: i32, b: i32| a >= 0 && a < WIDE && b >= 0 && b < TALL && what[(b * WIDE + a) as usize] & 16 != 0;
+        // the puck: how high it is, its shadow
+        let air = m.screen.air; let round = crate::boards::puck(air, self.now); let hidden = |a: i32, b: i32| { if a < 0 || a >= WIDE || b < 0 || b >= TALL { return false } let w = what[(b * WIDE + a) as usize]; w & 16 == 0 && (w != 0 || self.rink.pane_at(a, b) != 0) };
+        if let Some(q) = all.iter().find(|q| q.0.slot == 0 && q.0.id == 2) { let p = (q.1, q.2); self.below(&mut o, p, before(&self.was, 0, p.0, p.1), air) }
         for pass in 0..2 {
             for &(f, x, y) in &all {
-                let k = f.slot as usize;
+                let k = f.slot as usize; if k == 0 && self.trouble.gone.is_some() || f.id == 0x2a && self.trouble.fine { continue }
                 let new = drawn.iter().find(|d| d.0 == k).map(|d| &d.1);
+                let new = if k == 0 && f.id == 2 { Some(&round) } else { new }; let gone = over.is_some_and(|v| v.0 == k);
                 let Some((s, turned)) = new.map(|s| (s, false)).or(self.men.sheet(f.id as usize).map(|s| (s, f.look & 0x40 != 0))) else { continue };
                 let man = (1..=12).contains(&k);
-                let was = before(&self.was, k, x, y);
+                let was = before(&self.was, k, x, y); let (y, was) = if k == 0 { (y - air, (was.0, was.1 - if was == (x, y) { air } else { self.held_air })) } else { (y, was) };
                 let p = &paints[if (0x57..=0x5e).contains(&f.id) || k == 0 { 0 } else if f.look & 3 == 3 && man { k - 1 & 1 } else { f.look as usize & 3 }];
-                if pass == 0 { if k != 0 && f.id != 0x2a && f.look & 0x20 == 0 { o.mirror(s, turned, p, was, (x, y), &ice) } }
+                if pass == 0 { if k != 0 && !gone && f.id != 0x2a && f.look & 0x20 == 0 { o.mirror(s, turned, p, was, (x, y), &ice) } }
                 else {
                     // the one you steer has a light edge
                     let edge = if (1..=10).contains(&k) && own(k - 1) { Some(if k & 1 != 0 { 0xffe050 } else { 0x60e8ff }) } else { None };
-                    o.put(s, turned, p, edge, was, (x, y), if f.look & 0x20 != 0 { Some(&ice) } else { None })
+                    o.put(s, turned, p, edge, was, (x, y), if f.look & 0x20 != 0 { Some(&ice) } else if gone && over.unwrap().1 { Some(&hidden) } else { None })
                 }
             }
         }
         for &(f, x, y) in &all { self.was[f.slot as usize & 31] = (x, y, now) }
-        self.rink.over(&mut o.front, lw, lh, vx, vy, false);
-        for g in &self.grains { let (x, y) = (g.x.round() as i32 - vx, (g.y - g.z).round() as i32 - vy); if x >= 0 && y >= 0 && x < lw && y < lh { let d = &mut o.front[(y * lw + x) as usize]; if *d == HOLE { *d = paints[0][g.c as usize] & 0xff_ffff } } }
+        self.held_air = air; self.rink.over(&mut o.front, lw, lh, vx, vy, false); self.above(m, &mut o);
+        for g in &self.grains { let (x, y) = (g.x.round() as i32 - vx, (g.y - g.z).round() as i32 - vy); for (a, b) in if g.air && g.left > 9 { &[(0, 0), (1, 0), (0, 1)][..] } else { &[(0, 0)] } { let (x, y) = (x + a, y + b); if x >= 0 && y >= 0 && x < lw && y < lh { let d = &mut o.front[(y * lw + x) as usize]; if *d == HOLE { *d = paints[0][g.c as usize] & 0xff_ffff } } } }
         // what the referee calls
+        if play { self.calm() }
         if matches!(r[0x36], 0x81 | 0x82) && r[0x1a] & 0x10 == 0 {
-            let s = if r[0x36] == 0x81 { "ICING!" } else { "PENALTY!" };
+            let s = if r[0x36] == 0x81 { if self.odd() { self.call() } else { "ICING!" } } else { "PENALTY!" };
             let n = self.board.long(s);
             let (x, y) = (r[0x324] as i32 + cam - vx, (r[0x312] as i32).max(0x40) - 0x26 + cy - vy);
             let e = self.corner.0 - vx;
@@ -259,7 +270,7 @@ impl View {
         else if matches!(r[0x18], 2 | 5) { let g = self.game; self.board.score(&mut Canvas { dots: &mut o.bar, w, h: BAR }, &g) }
         self.parts = o;
     }
-    fn luck(&mut self) -> f32 { self.dice += 1; crate::art::luck(self.dice, 77) }
+    pub fn luck(&mut self) -> f32 { self.dice += 1; crate::art::luck(self.dice, 77) }
     /// Snow from the blades: a wall of it when somebody stops, a little at every hard turn
     fn snow(&mut self, m: &Moment) {
         for i in 0..10 {
@@ -269,13 +280,22 @@ impl View {
             for [f, r, n, far, high] in list { for _ in 0..(n * 0.5) as i32 {
                 let (p, q, u, v) = (self.luck(), self.luck(), self.luck(), self.luck()); let go = far / 15.0 * (0.4 + 0.8 * p); let side = (q - 0.5) * 0.4;
                 let (a, c) = (f + 2.0 * u, r + (v - 0.5) * 6.0);
-                self.grains.push(Grain { x: at.0 + a * hx - c * hy, y: at.1 + (a * hy + c * hx) * 0.42, z: u * 2.0, vx: go * hx - side * hy, vy: (go * hy + side * hx) * 0.42, vz: (0.2 * high * (0.3 + 0.7 * q)).sqrt(), c: [28, 29, 28, 30][(v * 3.99) as usize], left: 14 + (p * 12.0) as u8 }) } }
+                self.grains.push(Grain { x: at.0 + a * hx - c * hy, y: at.1 + (a * hy + c * hx) * 0.42, z: u * 2.0, vx: go * hx - side * hy, vy: (go * hy + side * hx) * 0.42, vz: (0.2 * high * (0.3 + 0.7 * q)).sqrt(), c: [28, 29, 28, 30][(v * 3.99) as usize], left: 14 + (p * 12.0) as u8, air: false, glass: false }) } }
             if m.screen.skaters[i][1] != 0.0 && b.speed() > 0.9 { for _ in 0..3 {
                 let (vx, vy) = (at.0 - self.feet[i + 1].0 as f32, 0.0f32); let _ = (vx, vy); let (p, q, u) = (self.luck(), self.luck(), self.luck()); let go = b.speed() * (0.5 + 0.7 * p);
-                self.grains.push(Grain { x: at.0 + 5.0 * hx + (q - 0.5) * 7.0, y: at.1 + 2.0 * hy + (u - 0.5) * 3.0, z: 0.5, vx: go * hx, vy: go * hy * 0.5, vz: 0.4 + 0.9 * q, c: [28, 29, 28, 30][(u * 3.99) as usize], left: 12 + (p * 10.0) as u8 }) } }
+                self.grains.push(Grain { x: at.0 + 5.0 * hx + (q - 0.5) * 7.0, y: at.1 + 2.0 * hy + (u - 0.5) * 3.0, z: 0.5, vx: go * hx, vy: go * hy * 0.5, vz: 0.4 + 0.9 * q, c: [28, 29, 28, 30][(u * 3.99) as usize], left: 12 + (p * 10.0) as u8, air: false, glass: false }) } }
         }
-        for g in &mut self.grains { g.x += g.vx; g.y += g.vy; g.z = (g.z + g.vz).max(0.0); g.vz -= 0.1; g.vx *= 0.94; g.vy *= 0.94; if g.z == 0.0 { g.vx *= 0.6; g.vy *= 0.6 } g.left -= 1 }
-        self.grains.retain(|g| g.left > 0);
+        // breath in the cold hall
+        for i in 0..12 {
+            let at = self.was[i + 1]; if at.2 != self.now - 1 { continue }
+            let t = (self.now + i as i32 * 47) % (96 + i as i32 * 5); if t > 12 || t % 3 != 0 { continue }
+            let (hx, hy, v, z) = if i < 10 { let b = self.bodies[i]; (b.heading.cos(), b.heading.sin(), b.speed(), 20.0) } else { (if m.ram[0x444 + i] & 1 != 0 { -1.0 } else { 1.0 }, 0.0, 0.0, 17.0) };
+            let (p, q) = (self.luck(), self.luck()); let go = v * 0.8 + 0.35 + 0.25 * p;
+            self.grains.push(Grain { x: at.0 + 7.0 * hx, y: at.1 + 2.0 * hy + 0.1, z: z + q * 1.6, vx: go * hx, vy: go * hy * 0.5, vz: 0.05 + 0.08 * q, c: if q < 0.5 { 28 } else { 30 }, left: 16 + (p * 14.0) as u8, air: true, glass: false })
+        }
+        for g in &mut self.grains { g.x += g.vx; g.y += g.vy; g.z = (g.z + g.vz).max(0.0); g.vz -= if g.air { 0.0 } else { 0.1 }; g.vx *= 0.94; g.vy *= 0.94; if g.z == 0.0 { g.vx *= 0.6; g.vy *= 0.6 } if !(g.glass && g.z == 0.0 && self.now & 1 != 0) { g.left -= 1 } }
+        let (what, pane) = (&self.rink.places[0].what, &self.rink);
+        self.grains.retain(|g| g.left > 0 && (g.z > 0.0 || g.air || { let (x, y) = (g.x as i32, g.y as i32); x >= 0 && y >= 0 && x < WIDE && y < TALL && what[(y * WIDE + x) as usize] & 16 != 0 && pane.pane_at(x, y) != 255 }));
     }
     /// The shot at the goal and the fight: the same moment, but the whole width of the hall
     fn close(&mut self, m: &Moment, k: usize) {

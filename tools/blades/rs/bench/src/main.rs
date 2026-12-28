@@ -1,15 +1,23 @@
 //! Plays the game with the new picture and keeps pictures: bench W OUT "0:s 100:ra" 100,200 [POKE frame:addr=v ...]; keys: u d l r a b s(tart) e(lect), capitals tap
 use blades_look::{view::{Moment, View}, Figure, Host, Input, Screen, Sound};
 struct H { ram: Vec<u8>,  v: View, f: usize, script: Vec<(usize, String)>, shots: Vec<usize>, out: String, poke: Vec<(usize, usize, u8)>, time: u128, worst: u128, scenes: Vec<(u8, u8, u8)>, film: Vec<(usize, usize, usize, String, Vec<u8>)> }
+thread_local!(static TOSS: std::cell::Cell<Option<f32>> = std::cell::Cell::new(None));
 impl Host for H {
+    fn toss(&mut self) -> Option<f32> { TOSS.take() }
     fn look(&mut self, ram: &mut [u8; 0x800]) { if let Ok(q) = std::env::var("LAB") { lab(q.parse().unwrap(), self.f, ram) } if std::env::var("HOLD").is_ok() && ram[0x18] == 5 && ram[0x30] == 7 { let i = ram[0x602] as usize; for k in 0..12 { ram[0x437 + k] = (k == i) as u8 * ram[0x437 + i].max(1) } ram[0xac] = i as u8 } self.ram.copy_from_slice(&ram[..]); for (f, a, v) in &self.poke { if *f == self.f { ram[*a] = *v } } if std::env::var("CALLS").is_ok() && ram[0x36] >= 0x80 && self.f % 32 == 0 { println!("call {:x} at {}", ram[0x36], self.f) } let k = (ram[0x18], ram[0x30], ram[0x31]); if self.scenes.last() != Some(&k) { self.scenes.push(k); if std::env::var("SCENES").is_ok() { println!("{} {:x} {:x} {:x}", self.f, k.0, k.1, k.2) } } }
     fn figures(&mut self, placed: &[Figure], ram: &[u8; 0x800], screen: &Screen) {
         if std::env::var("TRACE").is_ok() { use std::io::Write; let mut o = std::io::stdout().lock(); let mut b = (self.f as u32).to_le_bytes().to_vec(); b.extend(ram.iter()); b.push(placed.len() as u8); for p in placed { b.extend([p.kind, p.slot, p.id, p.look]); b.extend(p.x.to_le_bytes()); b.extend(p.y.to_le_bytes()) } o.write_all(&b).unwrap() }
         let t = std::time::Instant::now();
         // CROP=dir: what each new movement looks like in the match, 72 by 56 dots every 6th picture
         let was = self.v.moves.begun;
+        if std::env::var("EV").is_ok() { thread_local!(static N: std::cell::Cell<u32> = std::cell::Cell::new(0)); while N.get() < screen.count { let e = screen.events[N.get() as usize % 8]; println!("e {} {} {} {:.0} {:.0} {:.1} {:.2} {:.2} {:.2} act {}", self.f, e.kind, e.who, e.x, e.y, e.z, e.force, e.vx, e.vy, ram[0x49f + e.who as usize] & 15); N.set(N.get() + 1) } }
         if std::env::var("KEEP").is_ok() { if ram[0x18] == 5 { let k = &screen.keepers; println!("k {} {} {} {} {} {:.1} {:.1} {:.2} {:.2} {} {:x} {} {} | {} {} {} {:.1} {:.1} {} | {} {} {} {:.1} {:.1} {}", self.f, ram[0x30], ram[0x54], ram[0xac], ram[0x6c], ram[0x96] as f32 + ram[0x97] as f32 * 256.0, ram[0x99], i16::from_be_bytes([ram[0x9c], ram[0x9b]]) as f32 / 256.0, i16::from_be_bytes([ram[0x9e], ram[0x9d]]) as f32 / 256.0, ram[0xa1], ram[0x34], ram[0x7e5], ram[0x7e9],
             k[0].kind, k[0].age, k[0].side, k[0].x, k[0].y, k[0].hit, k[1].kind, k[1].age, k[1].side, k[1].x, k[1].y, k[1].hit) } return }
+        // EVENT=picture:kind:who:x:y:z:force:vx:vy, more after a space: things at the boards, to look at
+        let mut own = None; if let Ok(q) = std::env::var("EVENT") { thread_local!(static L: std::cell::RefCell<Vec<blades_look::Event>> = Default::default()); L.with(|l| { let mut l = l.borrow_mut();
+            for e in q.split(' ') { let v: Vec<f32> = e.split(':').map(|v| v.parse().unwrap()).collect(); if v[0] as usize == self.f { let i = v[2] as usize; let at = if v[3] < 0.0 { (ram[0x3a8 + i] as f32 + ram[0x3b5 + i] as f32 * 256.0, ram[0x3cf + i] as f32) } else { (v[3], v[4]) }; l.push(blades_look::Event { kind: v[1] as u8, who: i as u8, x: at.0, y: at.1, z: v[5], force: v[6], vx: v[7], vy: v[8] }) } }
+            let mut s = screen.clone(); s.count = l.len() as u32; for (k, e) in l.iter().enumerate() { s.events[k % 8] = *e } own = Some(s) }) }
+        let screen = own.as_ref().unwrap_or(screen);
         self.v.show(&Moment { ram, screen, placed });
         if std::env::var("MOVES").is_ok() { for k in 0..23 { if self.v.moves.begun[k] != was[k] { let (w, c) = (self.v.moves.who, self.v.corner); let p = self.v.moves.place(w); println!("move {} {} {:x} {} {} {}", self.f, k + 1, ram[0x30], w, p.0 - c.0, p.1 - c.1); if let Ok(d) = std::env::var("CROP") { if self.v.moves.begun[k] <= 40 && self.v.moves.begun[k] % if self.v.moves.begun[k] > 4 { 9 } else { 1 } == 0 { self.film.push((k, self.v.moves.who, self.f, format!("{}/{:02}_{:05}.raw", d, k + 1, self.f), vec![])) } } } } }
         let (vx, vy) = self.v.corner; let (f, w, h) = (self.f, self.v.wide, self.v.high);
@@ -17,6 +25,11 @@ impl Host for H {
         // NEAR=n: 64 by 56 dots round one man in every picture, for a strip
         if let (Ok(n), Some(_)) = (std::env::var("NEAR").map(|n| n.parse::<usize>().unwrap()), self.shots.iter().find(|q| **q / 1000 == self.f / 1000)) { use std::io::Write; let i = if n > 9 { ram[0x602] as usize } else { n }; let q = self.v.moves.place(i); let (cx, cy) = self.v.corner;
             let mut b = (self.f as u32).to_le_bytes().to_vec(); b.extend((q.2 as u32).to_le_bytes()); for y in -44..16 { for x in -36..36 { let (a, c) = (q.0 - cx + x, q.1 - cy + y); let v = if a >= 0 && c >= 0 && a < self.v.wide && c < self.v.high { self.v.picture[(c * self.v.wide + a) as usize] } else { 0 }; b.extend(&v.to_be_bytes()[1..]) } } std::io::stdout().write_all(&b).unwrap() }
+        // AIR=1: pictures with the puck in the air or somebody aiming
+        if std::env::var("AIR").is_ok() && ram[0x18] == 5 && (screen.air > 5.0 || screen.aim[0] >= 0) { println!("a {} {} {} {:.1} {:?}", self.f, ram[0x96] as i32 + ram[0x97] as i32 * 256, ram[0x99], screen.air, screen.aim) }
+        // WORLD=x,y,w,h: this piece of the rink in the pictures asked for, one after the other
+        if let (Ok(q), true) = (std::env::var("WORLD"), self.shots.contains(&self.f)) { use std::io::Write; let q: Vec<i32> = q.split(',').map(|v| v.parse().unwrap()).collect(); let (cx, cy) = self.v.corner; let mut b = Vec::new();
+            for j in 0..q[3] { for i in 0..q[2] { let (a, c) = (q[0] - cx + i, q[1] - cy + j); let v = if a >= 0 && c >= 0 && a < self.v.wide && c < self.v.high { self.v.picture[(c * self.v.wide + a) as usize] } else { 0 }; b.extend(&v.to_be_bytes()[1..]) } } std::io::stdout().write_all(&b).unwrap(); return }
         // KNEAR=0/1: 96 by 72 dots round a goalkeeper in the pictures asked for, one after the other
         if let (Ok(n), true) = (std::env::var("KNEAR").map(|n| n.parse::<usize>().unwrap()), self.shots.contains(&self.f)) { use std::io::Write; let (x, y) = (ram[0x3a8 + 10 + n] as i32 + ram[0x3b5 + 10 + n] as i32 * 256, ram[0x3cf + 10 + n] as i32); let (cx, cy) = self.v.corner; let mut b = Vec::new();
             for j in -46..26 { for i in -48..48 { let (a, c) = (x - cx + i, y - cy + j); let v = if a >= 0 && c >= 0 && a < self.v.wide && c < self.v.high { self.v.picture[(c * self.v.wide + a) as usize] } else { 0 }; b.extend(&v.to_be_bytes()[1..]) } } std::io::stdout().write_all(&b).unwrap(); return }
@@ -56,6 +69,8 @@ impl Host for H {
             let (dx, dy) = (to.0 - me.0, to.1 - me.1); k = String::new();
             if dx.abs() * 2 > dy.abs() && dx.abs() > 3 { k.push(if dx < 0 { 'l' } else { 'r' }) } if dy.abs() * 2 > dx.abs() && dy.abs() > 3 { k.push(if dy < 0 { 'u' } else { 'd' }) }
             let goal = (at(i).0 - if r[0x444 + i] & 1 == 0 { 740 } else { 90 }).abs(); if two && h == i && goal < 140 && self.f % 45 < 3 || !two && h == i && dx.abs() < 130 || r[0x30] == 6 || h != i && dx * dx + dy * dy < 900 && self.f % 40 < 3 { k.push('B') } if h & 1 == 1 && self.f % 50 == 0 { k.push('a') }
+            // BOT=3: goes for the body
+            if std::env::var("BOT").as_deref() == Ok("3") && h != i { k.retain(|c| !"aB".contains(c)); if dx * dx + dy * dy * 2 < 2300 && self.f % 24 < 3 { k.push('a'); k.push('b') } }
         }
         let tap = self.f % 16 < 4;
         let h = |c: char| k.contains(c) || tap && k.contains(c.to_ascii_uppercase());
@@ -76,7 +91,7 @@ fn lab(kind: u32, f: usize, r: &mut [u8; 0x800]) {
     r[0x71] = 0; r[0x36] = 0; if t < shoot { r[0x54] |= 0x80; r[0xac] = 0x40; }
     if t < 50 { put(r, x, y, (0.0, 0.0)) } else if t < shoot { // across to the other side
         let to = 294.0 - y; let k = (t - 50) as f32 / 25.0; put(r, x, y + (to - y) * k, (0.0, (to - y) / 25.0)) }
-    if t == shoot { if kind == 2 { y = 294.0 - y } let gx = 829.0 - (96.0 - 0.36 * (aim - 135.0)); let (dx, dy) = (gx - x, aim - y); let n = (dx * dx + dy * dy).sqrt(); let v = if kind == 3 { 5.4 } else { 4.4 + c() }; put(r, x, y, (dx / n * v, dy / n * v)); println!("shot {} {:.0} {:.0} {:.0} {:.1}", f, x, y, aim, v) }
+    if t == shoot { if kind == 2 { y = 294.0 - y } let gx = 829.0 - (96.0 - 0.36 * (aim - 135.0)); let (dx, dy) = (gx - x, aim - y); let n = (dx * dx + dy * dy).sqrt(); let v = if kind == 3 { 5.4 } else { 4.4 + c() }; let v = if kind == 3 { 5.6 } else { v + 0.8 }; put(r, x, y, (dx / n * v, dy / n * v)); let z = [1.0, 9.0, 16.5][(c() * 2.99) as usize] + (c() - 0.5) * 3.0; let w = n / v * 1.03; TOSS.set(Some(if z < 1.2 { 0.0 } else { z / w + 0.0225 * w })); println!("shot {} {:.0} {:.0} {:.0} {:.1} {:.1}", f, x, y, aim, v, z) }
     t += 1; if t == shoot + 85 { t = 0 } S.set((t, x, y, aim, d));
 }
 fn main() {
