@@ -27,6 +27,7 @@ save("check",hall(ring(.4,(58,93,140),.10)*1.6+band(noise(.4),80,1800)*env(.4,.0
 save("fall",hall(ring(.3,(66,104),.08)+band(noise(.3),120,2400)*env(.3,.004,.06),.4,.7),.8)
 x=t(.75);f=2350+70*np.sign(np.sin(2*np.pi*34*x));w=np.sin(2*np.pi*np.cumsum(f)/R)+.35*band(noise(.75),1800,5200);save("whistle",hall(w*np.minimum(x/.02,1)*np.minimum((.75-x)/.04,1),.35,1.),.6)
 x=t(2.5);h=sum(np.sin(2*np.pi*fr*k*x+k)*(1/k**.8) for fr in(233.1,277.2,349.2,466.2) for k in range(1,9));h=np.tanh(h*.35);save("horn",hall(h*np.minimum(x/.05,1)*np.minimum((2.5-x)/.12,1),.6,1.4),.85,.3)
+x=t(4.);e=sum(np.sin(2*np.pi*27.5*k*x+1.7*k+.25*np.sin(2*np.pi*2.*x))*(1/k**.75) for k in range(1,16))*(1+.18*np.sin(2*np.pi*13.75*x));e=np.tanh(e*.5)+.25*band(noise(4.),200,1800)*.6+.10*np.sin(2*np.pi*410*x);k=int(R*.5);e[:k]=e[:k]*np.sqrt(np.linspace(0,1,k))+e[-k:]*np.sqrt(np.linspace(1,0,k));save("machine",band(e[:-k],40,2600),.6,.0001)
 x=t(6.);a=band(noise(6.),40,420)+.35*np.sin(2*np.pi*59.9*x)+.2*np.sin(2*np.pi*120*x);k=int(R*.8);a[:k]=a[:k]*np.sqrt(np.linspace(0,1,k))+a[-k:]*np.sqrt(np.linspace(1,0,k));save("hall",a[:-k],.35,.0001)
 save("click",ring(.06,(880,1760),.012),.5,.01)
 print(sum(os.path.getsize("app/snd/"+f) for f in os.listdir("app/snd"))//1024,"kB")
@@ -75,3 +76,5 @@ x=t(2.2);h=sum(np.sign(np.sin(2*np.pi*f*x))*.5+np.sin(2*np.pi*f*x) for f in(196.
 g=np.zeros(int(R*1.5));g[:int(.4*R)]+=band(noise(.4),300,7000)*env(.4,.0006,.05)*2.5
 for i in range(150):a=rng.exponential(.28);f=rng.uniform(2300,8200);v=ring(.16,(f,f*1.37,f*1.81),rng.uniform(.012,.05))*rng.uniform(.05,.5)*np.exp(-a*1.2);n=int(a*R);m=min(len(v),len(g)-n);g[n:n+max(m,0)]+=v[:max(m,0)]
 save("shatter",hall(g,.45,1.),.95,.1)
+# the light behind the goal turns, and with it a motor siren howls
+x=t(3.9);f=660+250*np.sin(2*np.pi*.85*x-1.35);f=f*(1-np.exp(-x/.16));f*=np.where(x>3.1,np.exp(-(x-3.1)/.9),1);p=2*np.pi*np.cumsum(f)/R;h=sum(np.sin(p*k)*a for k,a in((1,1.),(2,.55),(3,.42),(4,.2),(5,.16),(7,.08)))*(1+.10*np.sin(p/12));save("alarm",hall(band(np.tanh(h*.8),260,3800)*np.minimum(x/.08,1)*np.minimum((3.9-x)/.5,1),.65,1.3),.75,.3)

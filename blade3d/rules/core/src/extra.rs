@@ -1,19 +1,22 @@
 //! What surrounds the play: the clock and the periods, who scored, changes on the fly, and what becomes of a check:
 //! a shoulder, a spin, into the boards, over them onto the bench, head over heels, now and then hurt.
-use crate::{game::*, math::*, rink::*};
+use crate::{game::*, law::*, math::*, rink::*};
+use crate::body::climb;
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Stage { #[default] Play, Break, Done }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats { pub shots: u32, pub draws: u32, pub hits: u32, pub passes: u32, pub made: u32, pub zone: u32 }
 /// a goal: whose, in which period, how much time was left, by whom and with whose help (role, line)
 #[derive(Clone, Copy, Debug)]
-pub struct Scored { pub team: u8, pub period: u8, pub clock: u32, pub by: (u8, u8), pub help: [Option<(u8, u8)>; 2] }
+pub struct Scored { pub team: u8, pub period: u8, pub clock: u32, pub more: bool, pub by: (u8, u8), pub help: [Option<(u8, u8)>; 2] }
 #[derive(Clone, Debug)]
 pub struct Time { pub len: u32, pub clock: u32, pub period: u8, pub stage: Stage, pub sudden: bool, pub goals: Vec<Scored>, pub stats: [Stats; 2], pub chain: Vec<usize>, pub changes: bool, hurt: u8, out: u16, pub broken: bool }
 impl Default for Time { fn default() -> Time { Time { len: 0, clock: 0, period: 1, stage: Stage::Play, sudden: false, goals: vec![], stats: Default::default(), chain: vec![], changes: true, hurt: 0, out: 0, broken: false } } }
 pub const OVERTIME: u32 = 5 * 3600;
 const SHIFT: u32 = 60 * 60;
-const BEHIND: f32 = WIDE + 1.05;
+/// where they sit: six places on a bench, one of them empty
+pub const SEAT: f32 = WIDE + 1.34;
+pub fn seat(team: u8, n: u8) -> f32 { bench(team).0 + [0.75, 1.85, 2.85, 4.2, 6.55, 7.65][n as usize % 6] }
 /// team benches (blade3d/arena.py): on the side where y is less than nought, the blue one towards the red goal
 pub fn bench(team: u8) -> (f32, f32) { if team == 0 { (1.9, 10.3) } else { (-10.3, -1.9) } }
 impl Game {
@@ -26,13 +29,13 @@ impl Game {
     }
     pub(crate) fn finish(&mut self) {
         let level = self.score[0] == self.score[1]; self.time.stage = if self.time.period < 3 || self.time.period == 3 && level { Stage::Break } else { Stage::Done };
-        self.aim = None; self.say(Tell::Siren, 1.0, 0); let won = if self.score[0] > self.score[1] { 0 } else { 1 };
+        self.aim = None; self.all_out(); self.say(Tell::Siren, 1.0, 0); let won = if self.score[0] > self.score[1] { 0 } else { 1 };
         if self.time.stage == Stage::Done && !level { for m in self.men.iter_mut().filter(|m| m.team == won && m.role != 0 && m.standing()) { m.kind = (m.role + 1) % 3; m.go(Act::Joy); } }
     }
     /// while the clock stands between periods: everybody runs out, the winners cheer
     pub(crate) fn between(&mut self) {
         let won = if self.score[0] > self.score[1] { 0 } else { 1 }; let party = self.time.stage == Stage::Done && self.score[0] != self.score[1]; self.pause = 2;
-        for i in 0..self.men.len() { let m = &mut self.men[i]; if m.act == Act::Cup { m.t = m.t.saturating_add(1); continue; } if m.role == 0 { crate::keeper::tend(self, i); continue; } if m.act == Act::Wind { m.go(Act::Free); } if party && m.team == won && m.act == Act::Free { m.go(Act::Joy); } self.skate(i); self.men[i].v = self.men[i].v * (1.0 - 0.8 * TICK); }
+        for i in 0..self.men.len() { let m = &mut self.men[i]; if m.act == Act::Cup { m.t = m.t.saturating_add(1); continue; } if m.outside() { self.skate(i); continue; } if m.role == 0 { crate::keeper::tend(self, i); continue; } if m.act == Act::Wind { m.go(Act::Free); } if party && m.team == won && m.act == Act::Free { m.go(Act::Joy); } self.skate(i); self.men[i].v = self.men[i].v * (1.0 - 0.8 * TICK); }
         self.meet(); if self.holder.is_none() { let mut t = vec![]; self.puck.step(TICK, &mut t); } else { let i = self.holder.unwrap(); if self.men[i].role != 0 && !self.men[i].standing() { self.holder = None; } else if self.men[i].role != 0 { let p = self.on_stick(i); self.puck.p = v3(p.x, 0.0, p.y); } } self.pause = 0;
     }
     /// on with the next period
@@ -40,6 +43,7 @@ impl Game {
     /// the winners round their captain, who lifts the cup; `way`: which way he looks, 1 or -1
     pub fn trophy(&mut self, way: f32) -> Option<usize> {
         if self.time.stage != Stage::Done || self.score[0] == self.score[1] { return None; } let won = if self.score[0] > self.score[1] { 0 } else { 1 }; let mut n = 0; let mut k = 0; let mut who = None; self.holder = None; self.puck.p = v3(0.0, 0.0, 9.0); self.puck.v = v3(0.0, 0.0, 0.0); self.puck_was = self.puck.p;
+        self.official.p = v2(way * 21.0, 9.0); self.official.v = v2(0.0, 0.0); self.official.go(Act::Free);
         for (i, m) in self.men.iter_mut().enumerate() {
             m.v = v2(0.0, 0.0); let face = if way > 0.0 { 0.0 } else { std::f32::consts::PI };
             if m.team as usize == won { if m.role == 4 { m.p = v2(way * 1.2, 0.0); m.face = face; m.go(Act::Cup); who = Some(i); } else { let y: f32 = [-2.4, 2.4, -4.6, 4.6, -6.8, 6.8][n]; n += 1; m.p = v2(way * (0.2 - y.abs() * 0.30), y); m.face = wrap(face - y * 0.11 * way); m.kind = (n % 3) as u8; if m.role != 0 { m.go(Act::Joy); m.t = (n * 13) as u16; } else { m.go(Act::Limber(0)); } } }
@@ -52,10 +56,10 @@ impl Game {
         let team = self.men[i].team; if self.to == Some(i) && self.men[self.last].team == team && self.last != i { self.time.stats[team as usize].made += 1; }
         if self.time.chain.last().is_some_and(|k| self.men[*k].team != team) { self.time.chain.clear(); } if self.time.chain.last() != Some(&i) { self.time.chain.push(i); if self.time.chain.len() > 8 { self.time.chain.remove(0); } }
     }
-    pub(crate) fn log_goal(&mut self, t: usize) {
+    pub(crate) fn log_goal(&mut self, t: usize, more: bool) {
         let ours: Vec<usize> = self.time.chain.iter().copied().filter(|k| self.men[*k].team as usize == t && self.men[*k].role != 0).collect(); let by = if self.men[self.last].team as usize == t && self.men[self.last].role != 0 { self.last } else { ours.last().copied().or_else(|| self.men.iter().position(|m| m.team as usize == t && m.role == 4)).unwrap_or(self.last) };
-        let name = |k: usize| (self.men[k].role, self.men[k].line); let mut help = [None; 2]; let mut n = 0; for k in ours.iter().rev() { if *k != by && n < 2 && help[0] != Some(name(*k)) { help[n] = Some(name(*k)); n += 1; } }
-        let g = Scored { team: t as u8, period: self.time.period, clock: self.time.clock, by: name(by), help }; self.time.goals.push(g); if self.time.period > 3 { self.time.sudden = true; }
+        let name = |k: usize| (self.men[k].own, self.men[k].line); let mut help = [None; 2]; let mut n = 0; for k in ours.iter().rev() { if *k != by && n < 2 && help[0] != Some(name(*k)) { help[n] = Some(name(*k)); n += 1; } }
+        let g = Scored { team: t as u8, period: self.time.period, clock: self.time.clock, more, by: name(by), help }; self.time.goals.push(g); if self.time.period > 3 { self.time.sudden = true; }
     }
     /// the scorer waves his stick or throws up both arms, the rest raise one, not all at the same moment
     pub(crate) fn cheer(&mut self, t: usize) { let by = self.last; for i in 0..self.men.len() { let r = self.dice.next(); let m = &mut self.men[i]; if m.act == Act::Joy && m.team as usize == t { m.kind = if i == by { if r < 0.6 { 2 } else { 0 } } else if r < 0.6 { 1 } else { 0 }; m.t = 0; } else if m.role == 0 && m.team as usize == t && m.act == Act::Free { m.go(Act::Limber(0)); } } }
@@ -70,13 +74,13 @@ impl Game {
     pub(crate) fn how_he_falls(&mut self, i: usize, dir: V2, hard: f32) {
         let (r, side) = (self.dice.next(), self.dice.next()); let hurt = self.time.hurt; let m = &mut self.men[i]; let (d, inw) = wall(m.p); let into = -dir.dot(inw); let f = V2::turned(m.face); let mid = bench(if m.p.x > 0.0 { 0 } else { 1 }); let mid = (mid.0 + mid.1) * 0.5;
         let by_bench = m.p.y < 0.0 && inw.y > 0.9 && (m.p.x - mid).abs() < 3.3;
-        if by_bench && d < 3.2 && into > 0.25 && hard > 4.0 && r < 0.95 { m.kind = if f.dot(inw) < 0.0 { 0 } else { 2 }; m.from = m.p; m.spot = v2((m.p.x + dir.x * 0.8 - mid).clamp(-0.8, 0.8) + mid, -BEHIND); m.v = v2(0.0, 0.0); m.go(Act::Over); self.say(Tell::Over, hard, i); return; }
+        if by_bench && d < 3.2 && into > 0.25 && hard > 4.0 && r < 0.95 { m.kind = if f.dot(inw) < 0.0 { 0 } else { 2 }; m.from = m.p; m.spot = v2((m.p.x + dir.x * 0.8 - mid).clamp(-0.8, 0.8) + mid, -(WIDE + 1.05)); m.v = v2(0.0, 0.0); m.go(Act::Over); self.say(Tell::Over, hard, i); return; }
         if d < 1.6 && into > 0.45 { m.kind = if side < 0.5 { 0 } else { 1 } + if f.dot(inw) > 0.0 { 2 } else { 0 }; m.v = m.v * 0.3; m.go(Act::Boards); self.say(Tell::Puck(crate::puck::Touch::Board), hard * 1.6, i); if hard > 10.0 && r < 0.12 && !by_bench { self.break_glass(i); } return; }
         if hard > 9.0 && f.dot(dir).abs() > 0.80 && r < 0.35 { m.go(Act::Heels); return; }
         if m.act == (Act::Down { back: true }) && hurt < 2 && side < 0.015 + 0.06 * (1.0 - m.breath) { let out = r < 0.4; m.go(Act::Hurt { out }); self.time.hurt += 1; self.time.out = if out { 420 } else { 0 }; }
     }
     /// caught hold of him, by the arm or with the stick: both lose their speed
-    pub(crate) fn tangle(&mut self, i: usize, h: usize, stick: bool) { let v = (self.men[i].v + self.men[h].v) * 0.5; for (k, a) in [(i, Act::Tug { stick }), (h, Act::Held)] { let m = &mut self.men[k]; m.v = v * 0.75; m.safe = 160; m.go(a); } self.aim = None; if self.dice.next() < 0.35 { self.loose(h, v2(0.0, 0.0)); } self.say(Tell::Hold, 1.0, i); }
+    pub(crate) fn tangle(&mut self, i: usize, h: usize, stick: bool) { let v = (self.men[i].v + self.men[h].v) * 0.5; for (k, a) in [(i, Act::Tug { stick }), (h, Act::Held)] { let m = &mut self.men[k]; m.v = v * 0.75; m.safe = 160; m.go(a); } self.aim = None; if self.dice.next() < 0.35 { self.loose(h, v2(0.0, 0.0)); } self.last = h; self.say(Tell::Hold, 1.0, i); self.foul(i, h, if stick { HOOKING } else { HOLDING }, 0.32); }
     /// a loose puck in the air within reach of a hand
     pub(crate) fn high_puck(&mut self) {
         if self.holder.is_some() || self.pause > 0 || !(0.9..1.9).contains(&self.puck.p.y) || self.puck.v.len() > 15.0 { return; } let at = self.puck.flat();
@@ -91,26 +95,29 @@ impl Game {
     }
     // ---------------------------------------------------------------- the bench
     /// where he leaves the ice
-    pub fn gate(&self, i: usize) -> V2 { let m = &self.men[i]; let (a, b) = bench(m.team); v2((m.p.x - (a + b) * 0.5).clamp(-0.9, 0.9) + (a + b) * 0.5, -(WIDE - 0.62)) }
+    pub fn gate(&self, i: usize) -> V2 { let t = self.men[i].team; v2(seat(t, self.seats[t as usize][0]), -(WIDE - 0.62)) }
     pub(crate) fn shifts(&mut self) {
         if self.time.out > 0 { self.time.out -= 1; if self.time.out == 0 && self.pause == 0 { let at = self.puck.flat(); if at.x.abs() > 14.0 && self.holder.is_some() { self.time.out = 40; } else { let x = if at.x.abs() < 7.62 { 0.0 } else { at.x.signum() * 6.0 }; self.again(v2(x, if x == 0.0 { 0.0 } else if at.y < 0.0 { -6.706 } else { 6.706 }), 90); } } }
         if !self.full || self.pause > 0 { return; } let at = self.puck.flat(); let had = self.holder.map(|h| self.men[h].team);
         for m in self.men.iter_mut() { m.shift += 1; } if !self.time.changes { return; }
         for i in 0..self.men.len() {
             let m = &self.men[i]; if m.role == 0 { continue; } let s = m.attack(); let far = (at - m.p).len();
-            if m.leaving { if self.holder == Some(i) || self.to == Some(i) || self.you == i || !m.standing() { self.men[i].leaving = false; } else if (self.gate(i) - m.p).len() < 0.9 && m.free() { let m = &mut self.men[i]; m.leaving = false; m.from = m.p; m.spot = v2(m.p.x, -BEHIND); m.v = v2(0.0, 0.0); m.go(Act::Vault { out: false }); } continue; }
+            if m.leaving { if self.holder == Some(i) || self.to == Some(i) || self.you == i || !m.standing() { self.men[i].leaving = false; } else if (self.gate(i) - m.p).len() < 0.6 && m.free() { let m = &mut self.men[i]; m.leaving = false; m.from = m.p; m.spot = v2(m.p.x, -SEAT); m.v = v2(0.0, 0.0); m.go(Act::Vault { out: false }); } continue; }
             let team = m.team; if m.shift > SHIFT && i != self.you && self.holder != Some(i) && self.to != Some(i) && m.free() && far > 9.0 && (had == Some(team) && at.x * s > -4.0 || at.x * s > 9.0) && !self.men.iter().any(|o| o.team == team && (o.leaving || !o.standing())) { self.men[i].leaving = true; }
         }
     }
     /// at a whistle the tired ones stay off, and whoever is hurt
-    pub(crate) fn whistle_change(&mut self) { if !self.full { return; } for m in self.men.iter_mut().filter(|m| m.role != 0) { if self.time.changes && m.shift > SHIFT / 2 || matches!(m.act, Act::Hurt { .. }) { m.line ^= 1; m.shift = 0; } } self.time.out = 0; }
+    pub(crate) fn whistle_change(&mut self) { if !self.full { return; } for m in self.men.iter_mut().filter(|m| m.role != 0 && !m.banned) { if self.time.changes && m.shift > SHIFT / 2 || matches!(m.act, Act::Hurt { .. }) { m.relieve(); } } self.time.out = 0; }
     /// over the boards, one way or the other
     pub(crate) fn across(&mut self, i: usize) {
-        let m = &mut self.men[i]; m.t = m.t.saturating_add(1); m.v = v2(0.0, 0.0); m.push = 0.0; m.turning = 0.0; let t = m.t as f32;
+        let m = &mut self.men[i]; m.t = m.t.saturating_add(1); m.v = v2(0.0, 0.0); m.push = 0.0; if m.act == Act::Boxed { self.seat(i); return; } let side = if m.p.y < 0.0 { 1.0 } else { -1.0 }; m.turning = 0.0; let t = m.t as f32;
         match m.act {
-            Act::Over => { m.p = m.from.mix(m.spot, ease((t / 40.0).min(1.0))); if m.t >= 134 { m.from = m.p; m.spot = v2(m.p.x, -(WIDE - 0.80)); m.go(Act::Vault { out: true }); } }
-            Act::Vault { out } => { let to = if out { std::f32::consts::FRAC_PI_2 } else { -std::f32::consts::FRAC_PI_2 }; m.face = wrap(m.face + wrap(to - m.face) * 0.3); m.p = m.from.mix(m.spot, ease(((t - 5.0) / 23.0).clamp(0.0, 1.0)));
-                if m.t >= 32 { if out { m.v = v2(0.0, 2.5); m.drive = m.face; m.go(Act::Free); } else { m.line ^= 1; m.shift = 0; m.breath = 1.0; m.from = m.p; m.spot = v2(m.p.x, -(WIDE - 0.80)); m.go(Act::Vault { out: true }); self.say(Tell::Change, 1.0, i); } } }
+            Act::Over => { m.p = m.from.mix(m.spot, ease((t / 40.0).min(1.0))); if m.t >= 134 { m.from = m.p; m.spot = v2(m.p.x, -(WIDE - 0.95)); m.go(Act::Vault { out: true }); } }
+            Act::Vault { out } => { climb::walk(m, out, t);
+                if out { if m.t >= climb::OUT { m.v = v2(0.0, 2.5 * side); m.drive = m.face; m.go(Act::Free); } }
+                else if m.banned && m.spot.y > 0.0 { if m.t >= climb::IN { m.go(Act::Boxed); } }
+                // his feet are down: the next one, who has got up meanwhile, comes over from his own place
+                else if m.t >= climb::OVER { let (t, r) = (m.team as usize, m.own as usize % 6); let to = self.seats[t][r]; self.seats[t][r] = self.seats[t][0]; self.seats[t][0] = to; m.relieve(); m.from = v2(seat(m.team, to), -SEAT); m.spot = v2(m.from.x, -(WIDE - 0.95)); m.go(Act::Vault { out: true }); m.t = climb::UP; climb::walk(m, true, m.t as f32); m.was = (m.p, m.face); self.say(Tell::Change, 1.0, i); } }
             _ => {}
         }
     }

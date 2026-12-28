@@ -1,0 +1,78 @@
+extends Node
+# Everything that can be tried out in the debug mode: camera, lens, ice, skate lines, light. As text it can leave the
+# tablet and come back; a file res://tuning.txt is the standard of the game, user://tuning.txt what was saved here.
+# name: [page, label, least, most, standard, step]
+const LIST := {
+	"high": ["CAMERA", "HEIGHT", -11.0, 12.0, 0.0, 0.1], "far": ["CAMERA", "DISTANCE", 0.25, 2.5, 1.0, 0.01], "turn": ["CAMERA", "ANGLE ROUND THE PLAY", -180.0, 180.0, 0.0, 1.0], "tilt": ["CAMERA", "LOOK UP AND DOWN", -25.0, 25.0, 0.0, 0.5], "zoom": ["CAMERA", "ZOOM", 0.4, 3.0, 1.0, 0.01], "persp": ["CAMERA", "PERSPECTIVE", 0.35, 2.4, 1.0, 0.01], "ahead": ["CAMERA", "LOOKS AHEAD", 0.0, 3.0, 1.0, 0.05], "quick": ["CAMERA", "FOLLOWS HOW FAST", 0.2, 4.0, 1.0, 0.05],
+	"dof": ["LENS", "DEPTH OF FIELD", 0.0, 1.0, 0.0, 0.01], "focus": ["LENS", "FOCUS NEARER - FURTHER", -15.0, 25.0, 0.0, 0.25], "sharp": ["LENS", "SHARP ZONE IN METRES", 0.5, 25.0, 6.0, 0.25], "edge": ["LENS", "DARK EDGES", 0.0, 1.0, 0.0, 0.01], "colour": ["LENS", "COLOUR", 0.0, 2.0, 1.0, 0.01], "contrast": ["LENS", "CONTRAST", 0.6, 1.5, 1.0, 0.01], "shake": ["LENS", "SHAKE ON HARD HITS", 0.0, 3.0, 1.0, 0.05],
+	"mirror": ["ICE", "REFLECTION", 0.0, 3.0, 1.0, 0.02], "low": ["ICE", "REFLECTION SEEN FROM LOW", 0.0, 2.0, 1.0, 0.02], "sheen": ["ICE", "LAMPS IN THE ICE", 0.0, 3.0, 1.0, 0.02], "scratch": ["ICE", "ROUGHNESS", 0.0, 4.0, 1.0, 0.02], "wet": ["ICE", "WET ICE", 0.0, 1.0, 0.0, 0.01], "shadow": ["ICE", "SHADOWS", 0.0, 2.0, 1.0, 0.02], "bright": ["ICE", "BRIGHTNESS OF THE ICE", 0.6, 1.3, 1.0, 0.01], "only": ["ICE", "SHOW ONLY THE REFLECTION", 0.0, 1.0, 0.0, 1.0],
+	"lines": ["LINES", "SKATE LINES", 0.0, 2.0, 1.0, 0.02], "wide": ["LINES", "WIDTH", 0.3, 3.0, 1.0, 0.02], "long": ["LINES", "HOW MANY STAY", 0.0, 1.0, 1.0, 0.01], "dark": ["LINES", "WHITE - DARK", 0.0, 1.0, 0.5, 0.01], "snow": ["LINES", "SNOW WHEN THEY STOP", 0.0, 2.0, 1.0, 0.05],
+	"house": ["LIGHT", "HALL", 0.3, 1.3, 1.0, 0.01], "show": ["LIGHT", "COLOURED LIGHTS AT A GOAL", 0.0, 2.0, 1.0, 0.02], "lamp": ["LIGHT", "RED LAMP AT A GOAL", 0.0, 2.0, 1.0, 0.02], "time": ["LIGHT", "SPEED OF THE GAME", 0.05, 1.5, 1.0, 0.05]}
+const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "LIGHT", "FILE"]
+const VIEWS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE"]
+const OWN := "user://tuning.txt"
+var v := {}
+var view := 0 # the one the text asks for, -1: it says nothing
+var main: Node3D
+var depth: SubViewport # how far everything is, only drawn while the lens is in use
+var eye: Camera3D
+var gauge: ShaderMaterial
+var lens: ColorRect
+var near := 20.0
+var folders := [] # for the tests
+
+func _init() -> void: standard()
+func standard() -> void: view = -1; for k in LIST: v[k] = LIST[k][4]
+func round_(k: String, x: float) -> float: var q: Array = LIST[k]; return clampf(snappedf(x, q[5]), q[2], q[3])
+func start(m: Node3D) -> void:
+	main = m; for p in ["res://tuning.txt", OWN]: if FileAccess.file_exists(p): read(FileAccess.get_file_as_string(p))
+	use()
+func write(which: int) -> String:
+	var t := "# RINK 3D, SETTINGS OF THE DEBUG MODE\n# Everything behind = can be changed. In the game: DEBUG MODE, FILE.\nview = %s\n" % VIEWS[which]; var page := ""
+	for k in LIST:
+		var q: Array = LIST[k]
+		if q[0] != page: page = q[0]; t += "\n# %s\n" % page
+		t += "%s = %s   # %s, %s to %s, standard %s\n" % [k, String.num(v[k], 3), q[1].to_lower(), String.num(q[2], 2), String.num(q[3], 2), String.num(q[4], 2)]
+	return t
+# how many lines of the text were understood; anything else in it is left alone
+func read(t: String) -> int:
+	var n := 0
+	for l in t.split("\n"):
+		var q := l.split("#")[0].split("="); if q.size() != 2: continue
+		var k := q[0].strip_edges().to_lower(); var x := q[1].strip_edges().replace(",", ".")
+		if k == "view" and VIEWS.has(x.to_upper()): view = VIEWS.find(x.to_upper()); n += 1
+		elif LIST.has(k) and x.is_valid_float() and is_finite(x.to_float()): v[k] = round_(k, x.to_float()); n += 1
+	return n
+func save(which: int) -> bool:
+	var f := FileAccess.open(OWN, FileAccess.WRITE); if f == null: return false
+	f.store_string(write(which)); f.close(); return FileAccess.get_file_as_string(OWN) == write(which)
+# into the folder of the downloads, under a name that is still free; what came of it, or "" when it did not work
+func export_(which: int) -> String:
+	for dir: String in folders if not folders.is_empty() else [OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS), OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)]:
+		if dir == "": continue
+		var p := dir.path_join("rink3d-tuning-%s.txt" % Time.get_datetime_string_from_system().replace(":", "").replace("T", "-")); var f := FileAccess.open(p, FileAccess.WRITE)
+		if f == null: continue
+		f.store_string(write(which)); f.close(); if FileAccess.file_exists(p): return p
+	return ""
+
+# ---------------------------------------------------------------- into the picture
+func use() -> void:
+	if main == null: return
+	var i: ShaderMaterial = main.material("ice"); for k in ["mirror", "low", "sheen", "scratch", "bright", "only"]: i.set_shader_parameter(k, v[k])
+	i.set_shader_parameter("damp", v.wet); RenderingServer.global_shader_parameter_set("shadow", v.shadow); RenderingServer.global_shader_parameter_set("house", v.house)
+	var on: bool = v.dof > 0.0 or v.edge > 0.0 or v.colour != 1.0 or v.contrast != 1.0
+	if on and lens == null: build()
+	if lens:
+		lens.visible = on; depth.render_target_update_mode = SubViewport.UPDATE_ALWAYS if v.dof > 0.0 else SubViewport.UPDATE_DISABLED
+		for k in ["dof", "edge", "colour", "contrast"]: lens.material.set_shader_parameter(k, v[k])
+func build() -> void:
+	depth = SubViewport.new(); depth.size = Vector2i(640, 360); depth.positional_shadow_atlas_size = 0; depth.msaa_3d = Viewport.MSAA_DISABLED; add_child(depth); eye = Camera3D.new(); eye.cull_mask = 1 | 1 << 17; eye.near = 0.1; eye.far = 220.0; eye.environment = Environment.new(); eye.environment.background_mode = Environment.BG_COLOR; eye.environment.background_color = Color.WHITE; depth.add_child(eye); eye.make_current()
+	gauge = ShaderMaterial.new(); gauge.shader = Shader.new(); gauge.render_priority = 127
+	gauge.shader.code = "shader_type spatial; render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled; uniform sampler2D depth : hint_depth_texture, repeat_disable, filter_nearest; uniform float at; uniform float sharp; void vertex(){ POSITION = vec4(VERTEX.xy * 2.0, 0.0, 1.0); } void fragment(){ vec4 q = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, texture(depth, SCREEN_UV).r) * 2.0 - 1.0, 1.0); float z = min(-q.z / q.w, 200.0); float h = sharp * 0.5; float b = z > at ? max(z - at - h, 0.0) / z * 1.6 : max(at - h - z, 0.0) / max(z, 0.5) * 0.8; b = clamp(b, 0.0, 1.0); vec3 c = vec3(b, z > at ? 1.0 : 0.0, 0.0); ALBEDO = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); ALPHA = 1.0; }"
+	var m := MeshInstance3D.new(); m.mesh = QuadMesh.new(); m.layers = 1 << 17; m.material_override = gauge; m.custom_aabb = AABB(Vector3(-500, -500, -500), Vector3(1000, 1000, 1000)); eye.add_child(m)
+	var layer := CanvasLayer.new(); layer.layer = 0; add_child(layer); lens = ColorRect.new(); lens.set_anchors_preset(Control.PRESET_FULL_RECT); lens.mouse_filter = Control.MOUSE_FILTER_IGNORE; var s := ShaderMaterial.new(); s.shader = load("res://lens.gdshader"); s.set_shader_parameter("far", depth.get_texture()); lens.material = s; layer.add_child(lens)
+# every frame, after the camera has moved; `at`: what it follows
+func follow(cam: Camera3D, at: Vector3, dt: float) -> void:
+	if lens == null or v.dof <= 0.0: return
+	var win := main.get_viewport().get_visible_rect().size; var s := Vector2i(int(360.0 * win.x / win.y), 360); if depth.size != s: depth.size = s
+	eye.global_transform = cam.global_transform; eye.fov = cam.fov; var d := (at - cam.global_position).dot(-cam.global_transform.basis.z); near = lerpf(near, d, 1.0 - exp(-dt * 6.0)); gauge.set_shader_parameter("at", maxf(1.0, near + v.focus)); gauge.set_shader_parameter("sharp", v.sharp)

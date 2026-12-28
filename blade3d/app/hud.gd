@@ -11,8 +11,9 @@ var big: FontFile
 var small: FontFile
 var crests: Texture2D
 var trouble := ""
-var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0}
+var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true}
 var pad := false
+var lab := preload("res://lab.gd").new()
 var fingers := {}
 var home := Vector2.ZERO
 var knob := Vector2.ZERO
@@ -24,10 +25,12 @@ var rows := []
 var banner := ""
 var under := ""
 var show_ := 0.0
+var born := 0.0
 var speed := 0.0
 var speed_t := 0.0
 var clock := 0.0
 const MINUTES := [2, 5, 10, 20, 0]
+const FOULS := ["OFFSIDE", "ICING", "", "", "", "HOOKING", "HOLDING", "TRIPPING", "SLASHING", "CROSS-CHECKING", "ELBOWING", "HIGH-STICKING", "BOARDING", "CHARGING", "INTERFERENCE", "ROUGHING", "PENALTY SHOT"]
 const NTH := ["", "1ST PERIOD", "2ND PERIOD", "3RD PERIOD", "OVERTIME"]
 var page := ""
 var sheet := false # the summary after a period
@@ -40,7 +43,9 @@ func _ready() -> void:
 	big = load("res://letters.fnt"); small = load("res://small.fnt"); crests = load("res://crests.png")
 	for f in [big, small]: f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
 	var c := ConfigFile.new()
+	lab.h = self; if play.tune.view >= 0: set_.view = play.tune.view
 	if c.load("user://settings.cfg") == OK: for k in set_: set_[k] = c.get_value("game", k, set_[k])
+	set_.view = clampi(set_.view, 0, 6)
 	play.view = set_.view; play.side = clampi(set_.side, 0, 3); play.keepers = set_.keepers; pad = not Input.get_connected_joypads().is_empty(); Input.joy_connection_changed.connect(func(_d, on): pad = on; queue_redraw())
 
 # the tablet's back key, or another app coming in front
@@ -48,6 +53,7 @@ func _notification(what: int) -> void:
 	if play == null or play.r == null or not is_inside_tree(): return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if play.get_parent().looking: play.get_parent().looking = false; open(true)
+		elif lab.on: lab.open(false)
 		else: open(not menu)
 	elif what == NOTIFICATION_APPLICATION_PAUSED and not menu and not play.get_parent().looking: open(true)
 
@@ -58,12 +64,19 @@ func buzz(ms: int) -> void:
 	if set_.buzz:
 		if pad: for d in Input.get_connected_joypads(): Input.start_joy_vibration(d, 0.4, 0.7, ms / 1000.0)
 		else: Input.vibrate_handheld(ms)
-func number(team: int, role: int, l: int) -> String: return "NO. %d" % play.men.SHIRTS[play.men.cell(team, role, l)]
+func shirt(team: int, role: int, l: int) -> int: return play.men.SHIRTS[play.men.cell(team, role, l)]
+func number(team: int, role: int, l: int) -> String: return "%d %s" % [shirt(team, role, l), str(play.men.card(team, role, l)[0]).get_slice(" ", 1)]
 func goal(s: int) -> void:
-	banner = "GOAL!"; show_ = 3.0; var g: PackedInt32Array = play.r.goals(); if g.size() < 9: return
-	var k := g.size() - 9; strip = "%s GOAL: %s" % [["BLUE", "RED"][s], number(g[k], g[k + 3], g[k + 4])]; if g[k + 5] >= 0: strip += "   HELP: " + number(g[k], g[k + 5], g[k + 6]) + ((" AND " + number(g[k], g[k + 7], g[k + 8])) if g[k + 7] >= 0 else "")
+	banner = "HAT TRICK!" if play.hats(s) else "GOAL!"; show_ = 3.0; born = clock; var g: PackedInt32Array = play.r.goals(); if g.size() < 9: return
+	var k := g.size() - 9; strip = "%s %s: %s" % [["BLUE", "RED"][s], "POWER-PLAY GOAL" if play.r.more() else "GOAL", number(g[k], g[k + 3], g[k + 4])]; if g[k + 5] >= 0: strip += "   HELP: " + number(g[k], g[k + 5], g[k + 6]) + ((" AND " + number(g[k], g[k + 7], g[k + 8])) if g[k + 7] >= 0 else "")
 	strip_t = 5.5
-func call_out(t: String, sec := 2.2) -> void: banner = t; show_ = sec
+func note(t: String, sec := 3.0) -> void: strip = t; strip_t = sec
+func man(i: int) -> String: return "%s %s" % [["BLUE", "RED"][play.r.team(i)], number(play.r.team(i), play.r.role(i), play.r.line(i))]
+func minutes() -> String: var s: int = play.r.minor(); return "%d MINUTES" % (s / 60) if s % 60 == 0 and s > 60 else ("1 MINUTE" if s == 60 else "%d SECONDS" % s)
+func penalty(foul: int, who: int) -> void:
+	call_out(FOULS[foul], 3.6); if foul == 16: note("%s FOR %s" % ["PENALTY SHOT", ["RED", "BLUE"][play.r.team(who)]], 3.6)
+	else: note("%s: %s" % [man(who), minutes()], 3.6)
+func call_out(t: String, sec := 2.2) -> void: banner = t; show_ = sec; born = clock
 # between periods and at the end
 func summary(on: bool) -> void: sheet = on; show_ = 0.0; strip_t = 0.0; ready_ = 0.0; down = {}; thumb = -1; knob = Vector2.ZERO
 func clock_text() -> String: var s: float = play.r.clock(); return "%d:%02d" % [int(ceilf(s)) / 60, int(ceilf(s)) % 60] if s >= 10.0 else "%.1f" % maxf(s, 0.0)
@@ -99,14 +112,15 @@ func _input(e: InputEvent) -> void:
 	if main.looking:
 		if (e is InputEventScreenTouch and e.pressed and corner().grow(14).has_point(e.position)) or e.is_action_pressed("ui_cancel") or (e is InputEventJoypadButton and e.pressed): main.looking = false; open(true); get_viewport().set_input_as_handled()
 		return
-	if (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START) or (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_ESCAPE, KEY_ENTER] and not menu): open(not menu); return
+	if not lab.on and (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START) or not lab.on and (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_ESCAPE, KEY_ENTER] and not menu): open(not menu); return
 	if menu: in_menu(e); return
+	if lab.on and lab.input(e): get_viewport().set_input_as_handled(); return
 	if play.waiting():
 		if (e is InputEventScreenTouch and e.pressed and not corner().grow(14).has_point(e.position)) or (e is InputEventJoypadButton and e.pressed) or (e is InputEventKey and e.pressed and not e.echo): play.press_on(); return
 	if e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_Y or (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_V): look(1); return
 	if e is InputEventScreenTouch:
 		if e.pressed:
-			if corner().grow(14).has_point(e.position): open(true); return
+			if corner().grow(14).has_point(e.position) and not lab.on: open(true); return
 			if Rect2(18, 14, 150, 66).has_point(e.position): look(1); return
 			if not touch_on(): return
 			if e.position.x < size.x * 0.5:
@@ -127,16 +141,16 @@ func press(finger: int, at: Vector2) -> void:
 		var d: float = (at - s[i][0]).length() / s[i][1]; if d < near: near = d; best = i
 	if best >= 0: down[finger] = best
 	else: down.erase(finger)
-func look(n: int) -> void: set_.view = (set_.view + n + 3) % 3; play.view = set_.view; keep()
+func look(n: int) -> void: set_.view = posmod(set_.view + n, 4) if set_.view < 4 else 0; play.view = set_.view; keep()
 
 # ---------------------------------------------------------------- menu
 func open(on: bool) -> void:
 	menu = on; page = ""; play.paused = on; down = {}; thumb = -1; knob = Vector2.ZERO; line = 0; list(); if play.r: play.sound("click", -10.0)
 func list() -> void:
 	match page:
-		"match": rows = [["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["back", "BACK", ""]]
+		"match": rows = [["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["fouls", "PENALTIES", "ON" if set_.fouls else "OFF"], ["offside", "OFFSIDE", "ON" if set_.offside else "OFF"], ["icing", "ICING", "ON" if set_.icing else "OFF"], ["back", "BACK", ""]]
 		"controls": rows = [["touch", "TOUCH BUTTONS", ["A B C", "B C ONLY", "OFF"][set_.touch]], ["swap", "B AND C", "SWAPPED" if set_.swap else "NORMAL"], ["eight", "STICK", "8 WAYS" if set_.eight else "FREE"], ["buzz", "SHAKING", "ON" if set_.buzz else "OFF"], ["back", "BACK", ""]]
-		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["look", "LOOK ROUND THE ARENA", ""]]
+		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["shine", "REFLECTIONS", "ON" if set_.shine else "OFF"], ["look", "LOOK ROUND THE ARENA", ""], ["teams", "TEAMS AND PLAYERS", ">"], ["lab", "DEBUG MODE", ">"]]
 func choose(i: int, step: int) -> void:
 	play.sound("click", -10.0); var again := false
 	match rows[i][0]:
@@ -144,13 +158,17 @@ func choose(i: int, step: int) -> void:
 		"new": play.begin(); open(false); return
 		"match", "controls": page = rows[i][0]; line = 0
 		"back": line = 2 if page == "match" else 3; page = ""
+		"teams": page = "teams"; line = 0; rows = [["back", "", ""]]; return
 		"view": look(step)
+		"lab": open(false); lab.open(true); return
 		"periods": set_.time = (set_.time + step + 5) % 5; again = true
 		"players": set_.side = (play.side + step + 4) % 4; play.side = set_.side; again = true
 		"keepers": set_.keepers = not set_.keepers; play.keepers = set_.keepers; again = true
 		"ends": set_.ends = not set_.ends
 		"change": set_.change = not set_.change; play.r.changes(set_.change)
 		"crowd": set_.crowd = (set_.crowd + step + 3) % 3; play.house()
+		"shine": set_.shine = not set_.shine; play.get_parent().shine(set_.shine)
+		"fouls", "offside", "icing": set_[rows[i][0]] = not set_[rows[i][0]]; play.r.laws(set_.offside, set_.icing, set_.fouls)
 		"touch": set_.touch = (set_.touch + step + 3) % 3
 		"swap": set_.swap = not set_.swap
 		"eight": set_.eight = not set_.eight
@@ -161,6 +179,7 @@ func choose(i: int, step: int) -> void:
 	keep(); list()
 func panel() -> Rect2: var h := 118.0 + rows.size() * 48.0; return Rect2((size.x - 640) / 2, (size.y - h) / 2, 640, h)
 func in_menu(e: InputEvent) -> void:
+	if page == "teams": in_teams(e); return
 	var p := panel()
 	if e is InputEventScreenTouch and e.pressed:
 		var i := floori((e.position.y - p.position.y - 88) / 48.0)
@@ -207,28 +226,91 @@ func _draw() -> void:
 			var s := -1.0 if t == 0 else 1.0; var x := size.x / 2 + s * (wide - 35); draw_texture_rect_region(crests, Rect2(x - 27, 28, 54, 54), Rect2(t * 512 + 18, 18, 476, 476)); say(["BLUE", "RED"][t], Vector2(size.x / 2 + s * (off + 67), 55), 26, [BLUE, RED][t]); draw_rect(Rect2(size.x / 2 + s * off - 29, 28, 58, 54), NAVY); say(str(r.score(t)), Vector2(size.x / 2 + s * off, 55), 48 if r.score(t) < 10 else 40, YELLOW)
 		if timed:
 			var late: bool = r.clock() < 10.0 and r.stage() == 0; draw_rect(Rect2(size.x / 2 - 62, 26, 124, 58), NAVY); say(clock_text(), Vector2(size.x / 2, 45), 34, YELLOW if not late or int(clock * 4.0) % 2 == 0 else WHITE); say(["", "1ST", "2ND", "3RD", "OVERTIME"][clampi(r.period(), 1, 4)], Vector2(size.x / 2, 73), 17, WHITE)
-	if strip_t > 0.0 and show_ < 2.2 and not sheet and not menu: var w := small.get_string_size(strip, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 40; var q := Rect2(size.x / 2 - w / 2, size.y * 0.27 + 92.0 if show_ > 0.0 else 106.0, w, 44); draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); draw_rect(Rect2(q.position, Vector2(8, 44)), BLUE if strip.begins_with("BLUE") else RED); say(strip, q.get_center() + Vector2(4, 0), 27, NAVY)
-	board(c, 6); for k in 2: draw_rect(Rect2(c.get_center().x - 13 + k * 17, c.get_center().y - 13, 9, 26), NAVY)
-	var cam := Rect2(22, 18, 142, 56); board(cam, 6); say(play.CAMS[set_.view], cam.get_center(), 23, NAVY)
+	if not sheet and not play.scene: chips(r, wide)
+	if strip_t > 0.0 and (show_ < 2.2 or not banner in ["GOAL!", "HAT TRICK!"]) and not sheet and not menu: var w := small.get_string_size(strip, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 40; var q := Rect2(size.x / 2 - w / 2, (size.y * 0.80 + 50.0 if play.close() else size.y * 0.27 + 92.0) if show_ > 0.0 else 106.0, w, 44); draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); draw_rect(Rect2(q.position, Vector2(8, 44)), BLUE if strip.begins_with("BLUE") else RED); say(strip, q.get_center() + Vector2(4, 0), 27, NAVY)
+	if not lab.on: board(c, 6)
+	if not lab.on: for k in 2: draw_rect(Rect2(c.get_center().x - 13 + k * 17, c.get_center().y - 13, 9, 26), NAVY)
+	var cam := Rect2(22, 18, maxf(142.0, small.get_string_size(play.CAMS[set_.view], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 28.0), 56); board(cam, 6); say(play.CAMS[set_.view], cam.get_center(), 23, NAVY)
 	if speed_t > 0.0 and show_ <= 0.0 and strip_t <= 0.0: var a := clampf(speed_t * 3.0, 0.0, 1.0); var q := Rect2(size.x / 2 - 105, 104, 210, 40); draw_rect(q.grow(3), Color(NAVY, a)); draw_rect(q, Color(YELLOW, a)); say("%d KM/H" % roundi(speed), q.get_center(), 32, Color(NAVY, a))
 	if r.drawing() and show_ <= 0.0 and strip_t <= 0.0 and not menu and not sheet: # what to do at a face-off
 		var q := Rect2(size.x / 2 - 310, 106, 620, 44); draw_rect(q.grow(3), NAVY); draw_rect(q, YELLOW); say("STICK + ANY BUTTON AS THE PUCK DROPS", q.get_center(), 25, NAVY)
 	if show_ > 0.0:
-		var k := clampf((3.0 - show_) * 5.0, 0.0, 1.0); var pop := 1.0 + 0.35 * pow(1.0 - k, 2.0); var blink := int(clock * 5.0) % 2 == 0; say(banner, Vector2(size.x / 2, size.y * 0.27), 140 * pop, YELLOW if blink else WHITE, 0, 9.0)
-	if touch_on() and not menu and r.stage() == 0:
+		var k := clampf((clock - born) * 5.0, 0.0, 1.0); var pop := 1.0 + 0.35 * pow(1.0 - k, 2.0); var blink := int(clock * 5.0) % 2 == 0; say(banner, Vector2(size.x / 2, size.y * (0.80 if play.close() else 0.27)), (84.0 if play.close() else (140.0 if banner.length() < 11 else 104.0)) * pop, YELLOW if blink else WHITE, 0, 9.0)
+	if not sheet and not play.scene and not menu and not play.close() and r.stage() == 0 and r.count() > 9: plate(r)
+	if lab.on and not menu: lab.draw(get_process_delta_time())
+	if touch_on() and not menu and not play.close() and r.stage() == 0:
 		var has: bool = r.holder() == r.you(); var s := spots(); var names := ["DRAW", "DRAW", "DRAW"] if r.drawing() else (["FLIP", "PASS", "SHOOT"] if has else ["HOOK", "SWITCH", "CHECK"]); var h := held(); var real := [0, 2, 1] if set_.swap else [0, 1, 2]
-		for i in 3: if not (set_.touch == 1 and i == 0): dot(s[i][0], s[i][1], h >> real[i] & 1 == 1, "ABC"[i], names[real[i]], [BLUE, BLUE, RED][i])
+		for i in 3: if not (set_.touch == 1 and i == 0) and (not lab.on or lab.small_): dot(s[i][0], s[i][1], h >> real[i] & 1 == 1, "ABC"[i], names[real[i]], [BLUE, BLUE, RED][i])
 		# the stick: a puck in a face-off circle
 		var o := home if thumb >= 0 else Vector2(176, size.y - 196); var al := 1.0 if thumb >= 0 else 0.62; draw_circle(o, 96, Color(WHITE, 0.20 * al)); draw_arc(o, 94, 0, TAU, 64, Color(RED, 0.85 * al), 7.0, true)
 		for q in 4: var d := Vector2.from_angle(q * PI / 2); draw_line(o + d * 94, o + d * 110, Color(RED, 0.85 * al), 7.0)
 		var p := o + knob; draw_circle(p + Vector2(0, 9), 41, Color(0.02, 0.03, 0.06, al)); draw_circle(p, 41, Color(0.10, 0.11, 0.15, al)); draw_arc(p, 33, 0, TAU, 40, Color(0.26, 0.29, 0.37, al), 4.0, true)
+	if play.scene and not sheet and not menu: hint()
 	if sheet and not menu: paper(r)
+	if menu and page == "teams": teams(); return
 	if menu:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.06, 0.16, 0.55)); var p := panel(); board(p, 12); draw_texture_rect_region(crests, Rect2(p.position + Vector2(26, 24), Vector2(58, 58)), Rect2(18, 18, 476, 476)); draw_texture_rect_region(crests, Rect2(p.end.x - 84, p.position.y + 24, 58, 58), Rect2(530, 18, 476, 476)); say({"match": "THE MATCH", "controls": "CONTROLS"}.get(page, "TIME OUT"), Vector2(size.x / 2, p.position.y + 52), 58, RED)
 		for i in rows.size():
 			var y := p.position.y + 88 + i * 48; var on := i == line
 			if on: draw_rect(Rect2(p.position.x + 14, y + 3, p.size.x - 28, 42), BLUE); draw_rect(Rect2(p.position.x + 14, y + 3, 8, 42), YELLOW)
 			say(rows[i][1], Vector2(p.position.x + 40, y + 24), 29, WHITE if on else NAVY, -1); if rows[i][2] != "": say(rows[i][2], Vector2(p.end.x - 40, y + 24), 29, YELLOW if on else BLUE, 1)
+
+# the one you steer: number, name, where he is from, how much breath he has left
+func plate(r: Object) -> void:
+	var i: int = r.you(); var t: int = r.team(i); var c: PackedStringArray = play.men.card(t, r.role(i), r.line(i)); var w := small.get_string_size(c[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x; var q := Rect2(size.x / 2 - (w + 72) / 2 - (110 if lab.on and not lab.small_ else 0), size.y - 62, w + 72, 46)
+	draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); draw_rect(Rect2(q.position, Vector2(48, 46)), [BLUE, RED][t]); say(str(shirt(t, r.role(i), r.line(i))), q.position + Vector2(24, 23), 28, WHITE); say(c[0], q.position + Vector2(60, 16), 24, NAVY, -1)
+	var b: float = r.breath(i); var n := 12; var one := (w - 2.0 * (n - 1)) / n; for k in n: draw_rect(Rect2(q.position.x + 60 + k * (one + 2), q.position.y + 32, one, 8), (Color("2f9e52") if b > 0.5 else (YELLOW if b > 0.22 else RED)) if b * n > k + 0.02 else Color("c4cedb"))
+
+# both teams with everything about each player
+const PLACES := ["GOALKEEPER", "LEFT DEFENCE", "RIGHT DEFENCE", "LEFT WING", "CENTRE", "RIGHT WING"]
+const SHORT := ["G", "LD", "RD", "LW", "C", "RW"]
+const LANDS := {"FINLAND": "FIN", "CANADA": "CAN", "CZECHIA": "CZE", "NORWAY": "NOR", "GERMANY": "GER", "SWEDEN": "SWE", "DENMARK": "DEN", "RUSSIA": "RUS", "SLOVAKIA": "SVK", "LATVIA": "LAT", "SWITZERLAND": "SUI"}
+var team_ := 0
+func people() -> Array: # place, line
+	var a := [[0, 0]]; for l in 2: for p in [3, 4, 5, 1, 2]: a.append([p, l])
+	return a
+func team_row(i: int) -> Rect2: return Rect2(size.x / 2 - 548, size.y / 2 - 222 + i * 45, 560, 42)
+func in_teams(e: InputEvent) -> void:
+	var y := 0; var other := false; var away: bool = e.is_action_pressed("ui_cancel")
+	if e is InputEventScreenTouch and e.pressed:
+		for i in 11: if team_row(i).has_point(e.position): line = i; play.sound("click", -14.0)
+		for t in 2: if Rect2(size.x / 2 - 548 + t * 190, size.y / 2 - 296, 180, 60).has_point(e.position) and t != team_: other = true
+		away = Rect2(size.x / 2 + 430, size.y / 2 - 296, 130, 60).has_point(e.position) or corner().has_point(e.position)
+	if e.is_action_pressed("ui_down"): y = 1
+	if e.is_action_pressed("ui_up"): y = -1
+	if e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right"): other = true
+	if y: line = (line + y + 11) % 11; play.sound("click", -18.0)
+	if other: team_ = 1 - team_; play.sound("click", -10.0)
+	if away: page = ""; line = 8; list(); play.sound("click", -10.0)
+func teams() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.06, 0.16, 0.62)); var m := size / 2; var c: Color = [BLUE, RED][team_]; board(Rect2(m.x - 572, m.y - 316, 1144, 632), 12)
+	for t in 2: var q := Rect2(m.x - 548 + t * 190, m.y - 290, 180, 52); draw_rect(q, [BLUE, RED][t] if t == team_ else Color("dfe8f4")); say(["BLUE", "RED"][t], q.get_center(), 36, WHITE if t == team_ else NAVY)
+	var x := Rect2(m.x + 436, m.y - 290, 112, 48); draw_rect(x, NAVY); say("BACK", x.get_center(), 28, WHITE); var a := people()
+	for i in 11:
+		var q := team_row(i); var p: int = a[i][0]; var l: int = a[i][1]; var d: PackedStringArray = play.men.card(team_, p, l); var on := i == line; if on: draw_rect(q, NAVY)
+		elif i % 2 == 0: draw_rect(q, Color("e6edf6"))
+		var k := WHITE if on else NAVY; var y := q.position.y + 21; draw_rect(Rect2(q.position, Vector2(46, 42)), c); say(str(shirt(team_, p, l)), Vector2(q.position.x + 23, y), 27, WHITE); say(SHORT[p], Vector2(q.position.x + 72, y), 22, YELLOW if on else c); say(d[0], Vector2(q.position.x + 98, y), 25, k, -1); say(LANDS.get(d[1], d[1]), Vector2(q.position.x + 478, y), 21, k, 1); say(d[6], Vector2(q.end.x - 26, y), 28, YELLOW if on else c)
+	# the one who is chosen
+	var p: int = a[line][0]; var l: int = a[line][1]; var d: PackedStringArray = play.men.card(team_, p, l); var o := Vector2(m.x + 34, m.y - 222); draw_rect(Rect2(o, Vector2(514, 124)), c); say(str(shirt(team_, p, l)), o + Vector2(54, 62), 68, WHITE); say(d[6], o + Vector2(470, 50), 52, YELLOW); say("ALL IN ALL", o + Vector2(470, 80), 13, WHITE)
+	say(d[0], o + Vector2(108, 26), 28, WHITE, -1); say("%s - %s" % [PLACES[p], "FIRST LINE" if l == 0 else "SECOND LINE"] if p else PLACES[p], o + Vector2(108, 54), 19, WHITE, -1); say("%s - AGE %s" % [d[1], d[5]], o + Vector2(108, 78), 19, WHITE, -1); say("%s CM - %s KG - %s" % [d[2], d[3], ("CATCHES LEFT" if p == 0 else ("SHOOTS RIGHT" if d[4] == "R" else "SHOOTS LEFT"))], o + Vector2(108, 102), 19, WHITE, -1)
+	for i in range(7, d.size()):
+		var y := o.y + 146 + (i - 7) * 28.4; var v := int(d[i].get_slice("=", 1)); say(d[i].get_slice("=", 0), Vector2(o.x + 4, y), 23, NAVY, -1)
+		for k in 6: draw_rect(Rect2(o.x + 246 + k * 38, y - 9, 34, 18), (c if v < 5 else Color("e0a500")) if k < v else Color("d3dcE8"))
+		say(str(v), Vector2(o.x + 500, y), 25, NAVY, 1)
+
+# while the machine is out
+func hint() -> void:
+	if int(clock * 1.4) % 4 == 3: return
+	var q := Rect2(size.x / 2 - 190, size.y - 66, 380, 40); draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); say("PRESS FOR THE NUMBERS", q.get_center(), 25, NAVY)
+# who sits in the box, and for how long: beside the score, on the side of his team
+func chips(r: Object, wide: float) -> void:
+	var s: PackedInt32Array = r.serving(); var n := [0, 0]
+	for k in range(0, s.size(), 4):
+		var t: int = r.team(s[k]); var w := 176.0; var x: float = size.x / 2 - wide - 14 - w if t == 0 else size.x / 2 + wide + 14; var q := Rect2(x, 14 + n[t] * 44, w, 38); n[t] += 1; var c: Color = [BLUE, RED][t]; var last: bool = s[k + 2] <= 5 and int(clock * 4.0) % 2 == 0
+		draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); draw_rect(Rect2(q.position, Vector2(80, 38)), c); say(str(shirt(t, r.role(s[k]), r.line(s[k]))), q.position + Vector2(40, 19), 27, WHITE); say("%d:%02d" % [s[k + 2] / 60, s[k + 2] % 60], q.position + Vector2(128, 19), 29, c if last else NAVY)
+	if s.is_empty() or r.on_ice(0) == r.on_ice(1): return
+	var q := Rect2(size.x / 2 - 58, 104, 116, 30); if show_ > 0.0 or strip_t > 0.0 or speed_t > 0.0 or r.drawing(): return
+	draw_rect(q.grow(3), NAVY); draw_rect(q, YELLOW); say("%d ON %d" % [r.on_ice(0), r.on_ice(1)], q.get_center(), 25, NAVY)
 
 # the match on one sheet: score, numbers, and who scored when
 func paper(r: Object) -> void:
@@ -243,7 +325,7 @@ func paper(r: Object) -> void:
 		say("GOALS", Vector2(left, y + 106), 24, [BLUE, RED][t], int(s)); if mine.is_empty(): say("NONE", Vector2(left, y + 136), 23, Color("7b8798"), int(s))
 		for k in mine.slice(maxi(0, mine.size() - 11)): var len_: int = r.length() if g[k + 1] < 4 else mini(r.length(), 300); var at: int = len_ - g[k + 2]; say("%s  %d:%02d  %s" % [["", "1ST", "2ND", "3RD", "OT"][clampi(g[k + 1], 1, 4)], at / 60, at % 60, number(t, g[k + 3], g[k + 4])], Vector2(left, y + 136 + n * 29), 23, NAVY, int(s)); n += 1
 	var all := maxi(a[6] + b[6], 1); var i := 0
-	for l in [["SHOTS ON GOAL", str(a[0]), str(b[0])], ["SAVES", str(a[1]), str(b[1])], ["FACE-OFFS WON", str(a[2]), str(b[2])], ["CHECKS", str(a[3]), str(b[3])], ["PASSES", "%d%%" % (a[5] * 100 / maxi(a[4], 1)), "%d%%" % (b[5] * 100 / maxi(b[4], 1))], ["TIME IN ATTACK", "%d%%" % (a[6] * 100 / all), "%d%%" % (b[6] * 100 / all)]]:
-		var h := y + 222 + i * 38; if i % 2 == 0: draw_rect(Rect2(x - 238, h - 17, 476, 36), Color("dfe8f4"))
+	for l in [["SHOTS ON GOAL", str(a[0]), str(b[0])], ["SAVES", str(a[1]), str(b[1])], ["FACE-OFFS WON", str(a[2]), str(b[2])], ["CHECKS", str(a[3]), str(b[3])], ["PASSES", "%d%%" % (a[5] * 100 / maxi(a[4], 1)), "%d%%" % (b[5] * 100 / maxi(b[4], 1))], ["TIME IN ATTACK", "%d%%" % (a[6] * 100 / all), "%d%%" % (b[6] * 100 / all)], ["PENALTIES", str(r.fouls(0)), str(r.fouls(1))], ["POWER-PLAY GOALS", str(r.power_goals(0)), str(r.power_goals(1))]]:
+		var h := y + 214 + i * 32; if i % 2 == 0: draw_rect(Rect2(x - 238, h - 15, 476, 31), Color("dfe8f4"))
 		say(l[0], Vector2(x, h), 25, NAVY); say(l[1], Vector2(x - 222, h), 28, BLUE, -1); say(l[2], Vector2(x + 222, h), 28, RED, 1); i += 1
 	if ready_ > 1.0 and int(clock * 2.0) % 3 != 0: var w := 470.0; var k := Rect2(x - w / 2, q.end.y - 66, w, 40); draw_rect(k, BLUE); say(("PRESS FOR A NEW MATCH" if over else ("PRESS FOR OVERTIME" if r.period() == 3 else "PRESS FOR THE NEXT PERIOD")), k.get_center(), 27, WHITE)

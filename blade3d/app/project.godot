@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Rink 3D"
-config/version="0.6"
+config/version="0.7"
 config/quit_on_go_back=false
 config/icon="res://icon.png"
 run/main_scene="res://main.tscn"
@@ -24,5 +24,34 @@ anti_aliasing/quality/msaa_3d=2
 textures/vram_compression/import_etc2_astc=true
 textures/default_filters/anisotropic_filtering_level=3
 
+[shader_globals]
+house={
+"type": "float",
+"value": 1.0
+}
+lamps={
+"type": "float",
+"value": 1.0
+}
+beam_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+beam_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+beam_col={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+shadow={
+"type": "float",
+"value": 1.0
+}
+alarm={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 [input_devices]
 pointing/emulate_mouse_from_touch=true

@@ -3,23 +3,47 @@ extends "res://try.gd"
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var n := 0
 	for w in a.slice(1):
-		var q: PackedStringArray = w.split(":"); hud.set_ = {"touch": 0, "swap": false, "sound": false, "eight": true, "view": int(q[1]), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0}; play.view = int(q[1]); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.paused = false; hud.menu = false; play.begin(); r.look_on(true)
+		var q: PackedStringArray = w.split(":"); hud.set_ = {"touch": 0, "swap": false, "sound": false, "eight": true, "view": int(q[1]), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true}; play.view = int(q[1]); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.paused = false; hud.menu = false; play.begin(); r.look_on(true)
 		for i in int(q[2]):
 			r.run(1.0 / 60.0, Vector2.ZERO, 0)
 			if r.stage() == 1: r.go_on()
 		r.news(); play.settle(); var p: Vector3 = r.puck().origin; play.focus = Vector2(clampf(p.x, -23, 23), clampf(p.z, -6, 6)); var do_ := q[4] if q.size() > 4 else ""
 		match do_:
-			"goal": r.set_score(2, 12); hud.strip = "BLUE GOAL: NO. 24   HELP: NO. 9, NO. 17"; hud.strip_t = 9.0; hud.banner = "GOAL!"; hud.show_ = 2.2; play.crowd.rise(0, 1.0, 5.0); play.crowd.snaps = 40.0; await wait(40)
+			"goal": play.show_t = 4.2; play.show_x = 20.0; play.beacon.fire(20.0); r.set_score(2, 12); hud.strip = "BLUE GOAL: NO. 24   HELP: NO. 9, NO. 17"; hud.strip_t = 9.0; hud.banner = "GOAL!"; hud.show_ = 2.2; play.crowd.rise(0, 1.0, 5.0); play.crowd.snaps = 40.0; await wait(40)
 			"glass": play.burst(Vector3(20.0, 1.9, -12.9)); await wait(int(q[5]))
 			"sheet", "cup": while r.stage() == 0: r.run(1.0, Vector2.ZERO, 0)
 			"over": while r.stage() < 2: r.run(1.0, Vector2.ZERO, 0); if r.stage() == 1: r.go_on()
+			"interval": while r.stage() == 0: r.run(1.0, Vector2.ZERO, 0)
+			"change":
+				r.change_now(2 if r.you() == 1 else 1); for i in int(q[5]): r.run(1.0 / 60.0, Vector2.ZERO, 0); play.r.news(); if i > int(q[5]) - 12: await wait(1)
+			"hats":
+				play.hats_now(); hud.banner = "HAT TRICK!"; hud.show_ = 3.0; await wait(int(q[5]))
 			"menu": hud.open(true)
+			"dull": main.shine(false); await wait(4)
+			"ref", "box": # so long after the next whistle, close to the man in stripes; or beside the one who climbs into the box
+				var who: int = r.count(); if do_ == "box": who = 7; r.accuse(7, 3); r.give(7)
+				for i in 4000:
+					if r.paused() if do_ == "ref" else r.act(7).begins_with("Vault"): break
+					r.run(1.0 / 60.0, Vector2.ZERO, 0); r.news()
+				for i in int(q[5]): r.run(1.0 / 60.0, Vector2.ZERO, 0); play.r.news()
+				await wait(4); print(do_, " ", q[5], " ", r.act(who), " ", r.place(who).origin, " puck ", r.puck().origin, " drawing ", r.drawing(), " paused ", r.paused()); var o_: Vector3 = r.place(who).origin; main.looking = true; main.tour = false; main.pos = o_ + (Vector3(-3.6 * signf(o_.x), 2.3, -3.6 * signf(o_.z)) if do_ == "ref" else Vector3(3.2, 2.6, -4.2)); var d_: Vector3 = (o_ + Vector3(0, 0.8, 0) - main.pos).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = 48.0; await wait(6)
+			"skate": await wait(int(q[5])); play.paused = true
+			"near": # man number n from the front
+				var u: Transform3D = r.place(int(q[5])); var e_ := u * Vector3(0.5, 1.5, 3.4); main.looking = true; main.tour = false; main.pos = e_; var d_: Vector3 = (u * Vector3(0, 0.75, 0.5) - e_).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = 42.0; await wait(6)
+			"teams": hud.open(true); hud.page = "teams"; hud.team_ = int(q[5]) / 100; hud.line = int(q[5]) % 100
+			"lab":
+				hud.lab.open(true); hud.lab.page = int(q[5]); hud.set_.touch = 0
+				for w_ in q[6].split(","): if "=" in w_: main.tune.read(w_)
+				main.tune.use(); hud.lab.small_ = q.size() > 7; await wait(20)
 			"match": hud.open(true); hud.choose(2, 1)
 		if do_ == "sheet": hud.summary(true); await wait(70)
+		if do_ == "interval":
+			r.news(); play.recess(true); play.after = 5.0; while play.interval.shot < int(q[5]) or play.interval.t < float(q[6]): play.interval._process(1.0 / 20.0)
 		if do_ == "over":
 			hud.show_ = 0.0; for i in int(q[5]): r.run(1.0 / 60.0, Vector2.ZERO, 0); r.news(); play.aftermath(1.0 / 60.0)
 			hud.ready_ = 2.0
-		await wait(8)
+		if do_ != "lab": main.tune.standard(); main.tune.use(); hud.lab.on = false
+		await wait(3 if do_ == "interval" else 8)
 		if q.size() > 3 and q[3] != "": var v := q[3].split_floats(","); main.looking = true; main.tour = false; main.pos = Vector3(v[0], v[1], v[2]); var d: Vector3 = (Vector3(v[3], v[4], v[5]) - main.pos).normalized(); main.yaw = atan2(-d.x, -d.z); main.pitch = asin(d.y); main.fov = v[6]; await wait(6)
 		await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s%d.png" % [a[0], n]); main.looking = false; n += 1
 	quit()

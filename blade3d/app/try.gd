@@ -1,24 +1,30 @@
 extends SceneTree
 # plays by touching the screen, as a hand would, and looks whether the right things come of it: godot -s try.gd -- OUT W
-var main: Node; var play: Node3D; var hud: Control; var r: Object; var good := 0; var bad := 0; var out := ""
+var main: Node; var play: Node3D; var hud: Control; var r: Object; var good := 0; var bad := 0; var out := ""; var was_ := {}
 func check(what: String, ok: bool) -> void:
 	if out == "+": print(Time.get_ticks_msec(), " ", what)
 	if ok: good += 1
 	else: bad += 1; print("NOT RIGHT: ", what)
-func finger(i: int, at: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = at * root.get_final_transform(); e.position = root.get_final_transform() * at; e.pressed = on; Input.parse_input_event(e)
-func slide(i: int, at: Vector2) -> void: var e := InputEventScreenDrag.new(); e.index = i; e.position = root.get_final_transform() * at; Input.parse_input_event(e)
-func wait(n: int) -> void: for i in n: await process_frame
+func finger(i: int, at: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = at * root.get_final_transform(); e.position = root.get_final_transform() * at; e.pressed = on; was_[i] = e.position; Input.parse_input_event(e)
+func slide(i: int, at: Vector2) -> void: var e := InputEventScreenDrag.new(); e.index = i; e.position = root.get_final_transform() * at; e.relative = e.position - was_.get(i, e.position); was_[i] = e.position; Input.parse_input_event(e)
+# long waits are not painted, only played
+func blind(on: bool) -> void: RenderingServer.render_loop_enabled = not (on and out == "-")
+func wait(n: int) -> void:
+	blind(n >= 40); for i in n: await process_frame
+	blind(false)
 func until(f: Callable, n: int) -> void:
+	blind(true)
 	for i in n:
-		if f.call(): return
+		if f.call(): break
 		await process_frame
+	blind(false)
 func pic(n: String) -> void:
 	if out in ["-", "+"]: return
 	await wait(1); await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s_%s.png" % [out, n])
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h"] else [1, 1]; play.begin(); await wait(2)
-	var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h"] else 3)); await pic("start")
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l"] else [1, 1]; play.begin(); await wait(2)
+	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l"] else 3)); await pic("start")
 	if part == "a":
 		# up the ice with the thumb
 		finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); var x0: float = r.place(0).origin.x; await wait(30); check("up is up the ice", r.place(r.you()).origin.x > x0 + 1.0); await until(func(): return r.holder() == r.you(), 60)
@@ -40,7 +46,7 @@ func _initialize() -> void:
 		r.put(0, Vector2(-10, 3), 0.0, Vector2(11, 0)); await wait(2); slide(0, Vector2(200, z.y - 110)); await wait(14); check("a hockey stop", r.act(0) == "Stop"); await pic("stop"); finger(0, Vector2.ZERO, false)
 	if part == "c":
 		# the other cameras
-		for v in [1, 2]: finger(3, Vector2(80, 40), true); finger(3, Vector2(80, 40), false); await wait(25); check("camera %d" % v, play.view == v); await pic("cam%d" % v)
+		for v in [1, 2, 3]: finger(3, Vector2(80, 40), true); finger(3, Vector2(80, 40), false); await wait(25); check("camera %d" % v, play.view == v); await pic("cam%d" % v)
 		finger(3, Vector2(80, 40), true); finger(3, Vector2(80, 40), false); await wait(2); check("and round again", play.view == 0)
 		# menu
 		finger(3, hud.corner().get_center(), true); finger(3, hud.corner().get_center(), false); await wait(3); check("the menu opens and time stands", hud.menu and play.paused); await pic("menu"); var p: Rect2 = hud.panel()
@@ -68,6 +74,17 @@ func _initialize() -> void:
 			if n: r.restart(); await wait(2)
 			await until(land, 240); finger(1, s[1][0], true); await wait(3); finger(1, s[1][0], false); await until(func(): return not r.drawing(), 60); won += int(r.puck_speed().x < 0.0 and not r.drawing())
 		check("pressing in time wins face-offs", won >= 2); print("went for: won ", won, " of 5 face-offs"); await pic("won"); finger(0, Vector2.ZERO, false)
+	if part == "i":
+		# the referee and his rules, all from the screen: a foul, the box, the man back; offside; a penalty shot
+		finger(3, hud.corner().get_center(), true); finger(3, hud.corner().get_center(), false); await wait(3); hud.choose(2, 1); var tap := func(key: String) -> void:
+			for i in hud.rows.size(): if hud.rows[i][0] == key: var at: Vector2 = hud.panel().position + Vector2(300, 88 + i * 48 + 24); finger(4, at, true); finger(4, at, false); break
+			await wait(2)
+		check("the page fits", hud.panel().end.y < z.y and hud.panel().position.y > 0.0); await pic("rules"); for k in ["fouls", "offside", "icing"]: await tap.call(k); check(k + " off", not hud.set_[k]); await tap.call(k); check(k + " on again", hud.set_[k])
+		hud.open(false); play.begin(); await wait(3); check("the referee is there", play.men.official.size() > 0 and play.men.official.node.visible); await until(func(): return not r.drawing(), 400)
+		r.accuse(8, 7); check("his arm goes up", r.arm_up()); await until(func(): return r.called().x == 7, 900); check("tripping", r.called() == Vector2i(7, 8) and hud.banner == "TRIPPING"); await wait(80); check("the camera looks at him", play.close() and main.cam.position.distance_to(r.place(r.count()).origin) < 6.0); await pic("sign")
+		await until(func(): return r.drawing(), 600); check("a man less, in the box", r.on_ice(1) == 4 and r.serving().size() == 4 and r.act(8) == "Boxed"); await pic("less"); await until(func(): return not r.drawing(), 400); var left: int = r.serving()[2]; await wait(130); check("his time runs", r.serving().is_empty() or r.serving()[2] < left)
+		play.begin(); await wait(2); await until(func(): return not r.drawing(), 400); r.alone_now(4); await until(func(): return r.alone() >= 0 and not r.paused(), 700); check("a penalty shot, and it is yours", r.alone() == 4 and r.you() == 4 and r.holder() == 4); await pic("alone"); finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); await wait(60); check("he skates", r.speed(4) > 4.0); await until(func(): return r.place(4).origin.x > 19.0, 200); finger(2, s[2][0], true); await wait(10); finger(2, s[2][0], false); finger(0, Vector2.ZERO, false); await until(func(): return r.alone() < 0, 700); check("and the match goes on", r.alone() < 0)
+		check("limbs reach", r.stuck_limbs() < 0.25)
 	if part == "f":
 		var home := true; var most := 0.0; var t0 := Time.get_ticks_usec()
 		for i in 420:
@@ -87,7 +104,8 @@ func _initialize() -> void:
 			r.set_score(1 if n < 2 else 2, 1); for i in 400: if r.drawing(): r.run(1.0 / 60.0, Vector2.ZERO, 0)
 			r.set_clock(0.4); await until(func(): return r.stage() > 0, 200); check("siren %d" % n, r.stage() == (2 if n == 2 else 1)); await wait(20); if n == 0: await pic("siren")
 			if n < 2:
-				await until(func(): return hud.sheet, 260); check("the sheet comes", hud.sheet); await wait(70); await pic("sheet%d" % n); await tap.call(); await wait(4); check("the next period", r.period() == n + 2 and r.stage() == 0 and not hud.sheet and r.clock() > 119.0)
+				await until(func(): return play.scene, 260); check("the machine comes out", play.scene and play.interval.visible and not hud.sheet and not play.men.men[0].node.visible); await wait(200); check("and drives", play.interval.s > 5.0); if n == 0: await pic("machine")
+				await tap.call(); await wait(2); check("the sheet comes", hud.sheet); await wait(70); await pic("sheet%d" % n); await tap.call(); await wait(4); check("the next period", r.period() == n + 2 and r.stage() == 0 and not hud.sheet and r.clock() > 119.0 and not play.scene and play.men.men[0].node.visible)
 				if n == 0: await wait(3); check("the other side of the rink", play.steer(Vector2(0, -1)).dot(up) < -0.9 and signf(main.cam.position.x) != signf(from)); await pic("second")
 				else: check("and round again", play.steer(Vector2(0, -1)).dot(up) > 0.9)
 		if part == "g": print(good, " right, ", bad, " not"); quit(1 if bad else 0); return
@@ -103,4 +121,55 @@ func _initialize() -> void:
 				did = did or r.act(11).begins_with("Save") or r.act(11) == "Hold"; if i == 28 - n * 3: await pic("save%d" % n)
 			finger(0, Vector2.ZERO, false); await wait(1); saves += int(did)
 		check("he goes for the puck", saves >= 4); print("went for ", saves, " of 6; score ", r.score(0), ":", r.score(1))
+	if part == "j":
+		# the debug mode: everything with a finger
+		var tap := func(at: Vector2): finger(3, at, true); await wait(1); finger(3, at, false); await wait(1)
+		var tune: Node = main.tune; var lab: RefCounted = hud.lab; DirAccess.remove_absolute(ProjectSettings.globalize_path("user://tuning.txt")); tune.standard(); tune.use(); tune.folders = [OS.get_user_data_dir()]; var first: String = tune.write(0); var pos: Vector3 = main.cam.position
+		await tap.call(hud.corner().get_center()); var rows := []; for q in hud.rows: rows.append(q[0])
+		await tap.call(Vector2(z.x / 2, hud.panel().position.y + 88 + 48 * (rows.find("lab") + 0.5))); check("the debug mode opens and the game goes on", lab.on and not hud.menu and not play.paused); await pic("debug")
+		check("opening it changes nothing", tune.write(0) == first and tune.lens == null)
+		# every slider to both ends and back to its standard by its number
+		for p in 5:
+			await tap.call(lab.box().position + Vector2(48 + p * 80, 40)); check("page %d" % p, lab.page == p); var n: Array = lab.names()
+			for i in n.size():
+				if n[i] == "view": continue
+				var q: Array = tune.LIST[n[i]]; var g: Rect2 = lab.track(lab.row(i)); finger(3, Vector2(g.position.x + g.size.x * 0.5, g.get_center().y), true); await wait(1); slide(3, Vector2(g.end.x + 300, g.get_center().y)); await wait(1); var most: bool = is_equal_approx(tune.v[n[i]], q[3]); slide(3, Vector2(g.position.x - 200, g.get_center().y)); await wait(1); var least: bool = is_equal_approx(tune.v[n[i]], q[2]); finger(3, Vector2.ZERO, false); await wait(1)
+				await tap.call(Vector2(lab.row(i).end.x - 24, g.get_center().y)); var up_: bool = tune.v[n[i]] > q[2]; await tap.call(Vector2(lab.row(i).end.x - 30, lab.row(i).position.y + 6)); check("slider %s %s %s %s" % [n[i], most, least, up_], most and least and up_ and is_equal_approx(tune.v[n[i]], q[4]))
+			check("no knob outside the board", lab.row(n.size() - 1).end.y < lab.foot(0).position.y)
+		check("all back to the standard", tune.write(0) == first)
+		# point of view, freeze, and turning the camera with a finger on the picture
+		await tap.call(lab.box().position + Vector2(48, 40)); for k in 7: await tap.call(Vector2(lab.row(0).end.x - 24, lab.track(lab.row(0)).get_center().y)); await wait(3); check("view %d" % k, play.view == (k + 1) % 7 and main.cam.position.is_finite())
+		await tap.call(lab.foot(0).get_center()); check("frozen", play.paused); finger(3, Vector2(300, 300), true); await wait(1); slide(3, Vector2(200, 300)); await wait(1); finger(3, Vector2(200, 300), false); await wait(3); check("the finger turns the camera", absf(tune.v.turn) > 10.0); await pic("turned"); await tap.call(lab.foot(0).get_center()); check("and goes on", not play.paused)
+		# other values, saved, changed, read again
+		tune.v.dof = 0.6; tune.v.lines = 0.4; tune.v.mirror = 1.5; tune.v.far = 1.2; tune.use(); await wait(5); await pic("lens"); check("the lens is there", tune.lens.visible); hud.set_.view = 3; play.view = 3; await tap.call(lab.box().position + Vector2(448, 40)); check("page file", lab.page == 5); await pic("file"); var want: String = tune.write(3)
+		await tap.call(lab.row(0).get_center()); check("saved", FileAccess.get_file_as_string("user://tuning.txt") == want); await tap.call(lab.row(1).get_center()); check("exported " + lab.said, lab.said.begins_with("WRITTEN")); var file: String = lab.said.trim_prefix("WRITTEN: "); if FileAccess.file_exists(file): check("the same text", FileAccess.get_file_as_string(file) == want)
+		await tap.call(lab.row(3).get_center()); check("copied", lab.said.begins_with("COPIED")); var clip := DisplayServer.clipboard_get(); check("copy is whole", clip == want)
+		await tap.call(lab.row(5).get_center()); check("asks first", tune.v.dof > 0.5); await tap.call(lab.row(5).get_center()); check("standard again", tune.v.dof == 0.0 and tune.v.lines == 1.0); play.view = 0; hud.set_.view = 0
+		await tap.call(lab.row(4).get_center()); check("pasted", tune.v.dof == 0.6 and tune.v.lines == 0.4 and play.view == 3 and lab.said.begins_with("TAKEN"))
+		DisplayServer.clipboard_set("hello\nfar = nan\nzoom = 99\nmirror = x\nview = MOON"); lab.take(DisplayServer.clipboard_get(), "none"); check("nonsense does no harm", tune.v.zoom == 3.0 and tune.v.far == 1.2 and tune.v.mirror == 1.5); lab.take("hello", "NONE"); check("and is said", lab.said == "NONE")
+		if FileAccess.file_exists(file): lab.chosen(true, PackedStringArray([file])); check("the file is read", tune.write(play.view) == want); DirAccess.remove_absolute(file)
+		lab.chosen(true, PackedStringArray(["/nowhere.txt"])); check("no such file", lab.said.contains("READ")); lab.chosen(false, PackedStringArray()); check("nothing chosen", lab.said == "NO FILE CHOSEN.")
+		# as at the next start
+		tune.standard(); tune.start(main); check("the next start has them", tune.write(3) == want); await tap.call(lab.foot(1).get_center()); check("hidden", lab.small_ and hud.touch_on()); await pic("hidden"); await tap.call(lab.box().get_center()); check("and back", not lab.small_); await tap.call(lab.foot(2).get_center()); check("closed", not lab.on); DirAccess.remove_absolute(ProjectSettings.globalize_path("user://tuning.txt")); tune.standard(); tune.use()
+	if part == "k":
+		# both teams on paper
+		var tap := func(at: Vector2): finger(3, at, true); await wait(1); finger(3, at, false); await wait(1)
+		await tap.call(hud.corner().get_center()); var rows := []; for q in hud.rows: rows.append(q[0])
+		await tap.call(Vector2(z.x / 2, hud.panel().position.y + 88 + 48 * (rows.find("teams") + 0.5))); check("the teams", hud.menu and hud.page == "teams"); var seen := {}
+		for t in 2:
+			await tap.call(Vector2(z.x / 2 - 458 + t * 190, z.y / 2 - 266)); check("team %d" % t, hud.team_ == t)
+			for i in 11: await tap.call(hud.team_row(i).get_center()); var a: Array = hud.people()[i]; var c: PackedStringArray = play.men.card(t, a[0], a[1]); seen[c[0]] = hud.shirt(t, a[0], a[1]); if hud.line != i or c.size() != (16 if a[0] == 0 else 19): check("player %d" % i, false)
+			await pic("team%d" % t)
+		check("22 players", seen.size() == 22); await tap.call(Vector2(z.x / 2 + 490, z.y / 2 - 266)); check("back in the menu", hud.menu and hud.page == ""); await tap.call(hud.corner().get_center()); check("shut", not hud.menu)
+	if part == "l":
+		# the camera on the cables, half a minute (not painted, only worked out): never through the roof or the ice, never a jerk
+		RenderingServer.render_loop_enabled = false; main.tune.v.shake = 0.0
+		for v in [3, 4, 6]:
+			play.view = v; hud.set_.view = v; await wait(3); RenderingServer.render_loop_enabled = false; r.look_on(true); var was: Vector3 = main.cam.position; var speed := Vector3.ZERO; var top := 0.0; var jerk := 0.0; var low := 99.0; var out_ := 0.0; var turn := 0.0; var way: Vector3 = -main.cam.global_transform.basis.z
+			for i in (1800 if v == 3 else 400):
+				await process_frame; var p: Vector3 = main.cam.position; var s_ := (p - was) * 60.0; var w: Vector3 = -main.cam.global_transform.basis.z
+				if i > 2: jerk = maxf(jerk, (s_ - speed).length())
+				turn = maxf(turn, rad_to_deg(way.angle_to(w))); top = maxf(top, s_.length()); low = minf(low, p.y); out_ = maxf(out_, absf(p.x)); was = p; speed = s_; way = w
+			print("view %d: right, fastest %.1f m/s, change in a frame %.2f m/s, lowest %.1f m, furthest %.1f m, turns %.1f deg a frame" % [v, top, jerk, low, out_, turn]); if v == 3: check("a quiet flight", top < 18.0 and jerk < 1.5 and low > 2.2 and out_ < 36.0 and turn < 3.0)
+		RenderingServer.render_loop_enabled = true; r.look_on(false); play.view = 3; hud.set_.view = 3; await wait(20); var a_: Vector3 = -main.cam.global_transform.basis.z; var s2: Vector2 = play.steer(Vector2(0, -1)); check("up is away from the camera", s2.normalized().dot(Vector2(a_.x, a_.z).normalized()) > 0.95); play.view = 0; hud.set_.view = 0; check("as ever in the first view", play.steer(Vector2(0, -1)).dot(Vector2(play.way(), 0)) > 0.99)
 	print(good, " right, ", bad, " not"); quit(1 if bad else 0)

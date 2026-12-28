@@ -2,7 +2,7 @@ extends SceneTree
 # pictures of one skater doing things: godot -s sheet.gd -- OUT what...
 var a: Node; var r: Object; var men: Node3D; var cam: Camera3D; var puck: MeshInstance3D
 const D := 1.0 / 60.0
-const MOVES := {"Hit": 24, "Grab": 30, "Tug": 40, "Held": 40, "Spin": 32, "Boards": 94, "Over": 166, "Vault": 32, "Heels": 140, "Fast": 40, "Hurt": 240, "Recoil": 24, "Swat": 18, "Joy": 60, "Cup": 40, "Limber": 49, "Backhand": 24, "Wobble": 40}
+const MOVES := {"Hit": 24, "Grab": 30, "Tug": 40, "Held": 40, "Spin": 32, "Boards": 94, "Over": 166, "Vault": 72, "Heels": 140, "Fast": 40, "Hurt": 240, "Recoil": 24, "Swat": 18, "Joy": 60, "Cup": 40, "Limber": 49, "Backhand": 24, "Wobble": 40}
 func say(what: String) -> Array: # stick, buttons by tick, how many ticks, every how many a picture, from where, start speed, has puck
 	var u := Vector2(1, 0); var z := Vector2.ZERO
 	match what:
@@ -27,6 +27,7 @@ func say(what: String) -> Array: # stick, buttons by tick, how many ticks, every
 		"stand": return [func(_t): return [z, 0], 40, 4, 0.5, 0.0, true, 20]
 		"kready": return [func(_t): return [z, 0], 60, 6, 0.35, 0.0, false, 0]
 		"draw": return [func(_t): return [z, 0], 60, 6, 0.9, 0.0, false, 0]
+	if what.begins_with("sign"): return [func(_t): return [z, 0], 120, 12, float(what.get_slice("@", 1)) if "@" in what else 0.35, 0.0, false, 0]
 	var mv := what.get_slice("@", 0).split(":"); if MOVES.has(mv[0]): var l: int = MOVES[mv[0]]; return [func(_t): return [z, 0], l, maxi(1, ceili(l / 10.0)), float(what.get_slice("@", 1)) if "@" in what else 0.7, 0.0, false, 0]
 	if what[0] == "k": return [func(_t): return [z, 0], 40, 4, float(what.get_slice("@", 1)) if "@" in what else 0.35, 0.0, false, 0]
 	return []
@@ -42,10 +43,11 @@ func _initialize() -> void:
 	for w in args.slice(1):
 		var s := say(w); var mv: PackedStringArray = w.get_slice("@", 0).split(":"); var mine: bool = MOVES.has(mv[0])
 		if w[0] == "k" or mv[0] == "Limber": r.teams(0, 0, true)
-		elif w == "draw": r.teams(1, 1, true)
+		elif w == "draw" or mv[0] == "sign": r.teams(5, 5, true)
 		else: r.start(0, 0)
-		men.fill(r); var back := w == "back"; if w[0] != "k" and w != "draw": r.put(0, Vector2(-16 if back else -8, 0), 0.0, Vector2(s[4], 0)); if s[5]: r.give(0)
-		elif w != "draw": r.give(-1)
+		men.fill(r); var back := w == "back"; if mv[0] == "sign": r.sign(int(mv[1]), Vector2(-14, 7), 0.0)
+		elif w[0] != "k" and w != "draw": r.put(0, Vector2(-16 if back else -8, 0), 0.0, Vector2(s[4], 0)); if s[5]: r.give(0)
+		elif w != "draw" and mv[0] != "sign": r.give(-1)
 		if w == "stand": pass
 		for t in s[6]: r.run(D, Vector2(1, 0) if s[4] > 0 else (Vector2(-1, 0) if back else Vector2.ZERO), 0)
 		if w[0] == "k":
@@ -60,7 +62,7 @@ func _initialize() -> void:
 		for t in s[1]:
 			var q: Array = s[0].call(t); r.run(D, q[0], q[1]); worst = maxf(worst, r.stuck_limbs())
 			if t % s[2] == 0 and n < 10:
-				var p: Vector3 = r.place(0).origin + Vector3(0, 0.85, 0); var az: float = s[3]; cam.position = p + Vector3(cos(az), 0.28, sin(az)) * 4.6; cam.look_at(p); cam.fov = 36.0; men.show_men(cam.position); puck.transform = r.puck(); puck.position.y += 0.022; await process_frame; await process_frame
+				var p: Vector3 = r.place(12 if mv[0] == "sign" or w == "draw" else 0).origin + Vector3(0, 0.85, 0); var az: float = s[3]; cam.position = p + Vector3(cos(az), 0.28, sin(az)) * 4.6; cam.look_at(p); cam.fov = 36.0; men.show_men(cam.position); puck.transform = r.puck(); puck.position.y += 0.022; await process_frame; await process_frame
 				var im := root.get_texture().get_image(); im.convert(Image.FORMAT_RGB8); var h := im.get_height(); im = im.get_region(Rect2i((im.get_width() - h) / 2, 0, h, h)); im.resize(320, 320, Image.INTERPOLATE_LANCZOS); sheet.blit_rect(im, Rect2i(0, 0, 320, 320), Vector2i(n % 5 * 320, n / 5 * 320)); n += 1
 		sheet.save_png("%s_%s.png" % [out, w.replace(":", "")]); print(w, " limbs short by ", snappedf(worst, 0.001))
 	quit()

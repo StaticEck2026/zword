@@ -5,20 +5,44 @@ func stick(d: Vector2) -> void: slide(0, Vector2(200, hud.size.y - 200) + d * 78
 func press(i: int, on: bool) -> void: finger(1 + i, hud.spots()[i][0], on)
 # a piece of a whole match with the computer on both sides, SEED:VIEW:FROM:TO
 func match_(part: String) -> void:
-	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.view = int(q[1]); hud.set_.view = play.view; hud.set_.touch = 2; play.house(); play.begin(); r.look_on(true)
+	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.view = int(q[1]); hud.set_.view = play.view; hud.set_.touch = 2; hud.set_.crowd = 2 if OS.has_environment("EMPTY") else 0; play.house(); play.begin(); r.look_on(true)
 	if q.size() > 4: # the end of the match, the cup, the sheet
 		while r.stage() < 2:
 			r.run(1.0 / 60.0, Vector2.ZERO, 0); if r.stage() == 1: r.go_on()
 		r.news(); play.after = 2.2
 	elif int(q[2]) > 0:
 		for i in int(q[2]): r.run(1.0 / 60.0, Vector2.ZERO, 0)
-		r.news(); play.feet = []; for i in r.count(): play.feet.append([Vector3.INF, Vector3.INF])
+		r.news(); play.feet = []; for i in r.count() + 1: play.feet.append([Vector3.INF, Vector3.INF])
 		var p: Vector3 = r.puck().origin; play.focus = Vector2(clampf(p.x, -23, 23), clampf(p.z, -6, 6))
 	for i in int(q[3]) - int(q[2]): await process_frame
 	quit()
+# the debug mode, the teams, the interval, a change of players
+func show_(part: String) -> void:
+	play.own = []; play.side = 0; play.keepers = true; play.luck = 8 if part == "5" else 22; hud.set_.crowd = 0; hud.set_.touch = 2; play.house(); play.begin(); r.look_on(true)
+	if part != "7":
+		for i in (640 if part == "5" else 900): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+		r.news(); play.settle()
+	var tap := func(at: Vector2): finger(3, at, true); await wait(2); finger(3, at, false); await wait(1)
+	var drag := func(k: String, x: float, n: int):
+		var i: int = hud.lab.names().find(k); var q: Array = main.tune.LIST[k]; var g: Rect2 = hud.lab.track(hud.lab.row(i)); var at := func(v: float) -> Vector2: return Vector2(g.position.x + 12 + inverse_lerp(q[2], q[3], v) * (g.size.x - 24), g.get_center().y)
+		var a: float = main.tune.v[k]; finger(3, at.call(a), true); for m in n: slide(3, at.call(lerpf(a, x, ease((m + 1.0) / n, -1.8)))); await wait(1)
+		finger(3, Vector2.ZERO, false); await wait(8)
+	match part:
+		"5":
+			hud.lab.open(true); await wait(30); await drag.call("turn", 70.0, 50); await drag.call("high", -5.0, 40); await drag.call("far", 0.6, 30); await tap.call(hud.lab.box().position + Vector2(128, 40)); await wait(10); await drag.call("dof", 0.8, 40); await drag.call("sharp", 3.0, 25); await tap.call(hud.lab.box().position + Vector2(208, 40)); await wait(8); await drag.call("mirror", 2.4, 40); await tap.call(hud.lab.box().position + Vector2(288, 40)); await wait(8); await drag.call("lines", 0.2, 35); await tap.call(hud.lab.box().position + Vector2(448, 40)); await wait(70)
+		"6":
+			hud.open(true); hud.page = "teams"; hud.line = 0; await wait(50); for i in 4: hud.line += 1; await wait(28)
+			hud.team_ = 1; hud.line = 2; await wait(70)
+		"7":
+			while r.stage() == 0: r.run(1.0, Vector2.ZERO, 0)
+			r.news(); play.recess(true); play.after = 5.0; await wait(330)
+		"8":
+			main.looking = true; main.tour = false; main.pos = Vector3(9.5, 2.5, -7.5); var d: Vector3 = (Vector3(5.6, 0.9, -13.0) - main.pos).normalized(); main.yaw = atan2(-d.x, -d.z); main.pitch = asin(d.y); main.fov = 48.0; hud.visible = false; await wait(10); r.change_now(2 if r.you() == 1 else 1); for i in 170: r.run(1.0 / 60.0, Vector2.ZERO, 0); r.news(); await process_frame
+	quit()
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.contains(":"): await match_(part); return
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.contains(":"): await match_(part); return
+	if part in ["5", "6", "7", "8"]: await show_(part); return
 	play.begin(); finger(0, Vector2(200, hud.size.y - 200), true)
 	var u := Vector2(0, -1); var d := Vector2(0, 1); var l := Vector2(-1, 0); var g := Vector2(1, 0); var plan := []
 	match part:

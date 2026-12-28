@@ -127,7 +127,8 @@ def rink():
     p=Part("Ice");pts=[at(t,.0) for t in ST];uv=lambda q:((q[0]+L)/(2*L),(q[1]+W)/(2*W))
     for a,b in zip(pts,pts[1:]+pts[:1]):p.quad([(0,0,0),a,b],"ice",[uv((0,0)),uv(a),uv(b)])
     p.make()
-    onbench=lambda a,b:any(inside(a%8,far(x1),far(x0)) and inside(b%8,far(x1),far(x0)) for x0,x1 in BENCH)
+    OPEN=[sorted((f(x0)%8,f(x1)%8)) for f,l in((far,BENCH),(near,BOX)) for x0,x1 in l]
+    onbench=lambda a,b:any(inside(a%8,u,v) and inside(b%8,u,v) for u,v in OPEN)
     p=Part("Boards")
     # face: yellow foot, white wall with rounded top, coloured cap
     p.sweep([(0,0,"kick"),(0,.2,"board"),(0,1.0,"cap"),(-.012,1.01,"cap"),(-.012,1.055,"cap"),(.01,1.07,"cap"),(FOOT-.01,1.07,"cap"),(FOOT+.012,1.055,"cap"),(FOOT+.012,1.0,"boardback"),(FOOT,.995,"boardback"),(FOOT,0,None)])
@@ -145,12 +146,12 @@ def rink():
     for x0,x1 in BENCH:gate(far(x0+.4),far(x0+1.2));gate(far(x1-1.2),far(x1-.4))
     for x0,x1 in BOX:gate(near((x0+x1)/2-.4),near((x0+x1)/2+.4))
     gate(right(-2),right(2),.05);p.make()
-    # the glass: higher at the ends and round the corners, none before the benches
+    # the glass: higher at the ends and round the corners, none before the benches and the penalty boxes, where they climb over
     g=Part("Glass");hi=lambda t:2.44 if .93<t%8<3.07 or 4.93<t%8<7.07 else 1.8
     posts=[]
     for k,l in((0,2*A),(1,pi*R/2),(2,2*B),(3,pi*R/2),(4,2*A),(5,pi*R/2),(6,2*B),(7,pi*R/2)):
         m=round(l/1.22);posts+=[k+i/m for i in range(m)]
-    posts=sorted(set(round(q%8,5) for q in posts+[far(x) for b in BENCH for x in b]))
+    posts=sorted(set(round(q%8,5) for q in posts+[u for o in OPEN for u in o]))
     for a,b in zip(posts,posts[1:]+[posts[0]+8]):
         if onbench(a,b):continue
         h=min(hi(a+.001),hi(b-.001));e=.004;c,d=a+e*(b-a),b-e*(b-a);sub=[c+(d-c)*i/4 for i in range(5)] if int(a)%2 else [c,d]
@@ -158,7 +159,7 @@ def rink():
             g.quad([at(u,.06,1.07),at(u,.06,1.07+h),at(v,.06,1.07+h),at(v,.06,1.07)],"glass",smooth=True)
             g.quad([at(u,.05,1.07+h),at(u,.072,1.07+h),at(v,.072,1.07+h),at(v,.05,1.07+h)],"glassedge");g.quad([at(u,.052,1.05+h),at(u,.052,1.07+h),at(v,.052,1.07+h),at(v,.052,1.05+h)],"glassedge")
     for t in posts:
-        if any(far(x1)+1e-3<t<far(x0)-1e-3 for x0,x1 in BENCH):continue
+        if any(u+1e-3<t<v-1e-3 for u,v in OPEN):continue
         (x,y),(a,b)=base(t);h=max(hi(t-.001),hi(t+.001));g.box((x+a*.065,y+b*.065,1.07+h/2),(.03,.035,h),"post",atan2(b,a)+pi/2,"d")
     g.make()
     # the net that keeps pucks out of the crowd behind the goals

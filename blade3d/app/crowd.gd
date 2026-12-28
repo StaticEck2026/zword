@@ -27,7 +27,7 @@ func _ready() -> void:
 	stars = MultiMesh.new(); stars.transform_format = MultiMesh.TRANSFORM_3D; stars.use_colors = true; var quad := QuadMesh.new(); quad.size = Vector2(1.5, 1.5); var m := ShaderMaterial.new(); m.shader = Shader.new()
 	m.shader.code = "shader_type spatial; render_mode unshaded, blend_add, depth_draw_never; void vertex(){ MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); } void fragment(){ vec2 p = abs(UV - 0.5) * 2.0; float r = length(p); float a = smoothstep(0.30, 0.0, r) + 0.9 * smoothstep(1.0, 0.0, r) * smoothstep(0.05, 0.0, min(p.x, p.y)) + 0.22 * smoothstep(0.8, 0.0, r); ALBEDO = vec3(0.92, 0.96, 1.0) * a * COLOR.r; }"
 	quad.material = m; stars.mesh = quad; stars.instance_count = 24; for i in 24: stars.set_instance_transform(i, Transform3D(Basis(), Vector3(0, -50, 0))); stars.set_instance_color(i, Color.BLACK); lit.append(0.0)
-	var o := MultiMeshInstance3D.new(); o.multimesh = stars; o.custom_aabb = AABB(Vector3(-60, -60, -42), Vector3(120, 90, 84)); add_child(o)
+	var o := MultiMeshInstance3D.new(); o.multimesh = stars; o.custom_aabb = AABB(Vector3(-60, -60, -42), Vector3(120, 90, 84)); o.layers = 2; add_child(o)
 
 # how: 0 a full house, 1 half full, 2 nobody
 func fill(how: int) -> PackedByteArray: # which seats are taken
@@ -51,7 +51,7 @@ func fill(how: int) -> PackedByteArray: # which seats are taken
 		for b in blocks:
 			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = shapes[l]; mm.instance_count = blocks[b].size(); var i := 0
 			for q in blocks[b]: mm.set_instance_transform(i, q[0]); mm.set_instance_color(i, q[1]); mm.set_instance_custom_data(i, q[2]); i += 1
-			var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.set_meta("block", true); o.visibility_range_begin = [0.0, 13.0, 27.0][l]; o.visibility_range_end = [13.0, 27.0, 0.0][l]; o.extra_cull_margin = 0.8; add_child(o)
+			var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.set_meta("block", true); o.visibility_range_begin = [0.0, 13.0, 27.0][l]; o.visibility_range_end = [13.0, 27.0, 0.0][l]; o.extra_cull_margin = 0.8; o.layers = 2; add_child(o)
 	return taken
 
 # they get wild: side 0 blue, 1 red, 2 all; how much, how long

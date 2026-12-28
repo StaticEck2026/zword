@@ -7,4 +7,6 @@ pub mod puck;
 pub mod bot;
 pub mod keeper;
 pub mod extra;
+pub mod law;
 pub mod game;
+pub mod roster;

@@ -1,14 +1,35 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_opaque;
 #include "lit.gdshaderinc"
-// the building stands upside down below; the flatter one looks at the ice, the more of it shows
+// The building stands upside down below; the flatter one looks at the ice, the more of it shows. On top of that the lamps
+// shine in it, broken by the scratches, and everybody throws his shadow.
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D wet : filter_linear, repeat_disable, hint_default_black; // when water was laid there, a 255th for a second
+uniform sampler2D frost : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D cast : filter_linear, repeat_disable, hint_default_black;
+uniform bool casts = false;
+uniform float now = 1.0;
+// from the debug mode, 1 is the standard
+uniform float mirror = 1.0; uniform float low = 1.0; uniform float sheen = 1.0; uniform float scratch = 1.0; uniform float bright = 1.0; uniform float damp = 0.0; uniform float only = 0.0;
 varying vec3 wp;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec2 uv = vec2((wp.x + 30.48) / 60.96, (wp.z + 12.95) / 25.9);
-	float edge = min(30.48 - abs(wp.x), 12.95 - abs(wp.z));
-	float l = 0.97 + 0.05 * smoothstep(0.0, 5.0, edge);
-	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	ALBEDO = texture(tex, uv).rgb * l; ALPHA = 1.0 - (0.03 + 0.40 * f);
+	float edge = min(30.48 - abs(wp.x), 12.95 - abs(wp.z)); vec3 v = normalize(CAMERA_POSITION_WORLD - wp); float nv = clamp(v.y, 0.0, 1.0);
+	float t = texture(wet, uv).r; float w = t > 0.02 ? exp(-max(now - t, 0.0) * 255.0 / 60.0) * smoothstep(0.02, 0.06, t) : 0.0; w = max(w, damp);
+	// under the lamps it is brighter than along the boards
+	vec2 q = wp.xz / vec2(30.48, 12.95); float l = mix(0.86, 0.985, exp(-dot(q, q) * 0.75)) + 0.030 * cos(wp.x * 1.1424) * cos(wp.z * 0.62) + 0.04 * smoothstep(3.0, 0.0, edge);
+	vec3 c = texture(tex, uv).rgb * l * bright * mix(vec3(1.0), vec3(0.80, 0.90, 0.98), w);
+	if (casts) {
+		vec2 s = vec2(0.0); vec2 e = vec2(1.0 / 60.96, 1.0 / 25.9) * 0.035;
+		s += texture(cast, uv).rg * 0.28 + (texture(cast, uv + e * vec2(1.0, 0.4)).rg + texture(cast, uv + e * vec2(-0.4, 1.0)).rg + texture(cast, uv + e * vec2(-1.0, -0.4)).rg + texture(cast, uv + e * vec2(0.4, -1.0)).rg) * 0.18;
+		c *= mix(vec3(1.0), vec3(0.50, 0.60, 0.78), min(s.r * shadow, 1.4)) * mix(vec3(1.0), vec3(0.76, 0.82, 0.91), s.g * shadow);
+	}
+	c = c * house + beams(wp.xz) * c;
+	// the lamps
+	vec4 f1 = texture(frost, wp.xz * 0.115); vec4 f2 = texture(frost, wp.zx * 0.37 + 0.3); vec2 lean = (f1.rg - 0.5) * 0.050 + (f2.rg - 0.5) * 0.034; lean *= scratch * (1.0 - 0.75 * w);
+	vec3 r = reflect(-v, normalize(vec3(lean.x, 1.0, lean.y))); float shine = sheen * lamps * (roof(wp, r, 0.55) * 0.55 + roof(wp, r, 1.75) * 0.20) * (0.55 + 0.45 * f1.b + 0.35 * w);
+	float fr = pow(1.0 - nv, 2.2); float back = clamp((0.115 + 0.50 * fr * low + w * (0.10 + 0.20 * fr)) * mirror, 0.0, 0.92);
+	c *= 1.0 - only;
+	ALBEDO = c + vec3(1.0, 0.985, 0.95) * shine * house / (1.0 - back); ALPHA = 1.0 - back;
 }

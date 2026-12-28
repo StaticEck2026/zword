@@ -33,7 +33,7 @@ fn game(seed: u32, ticks: usize, you: u8) -> (Game, Vec<usize>, [f32; 2], Vec<[f
     for _ in 0..ticks {
         let q = match you { 0 => bot::think(&g, g.you), 1 => Pad::default(), _ => { if d.next() < 0.05 { p.stick = V2::turned(d.next() * 6.283); } if d.next() < 0.08 { p.held = (d.next() * 8.0) as u8; } p } }; g.step(q); assert_ne!(g.men[g.you].role, 0, "nobody steers a goalkeeper"); assert_eq!(g.men[g.you].team, 0);
         for (i, m) in g.men.iter().enumerate() { assert!(m.p.x.is_finite() && m.v.len() < 30.0 && (wall(m.p).0 > 0.2 || m.outside()), "{i} left the ice {:?}", m.p); if m.role == 0 { let x = GOAL + m.p.x * m.attack(); assert!((-0.6..9.5).contains(&x) && m.p.y.abs() < 9.0, "goalkeeper away from home: {x} {:?}", m.act); } sum[i][0] += m.p.x; sum[i][1] += m.p.y; } c += 1.0;
-        let q = &g.puck; assert!(q.p.x.is_finite() && q.p.y >= 0.0 && q.p.y < 8.0 && wall(q.flat()).0 > -0.05); if let Some(h) = g.holder { had[g.men[h].team as usize] += 1.0; }
+        let q = &g.puck; assert!(q.p.x.is_finite() && q.p.y >= 0.0 && q.p.y < 8.0 && wall(q.flat()).0 > -0.05); if g.pause == 0 && g.draw == 0 { n[29] += 1; if let Some(h) = g.holder { had[g.men[h].team as usize] += 1.0; } }
         for (t, _, who) in g.told.drain(..) { let k = match t { Tell::Goal(s) => if s > 0 { 0 } else { 1 }, Tell::Shot | Tell::Slap => 2 + g.men[who].team as usize, Tell::Pass => 4 + g.men[who].team as usize, Tell::Save => 6, Tell::Caught => 7, Tell::Whistle => 8, Tell::Check => 9, Tell::Block => 10, Tell::Drop => 11, Tell::Pick => 12, Tell::Puck(Touch::Post) => 13, Tell::Poke => 14, _ => 20 }; n[k] += 1; }
     }
     for s in sum.iter_mut() { s[0] /= c; s[1] /= c; } (g, n, had, sum)
@@ -41,8 +41,8 @@ fn game(seed: u32, ticks: usize, you: u8) -> (Game, Vec<usize>, [f32; 2], Vec<[f
 #[test] fn matches() {
     for you in [0u8, 1, 2] {
         let mut n = vec![0; 30]; let mut had = [0.0; 2]; let mut last = vec![]; for r in (1..=4).map(|s| std::thread::spawn(move || game(s, 3600 * 15, you))).collect::<Vec<_>>() { let (_, a, h, sum) = r.join().unwrap(); for i in 0..30 { n[i] += a[i]; } had[0] += h[0]; had[1] += h[1]; last = sum; }
-        println!("{}: an hour. goals {}:{} shots {}:{} passes {}:{} stops {} caught {} whistles {} checks {} blocks {} face-offs {} picks {} posts {} pokes {} puck {:.0}%:{:.0}%", ["all computer", "you stand still", "you go wild"][you as usize], n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9], n[10], n[11], n[12], n[13], n[14], had[0] / 2160.0, had[1] / 2160.0);
-        if you == 1 { assert!(had[0] / 2160.0 < 60.0, "standing still must not keep the puck"); }
+        println!("{}: an hour. goals {}:{} shots {}:{} passes {}:{} stops {} caught {} whistles {} checks {} blocks {} face-offs {} picks {} posts {} pokes {} puck {:.0}%:{:.0}%", ["all computer", "you stand still", "you go wild"][you as usize], n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9], n[10], n[11], n[12], n[13], n[14], had[0] * 100.0 / n[29] as f32, had[1] * 100.0 / n[29] as f32);
+        if you == 1 { assert!(had[0] * 100.0 / (n[29] as f32) < 60.0, "standing still must not keep the puck"); }
         if you == 0 { println!("mean places {:?}", last.iter().map(|q| (q[0].round() as i32, q[1].round() as i32)).collect::<Vec<_>>()); assert!(n[0] + n[1] > 15 && n[0] + n[1] < 200, "goals"); assert!(n[2] > 100 && n[3] > 100, "shots"); assert!(n[4] > 200 && n[5] > 200, "passes"); }
     }
 }

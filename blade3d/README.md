@@ -2,7 +2,9 @@
 
 The basis of a new 3D ice hockey game: an arena and players modelled in Blender by script, rules in Rust, picture by Godot 4.
 For now: whole matches of three periods with a clock, sudden-death overtime and a cup for the winners; five skaters and a goalkeeper a side (or 4, 3, or you
-alone), two lines that change on the fly over the boards, a crowd of about 9,500 that follows the puck and jumps up at goals. Not yet: referee, penalties, offside, icing.
+alone), two lines that change on the fly over the boards, a crowd of about 9,500 that follows the puck and jumps up at goals, a referee who skates along, whistles, signals and drops the puck, offside, icing, penalties
+with the penalty box, power plays and penalty shots, an ice machine in the intervals, a red lamp and a siren at goals. 22 invented players with names, countries and
+twelve qualities each. Not yet: instant replay.
 
 How it plays: movement, turning, stopping, passing and shooting are tuned to times and distances measured in a 16-bit hockey classic
 (`rules/core/tests/feel.rs` compares them). None of its code or art is in here.
@@ -14,6 +16,13 @@ How it plays: movement, turning, stopping, passing and shooting are tuned to tim
 | C | shoot – hold for a slap shot, aim with the stick, B fakes | burst / check, one-timer while a pass is coming |
 
 Face-off: point the stick and press any button as the puck drops. Nobody steers the goalkeepers.
+
+Cameras: classic, side on, close up, a camera on cables that flies after the play; in the debug mode also through the eyes of the player, from behind the
+goalkeeper and from the referee. In the last four the stick is meant as seen by the camera.
+
+**Debug mode** (menu, DEBUG MODE): sliders for camera, lens (depth of field), ice (reflections), skate lines and light while the match goes on or is frozen.
+FILE: save it on the tablet, export it as a text file into the folder Download, open such a file, copy or paste it as text.
+**To make a text file the standard of the game for everybody, put it into `app/tuning.txt` and build the app.** What is not in the file stays as it was.
 
 Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
 
@@ -32,18 +41,19 @@ Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
 * `keeper.py` is the goalkeeper: leg pads, catching glove, blocker, mask, big stick over the same body; `gameman.py keeper` makes `app/keeper.bin`.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
   `cup.py` turns the cup.
+* `referee.py` is the man in stripes, `machine.py` the ice machine, `frost.py` the scratches in the ice (`app/frost.png`).
 * `rules/core/` is the game itself, plain Rust without Godot: skating, puck, sticks, the other players, who keep their positions (`bot.rs`), the goalkeepers (`keeper.rs`: where they stand, how fast they see a shot,
-  eleven kinds of save; what they stop is what the body covers at that moment), what surrounds the play (`extra.rs`: clock, periods, goals and helpers, line changes, what becomes of a check) and the body (`body.rs`:
-  every stance is worked out live, so that feet, hands and stick follow what the player does; `moves.rs`: the rarer moves). `cargo test --release` in there.
+  eleven kinds of save; what they stop is what the body covers at that moment), what surrounds the play (`extra.rs`: clock, periods, goals and helpers, line changes, what becomes of a check), the referee and his rules (`law.rs`), who plays and how good each one is (`roster.rs`) and the body (`body.rs`:
+  every stance is worked out live, so that feet, hands and stick follow what the player does; `moves.rs`: the rarer moves; `climb.rs`: over the boards; right-handers are worked out as in a mirror). `cargo test --release` in there.
 * `rules/` hands all that to Godot (godot-rust). godot-rust 0.5.6 does not compile for 32-bit tablets, so the app is for 64-bit ones.
 * `app/` is the Godot project: `play.gd` the game view, `hud.gd` score board, buttons and menu, `men.gd` the figures, `main.gd` the arena and
-  the look round, `crowd.gd` the people, `screen.gd` the picture on the big screen. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film, `still.gd` takes
-  single pictures out of a match, `pace.gd` measures.
+  the look round, `crowd.gd` the people, `screen.gd` the picture on the big screen, `interval.gd` the ice machine, `beacon.gd` the red lamps, `tune.gd` what can be adjusted and its text, `lab.gd` the board with the sliders, `lens.gdshader` depth of field and colours. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film, `still.gd` takes
+  single pictures out of a match, `pace.gd` measures, `poke.gd` and `poke2.gd` look for skates and sticks that stick through the boards.
 * `build.sh` does everything in a row.
 
 Good to know:
 
-* The reflection in the ice is the building itself, upside down below half-transparent ice.
+* The reflection in the ice is the building itself, upside down below half-transparent ice; how much of it shows depends on the angle, the scratches and how wet the ice is (`ice.gdshader`).
 * Godot must not simplify the meshes on import (`generate_lods=false`): it drops the points that hold the light.
 * Buttons only hear fingers with `emulate_mouse_from_touch=true`.
-* `seats.bin` is only packed because of `include_filter="*.bin"`.
+* `seats.bin` is only packed because of `include_filter="*.bin, *.txt"`.

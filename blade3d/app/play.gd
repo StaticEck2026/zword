@@ -1,6 +1,6 @@
 extends Node3D
 # The game as it is seen and heard. What happens is decided in Rust (rules/); here it gets a camera, a sound and some snow.
-const CAMS := ["CLASSIC", "SIDE ON", "CLOSE UP"]
+const CAMS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE"]
 const SIDES := [["5 ON 5", 5, 5], ["4 ON 4", 4, 4], ["3 ON 3", 3, 3], ["YOU ALONE", 1, 0]]
 const TRACKS := 2400
 var r: Object
@@ -13,6 +13,10 @@ var ring: MeshInstance3D
 var cross: MeshInstance3D
 var trail: MeshInstance3D
 var view := 0
+var tune: Node
+var line_look: ShaderMaterial
+var cable := [] # the camera on the ropes: place, speed, what it looks at, its own clock, how far round
+var held_yaw := 0.0
 var focus := Vector2.ZERO
 var lead := 0.0
 var shake := 0.0
@@ -38,11 +42,23 @@ var scene_t := 0.0
 var cup: Node3D
 var murmur: AudioStreamPlayer
 var organ := 6.0
+var scene := false # the machine is on the ice
+var interval: Node3D
+var closeup := 0.0 # the referee fills the picture
+var closed := 9.0
+var show_t := 0.0 # coloured lights after a goal
+var show_s := 0
+var show_x := 0.0
+var caps: MultiMesh
+var flying := []
+const TOP := 3.52 # upper edge of the glass behind the goals
+var beacon: Node3D
 
 func flat(code: String, size: Vector2, prio := 1) -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = PlaneMesh.new(); m.mesh.size = size; var s := ShaderMaterial.new(); s.shader = Shader.new(); s.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; " + code; s.render_priority = prio; m.material_override = s; add_child(m); return m
 
 func _ready() -> void:
+	tune = get_parent().tune
 	var layer := CanvasLayer.new(); add_child(layer); hud = Control.new(); hud.set_script(load("res://hud.gd")); hud.play = self; layer.add_child(hud)
 	if not ClassDB.class_exists("Rules"): hud.trouble = "THE RUST PART DOES NOT RUN ON THIS DEVICE"; return
 	r = ClassDB.instantiate("Rules"); men = Node3D.new(); men.set_script(load("res://men.gd")); add_child(men)
@@ -58,15 +74,15 @@ func _ready() -> void:
 	ring = flat("uniform float t; uniform float power = -1.0; uniform float hit; void fragment(){ vec2 p = UV - 0.5; float d = length(p) * 2.0; float a = atan(p.x, -p.y) / 6.28318; float w = fwidth(d); float band = smoothstep(0.76 - w, 0.76, d) * smoothstep(0.93 + w, 0.93, d); float k = fract((a + t * 0.12) * 8.0); float dash = smoothstep(0.0, 0.06, k) * smoothstep(0.70, 0.64, k); vec3 c = mix(vec3(1.0, 0.80, 0.08), vec3(1.0), hit); float al = band * dash * 0.95; if (power >= 0.0) { float on = step(fract(a + 1.0), power); c = mix(vec3(0.75, 0.80, 0.9), mix(vec3(1.0, 0.8, 0.08), vec3(0.9, 0.08, 0.12), power), on); al = band * mix(0.45, 1.0, on); } float edge = smoothstep(0.70 - w, 0.74, d) * smoothstep(0.99 + w, 0.95, d); ALBEDO = mix(vec3(0.05, 0.10, 0.28), c, clamp(al * 1.4, 0.0, 1.0)); ALPHA = max(al, edge * 0.22); }", Vector2(1.9, 1.9), 2)
 	cross = flat("uniform float t; void vertex(){ MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[2], -INV_VIEW_MATRIX[1], MODEL_MATRIX[3]); } void fragment(){ vec2 p = UV - 0.5; float d = length(p) * 2.0; float w = fwidth(d); float o = smoothstep(0.62 - w, 0.62, d) * smoothstep(0.82 + w, 0.82, d); o = max(o, smoothstep(0.17 + w, 0.17, d)); o = max(o, step(0.72, d) * step(d, 1.0) * step(min(abs(p.x), abs(p.y)), 0.03)); ALBEDO = vec3(0.92, 0.10, 0.14); ALPHA = o * 0.92; }", Vector2(0.5, 0.5), 3)
 	trail = flat("uniform float strong; void fragment(){ float s = 1.0 - UV.y; ALBEDO = vec3(0.10, 0.16, 0.34); ALPHA = strong * pow(s, 1.6) * smoothstep(0.5, 0.15, abs(UV.x - 0.5)); }", Vector2(0.16, 1.0)); trail.mesh.center_offset = Vector3(0, 0, 0.5)
-	tracks = MultiMesh.new(); tracks.transform_format = MultiMesh.TRANSFORM_3D; tracks.use_colors = true; var q := PlaneMesh.new(); q.size = Vector2(0.022, 1.0); var qm := StandardMaterial3D.new(); qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; qm.vertex_color_use_as_albedo = true; q.material = qm; tracks.mesh = q; tracks.instance_count = TRACKS
+	tracks = MultiMesh.new(); tracks.transform_format = MultiMesh.TRANSFORM_3D; tracks.use_colors = true; var q := PlaneMesh.new(); q.size = Vector2(0.022, 1.0); line_look = ShaderMaterial.new(); line_look.shader = Shader.new(); line_look.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; uniform float strong = 1.0; uniform float wide = 1.0; uniform float dark = 0.5; void vertex(){ VERTEX.x *= wide; } void fragment(){ vec3 c = dark > 0.5 ? mix(COLOR.rgb, vec3(0.010, 0.024, 0.095), dark * 2.0 - 1.0) : mix(vec3(0.97, 0.99, 1.0), COLOR.rgb, dark * 2.0); ALBEDO = c; ALPHA = clamp(COLOR.a * strong, 0.0, 1.0); }"; q.material = line_look; tracks.mesh = q; tracks.instance_count = TRACKS
 	for i in TRACKS: tracks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)); tracks.set_instance_color(i, Color(0, 0, 0, 0))
 	var tm := MultiMeshInstance3D.new(); tm.multimesh = tracks; tm.position.y = 0.003; tm.custom_aabb = AABB(Vector3(-32, -1, -14), Vector3(64, 2, 28)); add_child(tm)
-	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop", "siren", "shatter", "crowd", "cheer", "ooh", "boo", "clap", "organ0", "organ1", "organ2"]: snd[n] = load("res://snd/%s.wav" % n)
+	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop", "siren", "alarm", "shatter", "crowd", "cheer", "ooh", "boo", "clap", "organ0", "organ1", "organ2"]: snd[n] = load("res://snd/%s.wav" % n)
 	for i in 14: var v := AudioStreamPlayer.new(); add_child(v); voices.append(v)
 	hall = AudioStreamPlayer.new(); var h: AudioStreamWAV = snd["hall"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); hall.stream = h; hall.volume_db = -22.0; add_child(hall); hall.play()
 	murmur = AudioStreamPlayer.new(); h = snd["crowd"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); murmur.stream = h; murmur.volume_db = -20.0; add_child(murmur); murmur.play()
 	cup = load("res://cup.glb").instantiate(); add_child(cup); get_parent().dress(cup, false); cup.visible = false
-	crowd = Node3D.new(); crowd.set_script(load("res://crowd.gd")); add_child(crowd); house(); begin()
+	beacon = Node3D.new(); beacon.set_script(load("res://beacon.gd")); add_child(beacon); crowd = Node3D.new(); crowd.set_script(load("res://crowd.gd")); add_child(crowd); house(); begin(); get_parent().shine(hud.set_.shine); interval = Node3D.new(); interval.set_script(load("res://interval.gd")); interval.play = self; add_child(interval)
 func house() -> void: get_parent().seats(crowd.fill(hud.set_.crowd))
 func people() -> bool: return hud.set_.crowd < 2
 # they stand in every other period on the other side, as on the console; close up the camera always stands behind you
@@ -75,16 +91,22 @@ func waiting() -> bool: return r != null and r.stage() > 0 and not paused and no
 func press_on() -> void:
 	if r.stage() == 1:
 		if not hud.sheet: hud.summary(true)
-		elif hud.ready_ > 0.8: hud.summary(false); r.go_on(); after = 0.0; settle(); sound("whistle", -8.0)
+		elif hud.ready_ > 0.8: hud.summary(false); recess(false); r.go_on(); after = 0.0; settle(); sound("whistle", -8.0)
 	elif hud.sheet:
 		if hud.ready_ > 0.8: begin()
 	elif after > 1.0: party = -2; hud.summary(true)
 func settle() -> void: focus = Vector2.ZERO; lead = 0.0; for f in feet: f[0] = Vector3.INF; f[1] = Vector3.INF
+func recess(yes: bool) -> void:
+	scene = yes
+	if interval == null: return
+	if yes: hud.show_ = 0.0; interval.begin()
+	else: interval.end()
 # after the siren: they run out, then the sheet; at the end of the match first the cup for the winners
 func aftermath(dt: float) -> void:
 	after += dt
 	if r.stage() == 1:
-		if after > 2.6 and not hud.sheet: hud.summary(true)
+		if after > 2.6 and not scene and not hud.sheet: recess(true)
+		elif scene and interval.over() and not hud.sheet: hud.summary(true)
 	elif party == -1 and after > 3.0:
 		party = r.trophy(1.0); scene_t = 0.0; hud.show_ = 0.0; settle()
 		if party < 0: party = -2; hud.summary(true)
@@ -94,15 +116,16 @@ func aftermath(dt: float) -> void:
 		if scene_t > 9.0 and not hud.sheet: hud.summary(true)
 
 func begin() -> void:
+	recess(false); flying = []; beacon.off(); show_t = minf(show_t, 0.01)
 	if own.size() == 2: r.start(own[0], own[1])
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
 	r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
-	men.fill(r); feet = []
+	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); men.fill(r); feet = []
 	if men.bench.is_empty() or own.is_empty(): men.sit()
 	for s in snow: s.queue_free()
 	snow = []
-	for i in r.count():
+	for i in r.count() + 1:
 		feet.append([Vector3.INF, Vector3.INF]); var s := CPUParticles3D.new(); s.amount = 70; s.lifetime = 0.55; s.emitting = false; s.local_coords = false; s.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; s.emission_box_extents = Vector3(0.35, 0.02, 0.35); s.gravity = Vector3(0, -7, 0); s.spread = 24.0; s.scale_amount_min = 0.5; s.scale_amount_max = 1.5; s.randomness = 0.6
 		var b := QuadMesh.new(); b.size = Vector2(0.10, 0.10); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo = true; m.render_priority = 4; var gt := GradientTexture2D.new(); gt.gradient = Gradient.new(); gt.gradient.set_color(0, Color.WHITE); gt.gradient.set_color(1, Color(1, 1, 1, 0)); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(1.0, 0.5); gt.width = 32; gt.height = 32; m.albedo_texture = gt; b.material = m; s.mesh = b; var g := Gradient.new(); g.set_color(0, Color(0.97, 0.99, 1.0, 0.95)); g.set_color(1, Color(0.90, 0.95, 1.0, 0.0)); s.color_ramp = g; add_child(s); snow.append(s)
 	focus = Vector2(-2, 0); lead = 0.0; sound("whistle", -8.0)
@@ -116,18 +139,22 @@ func sound(n: String, db := 0.0, pitch := 1.0) -> void:
 func steer(s: Vector2) -> Vector2:
 	if s.length() < 0.32: return Vector2.ZERO
 	if hud.set_.eight: s = Vector2.from_angle(roundf(s.angle() / (PI / 4)) * PI / 4)
-	return (s if view == 1 else Vector2(-s.y, s.x)) * way()
+	if view < 3 and tune.v.turn == 0.0: return (s if view == 1 else Vector2(-s.y, s.x)) * way()
+	# any other camera: up on the stick is away from it; while it turns the way you go turns after it slowly
+	var f := Vector2(cos(held_yaw), sin(held_yaw)); return f * -s.y + f.orthogonal() * -s.x
 
 func _process(dt: float) -> void:
 	if r == null: return
 	dt = minf(dt, 0.1) if step == 0.0 else step; var main := get_parent(); hall.stream_paused = not hud.set_.sound
 	if not paused and not main.looking:
-		r.run(dt, steer(hud.stick()), hud.held()); hear()
+		r.run(dt * tune.v.time, steer(hud.stick()), hud.held()); hear()
 		if r.stage() > 0: aftermath(dt)
 		else: life(dt)
 	crowd.skin.set_shader_parameter("puck", r.puck().origin); murmur.stream_paused = not hud.set_.sound or not people(); murmur.volume_db = -21.0 + 9.0 * maxf(crowd.mood.x, crowd.mood.y)
 	draw_all(dt)
-	if not main.looking: camera(dt)
+	if main.looking: return
+	camera(dt); var c: Camera3D = main.cam; var a := -c.global_transform.basis.z; var y := Vector2(a.x, a.z).angle(); held_yaw = held_yaw + wrapf(y - held_yaw, -PI, PI) * (1.0 if hud.stick() == Vector2.ZERO or view == 4 else 1.0 - exp(-dt * 1.2)); tune.follow(c, r.puck().origin, dt)
+	for k in [["strong", "lines"], ["wide", "wide"], ["dark", "dark"]]: line_look.set_shader_parameter(k[0], tune.v[k[1]])
 
 func hear() -> void:
 	var n: PackedFloat32Array = r.news(); var cam := Vector3(focus.x, 0, focus.y)
@@ -153,7 +180,7 @@ func hear() -> void:
 			14: sound("spray", far - 5.0, p)
 			15: sound("push%d" % (randi() % 3), far - (14.0 if you else 20.0) + how, p)
 			16: sound("pick", far - 12.0, 0.8)
-			18: sound("horn", -7.0); hud.goal(int(how)); hud.buzz(250); crowd.rise(int(how), 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if int(how) == 0 else -9.0); if int(how) == 1: yell("boo", -10.0)
+			18: show_t = 4.2; show_s = int(how); show_x = r.puck().origin.x; sound("horn", -8.0); sound("alarm", -10.0); beacon.fire(show_x); hud.goal(int(how)); hud.buzz(250); crowd.rise(int(how), 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if int(how) == 0 else -9.0); if int(how) == 1: yell("boo", -10.0)
 			19: sound("whistle", -9.0)
 			20: sound("click", -16.0)
 			26: sound("siren", -6.0); hud.call_out(["", "END OF THE 1ST", "END OF THE 2ND", "END OF THE 3RD", "ALL OVER"][r.period()] if r.stage() == 1 else "FINAL SIREN", 2.4); hud.buzz(200); yell("cheer", -9.0); crowd.rise(2, 0.6, 3.0)
@@ -165,17 +192,25 @@ func hear() -> void:
 			23: sound("catch", far - 2.0, p)
 			24: sound("drop", -6.0)
 			25: sound("pad", far - 3.0, p * 1.15)
+			31: hud.note("PENALTY COMING: %s" % ["BLUE", "RED"][r.team(who)], 2.6)
+			32: hud.penalty(int(how), who); closeup = 0.0; closed = 0.0; yell("boo" if r.team(who) == 0 else "clap", -9.0); if r.team(who) == 1: crowd.rise(0, 0.5, 2.0)
+			33: hud.call_out("OFFSIDE", 1.9)
+			34: hud.call_out("ICING", 1.9)
+			36: hud.note("%s IS BACK" % hud.man(who), 2.4); sound("push0", far - 5.0, 0.8)
 		if k in [6, 7] and r.team(who) == 0: hud.shot(how * 3.6)
 
 func draw_all(dt: float) -> void:
-	var cam: Camera3D = get_parent().cam; turn += dt; men.show_men(cam.position); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); get_parent().tell(r, hud); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
+	var cam: Camera3D = get_parent().cam; turn += dt; if not scene: men.show_men(cam.position); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); get_parent().tell(r, hud); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
+	lights(dt); beacon.run(0.0 if paused else dt)
+	if scene: trail.visible = false; cross.visible = false; return
+	fall_of_hats(dt)
 	if cup.visible: var at_: Transform3D = r.place(party); cup.transform = Transform3D(at_.basis, at_ * (r.hands(party) + Vector3(0, -0.04, 0)))
 	var p: Transform3D = r.puck(); var high := p.origin.y; var at := p.origin; puck.transform = Transform3D(p.basis, at + Vector3(0, 0.024, 0)); below.transform = Transform3D(Basis.from_scale(Vector3(1, -1, 1)) * p.basis, Vector3(at.x, -high - 0.030, at.z)); spot.position = Vector3(at.x + high * 0.10, 0.007, at.z - high * 0.12); spot.scale = Vector3.ONE * (1.0 + high * 0.45); spot.material_override.set_shader_parameter("high", high)
 	var v: Vector3 = r.puck_speed(); var fast: float = v.length() if r.holder() < 0 else 0.0; trail.visible = fast > 13.0
 	if trail.visible: var back := -v.normalized(); trail.position = Vector3(at.x, maxf(0.012, high + 0.02), at.z); trail.look_at(trail.position - back, Vector3.UP); trail.scale = Vector3(1, 1, clampf(fast * 0.045, 0.3, 1.6)); trail.material_override.set_shader_parameter("strong", clampf((fast - 13.0) / 18.0, 0.0, 0.6))
 	var y: int = r.you(); var w: Transform3D = r.place(y); ring.position = Vector3(w.origin.x, 0.009, w.origin.z); ring.material_override.set_shader_parameter("t", turn); ring.material_override.set_shader_parameter("power", r.power()); ring.material_override.set_shader_parameter("hit", r.flash(y)); ring.scale = Vector3.ONE * (1.0 + 0.7 * r.flash(y)); var a: Vector3 = r.aim(); cross.visible = a != Vector3.ZERO; cross.position = a - Vector3(signf(a.x) * 0.25, 0, 0)
-	for i in r.count():
-		var act: String = r.act(i); var vel: Vector3 = r.velocity(i); var pace := vel.length(); var hard: bool = not paused and pace > 2.2 and (act == "Stop" or act.begins_with("Down")); var s: CPUParticles3D = snow[i]; s.emitting = hard
+	for i in r.count() + (0 if men.official.is_empty() else 1):
+		var act: String = r.act(i); var vel: Vector3 = r.velocity(i); var pace := vel.length(); var hard: bool = not paused and pace > 2.2 and (act == "Stop" or act.begins_with("Down")); var s: CPUParticles3D = snow[i]; s.emitting = hard and tune.v.snow > 0.0; if hard: s.scale_amount_max = 1.5 * tune.v.snow; s.scale_amount_min = 0.5 * tune.v.snow
 		var pl: Transform3D = r.place(i)
 		if hard: s.position = pl.origin + vel.normalized() * 0.35 + Vector3(0, 0.05, 0); s.direction = (vel.normalized() + Vector3(0, 0.55, 0)).normalized(); s.initial_velocity_min = pace * 0.35 + 1.0; s.initial_velocity_max = pace * 0.7 + 2.0
 		if act.begins_with("Down"): continue
@@ -186,26 +221,69 @@ func draw_all(dt: float) -> void:
 			q.y = 0.0; if was == Vector3.INF or (q - was).length() > 2.5: feet[i][k] = q; continue
 			var d := q - was; var l := d.length()
 			if l > 0.24:
-				tracks.set_instance_transform(mark, Transform3D(Basis(Vector3(d.z / l * (2.6 if act == "Stop" else 1.0), 0, -d.x / l), Vector3.UP, d), (q + was) * 0.5)); tracks.set_instance_color(mark, Color(0.52, 0.63, 0.80, 0.42)); mark = (mark + 1) % TRACKS; feet[i][k] = q
+				tracks.set_instance_transform(mark, Transform3D(Basis(Vector3(d.z / l * (2.6 if act == "Stop" else 1.0), 0, -d.x / l), Vector3.UP, d), (q + was) * 0.5)); tracks.set_instance_color(mark, Color(0.52, 0.63, 0.80, 0.42)); mark = (mark + 1) % maxi(12, int(TRACKS * tune.v.long)); feet[i][k] = q
 
 # the measured way of the old camera: a sixteenth of the way nearer every tick, a quiet zone round the middle, looking ahead towards the goal under attack
 func camera(dt: float) -> void:
 	var at: Vector3 = r.puck().origin; var h: int = r.holder(); var v: Vector3 = r.puck_speed(); var ahead := 0.0
-	if h >= 0: ahead = 2.6 if r.team(h) == 0 else -2.0
+	if h >= 0: ahead = (2.6 if r.team(h) == 0 else -2.0) * tune.v.ahead
 	var w := way(); if party >= 0: ceremony(dt); return
-	lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
-	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j := Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake; var pos: Vector3; var see: Vector3; var fov: float; var foc := focus * w
+	if scene: interval.view(dt); return
+	# a penalty: the referee shows what it was for
+	closed += dt; if close():
+		var o: Transform3D = r.place(r.count()); var f := o.basis.z; var k := clampf((closed - 0.55) / 2.7, 0.0, 1.0); var u := (f * 4.7 + f.cross(Vector3.UP) * lerpf(1.3, 0.4, k)) * lerpf(1.0, 0.92, k); while not on_ice(o.origin + u, 0.7) and u.length() > 2.2: u *= 0.95
+		var e := o.origin + u; var c_: Camera3D = get_parent().cam; c_.fov = 38.0; c_.position = Vector3(e.x, 1.72, e.z); c_.look_at(o.origin + Vector3(0, 1.12, 0)); return
+	lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
+	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt * tune.v.quick)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake * tune.v.shake; var pos: Vector3; var see: Vector3; var fov: float; var foc := focus * w
 	match view:
 		0: pos = Vector3(foc.x - 16.3, 12.2, foc.y * 0.90); see = Vector3(foc.x + 1.0, 0.5, foc.y * 0.95); fov = 36.0
 		1: pos = Vector3(foc.x * 0.93, 12.4, 21.5); see = Vector3(foc.x * 0.97, 0.4, foc.y * 0.42 - 1.0); fov = 34.0
 		2:
 			var u: Vector3 = r.place(r.you()).origin.lerp(at, 0.25); pos = Vector3(maxf(u.x - 6.6, -29.0), 3.5, u.z * 0.94); see = Vector3(u.x + 3.2, 0.9, u.z); fov = 48.0
 			if fly.is_empty(): fly = [pos, see]
-			var k := 1.0 - exp(-dt * 7.0); fly[0] = fly[0].lerp(pos, k); fly[1] = fly[1].lerp(see, k); pos = fly[0]; see = fly[1]
-	if view != 2: fly = []
-	if w < 0.0: pos = Vector3(-pos.x, pos.y, -pos.z); see = Vector3(-see.x, see.y, -see.z)
-	c.fov = fov; c.position = pos + j; c.look_at(see + j)
+			var k := 1.0 - exp(-dt * 7.0 * tune.v.quick); fly[0] = fly[0].lerp(pos, k); fly[1] = fly[1].lerp(see, k); pos = fly[0]; see = fly[1]
+		3: var q := ropes(dt, at, v, w); pos = q[0]; see = q[1]; fov = 50.0
+		4: # through the eyes of the one you steer
+			var u: Transform3D = r.place(r.you()); pos = u * (r.marks(r.you())[4] as Vector3) + u.basis.z * 0.46 + Vector3(0, 0.13, 0); see = pos + (u.basis.z * 6.0).lerp((at - pos).normalized() * 6.0, 0.45) + Vector3(0, -0.5, 0); fov = 74.0
+			if fly.is_empty(): fly = [pos, see]
+			if (fly[0] - pos).length() > 2.0: fly = [pos, see] # another man: a cut
+			fly[0] = fly[0].lerp(pos, 1.0 - exp(-dt * 26.0)); fly[1] = fly[1].lerp(see, 1.0 - exp(-dt * 9.0)); pos = fly[0]; see = fly[1]
+		5: pos = Vector3(-29.1, 2.35, 0.0); see = Vector3(foc.x, 0.5, foc.y * 0.9) if w > 0.0 else Vector3(foc.x, 0.5, foc.y * 0.9); see = Vector3(maxf(see.x, -26.0), see.y, see.z); fov = 58.0
+		6:
+			var u: Vector3 = r.place(r.count()).origin if not men.official.is_empty() else Vector3(0, 0, 8); if not men.official.is_empty(): u = r.place(r.count()) * (r.marks(r.count())[4] as Vector3) - Vector3(0, 1.66, 0)
+			pos = u + Vector3(0, 1.80, 0); see = at + Vector3(0, 0.6, 0); if (see - pos).length() < 1.6: see = pos + (see - pos).normalized() * 1.6
+			if fly.is_empty(): fly = [pos, see]
+			fly[0] = fly[0].lerp(pos, 1.0 - exp(-dt * 12.0)); fly[1] = fly[1].lerp(see, 1.0 - exp(-dt * 6.0)); var d_: Vector3 = (fly[1] - fly[0]); d_.y = 0.0; pos = fly[0] + d_.normalized() * 0.50; see = fly[1]; fov = 64.0
+	if view in [0, 1, 3, 5]: fly = []
+	if view != 3: cable = []
+	if w < 0.0 and view < 3 or w < 0.0 and view == 5: pos = Vector3(-pos.x, pos.y, -pos.z); see = Vector3(-see.x, see.y, -see.z)
+	place(c, pos, see, fov, j)
 
+# what the debug mode adds to every camera
+func place(c: Camera3D, pos: Vector3, see: Vector3, fov: float, j: Vector3) -> void:
+	var t: Dictionary = tune.v; var d := pos - see; var f := clampf(fov * t.persp, 4.0, 130.0); d *= t.far * tan(deg_to_rad(fov) * 0.5) / tan(deg_to_rad(f) * 0.5)
+	if t.turn != 0.0: d = d.rotated(Vector3.UP, deg_to_rad(t.turn))
+	pos = see + d + Vector3(0, t.high, 0); pos.y = clampf(pos.y, 0.25, 20.5); if d.length() > 0.1 and (pos - see).cross(Vector3.UP).length() < 0.02: pos.x -= 0.05
+	c.near = 0.34 if view in [4, 6] and t.far <= 1.3 else 0.1; c.fov = clampf(rad_to_deg(2.0 * atan(tan(deg_to_rad(f) * 0.5) / t.zoom)), 2.0, 140.0); c.position = pos + j; c.look_at(see + j); if t.tilt != 0.0: c.rotate_object_local(Vector3.RIGHT, deg_to_rad(t.tilt))
+	if view == 3 and not cable.is_empty(): c.rotate_object_local(Vector3.BACK, cable[5])
+# the camera on four ropes: it flies after the play, dips and swings, and goes round while they wait for the puck
+func ropes(dt: float, at: Vector3, v: Vector3, w: float) -> Array:
+	var still: bool = r.paused() or r.drawing(); if cable.is_empty(): cable = [Vector3(at.x - 13.0 * w, 7.0, at.z), Vector3.ZERO, at, 0.0, 0.0, 0.0, Vector3.ZERO]
+	if paused: return [cable[0], cable[2]]
+	cable[3] += dt; var t: float = cable[3]; if still: cable[4] += dt * 0.42
+	else: cable[4] = wrapf(cable[4], -PI, PI) * exp(-dt * 0.9)
+	var x := at.x * w; var deep := smoothstep(12.0, 24.0, x); var a: float = 0.50 * sin(t * 0.21) + 0.16 * sin(t * 0.53 + 1.0) - at.z * w * 0.035 + cable[4]; var far := 13.0 + 1.8 * sin(t * 0.17 + 2.0) - 2.6 * deep; var high := 6.6 + 1.7 * sin(t * 0.29) - 2.1 * deep + 0.05 * minf(v.length(), 20.0)
+	if still: far = lerpf(far, 10.0, 0.7); high = lerpf(high, 3.7, 0.7)
+	var ahead: Vector3 = Vector3(clampf(v.x, -15, 15) * 0.30, 0, clampf(v.z, -15, 15) * 0.16) * tune.v.ahead; var to: Vector3 = at + ahead * 0.5 + Vector3(-cos(a) * w * far, 0, -sin(a) * w * far); to.x = clampf(to.x, -35.0, 35.0); to.z = clampf(to.z, -14.5, 14.5); to.y = maxf(high, 4.6 if absf(to.x) > 28.5 or absf(to.z) > 11.8 else 2.6)
+	# heavy and soft, like something that hangs
+	var q: float = 2.1 * tune.v.quick; var n := maxi(1, ceili(dt * 120.0)); var h := dt / n
+	for i in n: cable[1] += ((to - cable[0]) * q * q - cable[1] * 2.0 * q) * h; cable[1] = cable[1].limit_length(17.0); cable[0] += cable[1] * h
+	var see: Vector3 = at + ahead + Vector3(0, 0.6, 0); see.x = clampf(see.x, -28.5, 28.5); var e: float = 6.5 * tune.v.quick
+	for i in n: cable[6] += ((see - cable[2]) * e * e - cable[6] * 2.0 * e) * h; cable[2] += cable[6] * h
+	var f: Vector3 = (cable[2] - cable[0]).normalized(); cable[5] = lerpf(cable[5], clampf(cable[1].dot(f.cross(Vector3.UP)) * -0.011, -0.11, 0.11), 1.0 - exp(-dt * 3.0)); return [cable[0], cable[2]]
+
+func close() -> bool: return closed > 0.55 and closed < 3.3 and r.paused() and not men.official.is_empty() and r.called().x > 4 and party < 0
+func on_ice(p: Vector3, gap: float) -> bool: var x := absf(p.x) - (30.48 - 8.53); var z := absf(p.z) - (12.95 - 8.53); return maxf(x, z) < 8.53 - gap and (x < 0.0 or z < 0.0 or Vector2(x, z).length() < 8.53 - gap)
 func yell(n: String, db: float) -> void: if people(): sound(n, db, randf_range(0.96, 1.04))
 # between whistles: the organ, clapping, a flash here and there, and they rise when a man of theirs breaks through
 func life(dt: float) -> void:
@@ -214,6 +292,44 @@ func life(dt: float) -> void:
 	if organ < 0.0: organ = randf_range(16.0, 34.0); sound(["organ0", "organ1", "organ2", "clap", "clap"][randi() % 5], -17.0)
 	if r.drawing(): crowd.snaps = maxf(crowd.snaps, 1.5)
 	if h >= 0: var t: int = r.team(h); var x: float = r.puck().origin.x * (1.0 if t == 0 else -1.0); if x > 14.0: crowd.rise(t, clampf((x - 14.0) * 0.035, 0.0, 0.32), 0.4)
+# a man's third goal: the hats of the house come down on the ice
+func hats(side_: int) -> bool:
+	var g: PackedInt32Array = r.goals(); var k := g.size() - 9; if k < 0 or not people(): return false
+	var n := 0; for i in range(0, g.size(), 9): n += int(g[i] == side_ and g[i + 3] == g[k + 3] and g[i + 4] == g[k + 4])
+	if n != 3: return false
+	hats_now(); return true
+func hats_now() -> void:
+	var c := clampf(r.puck().origin.x, -20.0, 20.0); flying = []
+	for i in 46: flying.append([Vector3(clampf(c + randf_range(-13, 13), -24.0, 24.0), randf_range(3.5, 7.5), (13.5 + randf() * 5.0) * (1.0 if randf() < 0.5 else -1.0)), Vector3.ZERO, randf_range(0.2, 2.6), Vector3(randf_range(-6, 6), randf_range(-9, 9), randf_range(-6, 6)), Vector3(randf() * TAU, 0, 0), [Color("c21f30"), Color("1c4fb8"), Color("f2f5fa"), Color("20242e"), Color("e0a92c")][randi() % 5]])
+	for f in flying: var to := Vector3(clampf(f[0].x + randf_range(-5, 5), -26.0, 26.0), 0.0, randf_range(-9, 9)); var t := randf_range(1.1, 1.7); f[1] = Vector3((to.x - f[0].x) / t, (0.0 - f[0].y) / t + 4.9 * t, (to.z - f[0].z) / t)
+	yell("cheer", -2.0)
+func lights(dt: float) -> void:
+	if show_t <= 0.0: return
+	if not paused: show_t -= dt
+	var k := smoothstep(0.0, 0.7, show_t) * smoothstep(4.2, 3.8, show_t); var t := show_t * 1.9; var c := Vector2(clampf(show_x, -19.0, 19.0), 0.0); var p := []
+	for i in 4: var a := t * (1.0 if i % 2 == 0 else -0.8) + i * PI / 2; p.append(c + Vector2(cos(a) * 9.0, sin(a * 1.3 + i) * 7.0))
+	var col: Color = [Color(0.10, 0.36, 1.0), Color(1.0, 0.10, 0.12)][show_s]; var on: bool = hud.set_.shine
+	RenderingServer.global_shader_parameter_set("house", tune.v.house * (1.0 - (0.42 * k * minf(tune.v.show, 1.0) if on else 0.0))); RenderingServer.global_shader_parameter_set("beam_a", Vector4(p[0].x, p[0].y, p[1].x, p[1].y)); RenderingServer.global_shader_parameter_set("beam_b", Vector4(p[2].x, p[2].y, p[3].x, p[3].y)); RenderingServer.global_shader_parameter_set("beam_col", Vector4(col.r, col.g, col.b, 0.62 * k * tune.v.show if on else 0.0))
+func fall_of_hats(dt: float) -> void:
+	if flying.is_empty(): if caps != null and caps.visible_instance_count > 0: caps.visible_instance_count = 0
+	if flying.is_empty(): return
+	if caps == null:
+		caps = MultiMesh.new(); caps.transform_format = MultiMesh.TRANSFORM_3D; caps.use_colors = true; var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var top := []; var ring_ := []
+		for i in 10: var a := i * TAU / 10; ring_.append(Vector3(cos(a) * 0.15, 0, sin(a) * 0.17)); top.append(Vector3(cos(a) * 0.12, 0.11, sin(a) * 0.13))
+		var quad := func(a, b, c, d, l): for v in [a, b, c, a, c, d]: st.set_color(Color(l, l, l)); st.add_vertex(v)
+		for i in 10: var j := (i + 1) % 10; quad.call(ring_[i], top[i], top[j], ring_[j], 0.62 + 0.25 * cos(i * TAU / 10)); quad.call(top[i], Vector3(0, 0.155, 0), Vector3(0, 0.155, 0), top[j], 0.95)
+		for i in 4: var a := PI * 0.18 + i * PI * 0.16; var b := a + PI * 0.16; quad.call(Vector3(cos(a) * 0.15, 0.012, sin(a) * 0.17), Vector3(cos(b) * 0.15, 0.012, sin(b) * 0.17), Vector3(cos(b) * 0.20, 0.0, sin(b) * 0.30), Vector3(cos(a) * 0.20, 0.0, sin(a) * 0.30), 0.5)
+		caps.mesh = st.commit(); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.vertex_color_use_as_albedo = true; m.cull_mode = BaseMaterial3D.CULL_DISABLED; caps.mesh.surface_set_material(0, m); caps.instance_count = 60; var o := MultiMeshInstance3D.new(); o.multimesh = caps; o.custom_aabb = AABB(Vector3(-32, 0, -20), Vector3(64, 12, 40)); add_child(o)
+	caps.visible_instance_count = flying.size(); var i := 0; var gone: bool = r.drawing()
+	for f in flying:
+		if not paused:
+			f[2] -= dt
+			if f[2] < 0.0 and f[0].y > 0.0:
+				f[1].y -= 9.8 * dt; f[0] += f[1] * dt; f[4] += f[3] * dt
+				if f[0].y <= 0.0: f[0].y = 0.0; f[1] = Vector3(f[1].x, 0, f[1].z) * 0.35; f[4] = Vector3(0, f[4].y, 0)
+			elif f[0].y <= 0.0: f[0] += f[1] * dt; f[1] = f[1].move_toward(Vector3.ZERO, 5.0 * dt)
+		caps.set_instance_transform(i, Transform3D(Basis.from_euler(f[4]).scaled(Vector3.ONE * (1.25 if f[2] < 0.0 else 0.0)), f[0])); caps.set_instance_color(i, f[5]); i += 1
+	if gone: flying = []
 # a pane bursts
 func burst(at: Vector3) -> void:
 	var p := Vector3(clampf(at.x, -30.4, 30.4), 1.9, clampf(at.z, -12.9, 12.9)); var main := get_parent(); main.crack(p)

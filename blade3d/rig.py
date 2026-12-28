@@ -95,7 +95,8 @@ def trace(b,g):
 def build(kind,log=True):
     kp=kind=="keeper"
     if kp:import keeper as KP
-    S=K.KIND["power" if kp else kind];J,L=(K.joints(S),[]) if kind=="retro" else KP.pieces(S) if kp else K.pieces(S,kind);B=K.bones(J,S);sc=bpy.context.scene;tm=bpy.data.meshes.new("tmp");tris=0;out=[]
+    if kind in("referee","driver"):import referee as RF
+    S=RF.measures() if kind in("referee","driver") else K.KIND["power" if kp else kind];J,L=(K.joints(S),[]) if kind=="retro" else KP.pieces(S) if kp else RF.pieces(S,kind=="driver") if kind in("referee","driver") else K.pieces(S,kind);B=K.bones(J,S);sc=bpy.context.scene;tm=bpy.data.meshes.new("tmp");tris=0;out=[]
     arm=bpy.data.armatures.new("Bones_"+kind);ao=bpy.data.objects.new("Skater_"+kind,arm);sc.collection.objects.link(ao);bpy.context.view_layer.objects.active=ao;bpy.ops.object.mode_set(mode="EDIT")
     for n,(a,b) in B.items():e=arm.edit_bones.new(n);e.head=a;e.tail=b
     e=arm.edit_bones.new("stick");e.head=(0,0,0);e.tail=(0,0,-.3)
@@ -146,8 +147,8 @@ def build(kind,log=True):
     if kind=="retro":
         import retro
         for name,v,f,luv,t in retro.figure(S,J,"tex/retro.png"):add(name,v,f,["pixels"]*len(f),None,tied(v,B,t),t,smooth=False,luv=luv)
-    elif not kp:v,f=K.visor(S,kind);me=v-V(0,.02,S["head"]);add("Visor",v,f,["visor"]*len(f),np.array([unit(q*V(1,1,.3)) for q in me]),np.ones((len(v),1)),["head"])
-    v,f,c=(KP if kp else K).stick(S);add("Stick",v,f,c,None,np.ones((len(v),1)),["stick"],smooth=False)
+    elif not kp and kind not in("referee","driver"):v,f=K.visor(S,kind);me=v-V(0,.02,S["head"]);add("Visor",v,f,["visor"]*len(f),np.array([unit(q*V(1,1,.3)) for q in me]),np.ones((len(v),1)),["head"])
+    if kind not in("referee","driver"):v,f,c=(KP if kp else K).stick(S);add("Stick",v,f,c,None,np.ones((len(v),1)),["stick"],smooth=False)
     ao["kind"]=kind
     if log:print(kind,"triangles",tris,{o.name:sum(len(q.vertices)-2 for q in o.data.polygons) for o in out})
     return ao,S,J

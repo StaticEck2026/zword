@@ -35,4 +35,4 @@ void vertex(){
 	if (c != 11) dye = c == 0 ? skin : c == 1 ? shirts[k] : c == 2 ? trims[k] : c == 3 ? (fract(ph * 23.0) < 0.6 ? vec3(0.035, 0.055, 0.13) : vec3(0.05, 0.05, 0.06)) : c == 4 ? vec3(0.03) : c == 5 || c == 6 ? hair : c == 10 ? vec3(0.02) : c == 8 ? (side == 0 ? vec3(0.04, 0.16, 0.66) : vec3(0.70, 0.03, 0.06)) : shirts[k];
 	open = UV.y;
 }
-void fragment(){ vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz; float up = clamp(n.y * 0.32 + 0.74, 0.0, 1.1) * mix(0.42, 1.0, open); ALBEDO = tone(dye * (COLOR.rgb * 2.1 + vec3(0.12, 0.13, 0.16)) * up); }
+void fragment(){ vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz; float up = clamp(n.y * 0.32 + 0.74, 0.0, 1.1) * mix(0.42, 1.0, open); ALBEDO = tone(dye * (COLOR.rgb * 2.1 + vec3(0.12, 0.13, 0.16)) * up) * house; }

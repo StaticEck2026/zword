@@ -1,4 +1,4 @@
-"""python gameman.py [keeper]  -> app/skater.bin, app/keeper.bin: POWER as one mesh in three finenesses. Corners know their colour by number, so that
+"""python gameman.py [keeper|referee|driver]  -> app/skater.bin, app/keeper.bin, app/referee.bin, app/driver.bin: POWER as one mesh in three finenesses. Corners know their colour by number, so that
 the game can dress teams; how open each corner lies to the light is worked out here."""
 import bpy,sys,struct,time
 import numpy as np
@@ -6,7 +6,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 import rig,skater
-KIND=sys.argv[1] if len(sys.argv)>1 else "power"   # or keeper
+KIND=sys.argv[1] if len(sys.argv)>1 else "power"   # or keeper, referee
+if KIND in("referee","driver"):import referee
 BONES=["hips","spine","chest","neck","head"]+[b+".L" for b in("arm","fore","hand")]+[b+".R" for b in("arm","fore","hand")]+[b+".L" for b in("thigh","shin","foot")]+[b+".R" for b in("thigh","shin","foot")]+["stick"]
 KINDS=["jersey","jersey2","red","navy","pants","sock","helmet","helmet2","dark","skin","lip","eye","iris","brow","glove","glove2","palm","boot","boot2","lace","holder","steel","shaft","shaft2","tape","tape2","visor","number","crest","pad","pad2","cage"]
 bpy.ops.wm.read_factory_settings(use_empty=True);ao,S,J=rig.build(KIND,False);parts=[o for o in ao.children]
@@ -52,9 +53,9 @@ for lv,ratio in enumerate(FINE):
             g=sorted(((x.weight,BONES.index(gn[x.group])) for x in v.groups if x.weight>.01),reverse=True)[:4];s=sum(x[0] for x in g) or 1;g=[(x[0]/s,x[1]) for x in g]+[(0,0)]*(4-len(g));hold.append(g)
         # painted pictures (number, crest) need their own corners; elsewhere all corners alike are one
         for t in me.loop_triangles:
-            c=mats[t.material_index]
-            for li in t.loops:
-                vi=me.loops[li].vertex_index;n=tuple(round(x,2) for x in cn[li].vector);q=(round(uv[li].uv[0],4),round(1-uv[li].uv[1],4)) if c in(27,28) else (0,0);key=(vi,c,n,q)
+            c=mats[t.material_index];st=referee.stripe(S,J,[tuple(me.vertices[me.loops[li].vertex_index].co) for li in t.loops]) if KIND=="referee" and c==27 else None
+            for a_,li in enumerate(t.loops):
+                vi=me.loops[li].vertex_index;n=tuple(round(x,2) for x in cn[li].vector);q=(round(uv[li].uv[0],4),round(1-uv[li].uv[1],4)) if c in(27,28) else (0,0);q=(round(st[a_],4),0) if st else q;key=(vi,c,n,q)
                 if key not in seen:
                     seen[key]=len(P);co=me.vertices[vi].co;P.append(tuple(co));Nn.append(tuple(cn[li].vector));U.append(q);C.append(c);B.append([x[1] for x in hold[vi]]);W.append([x[0] for x in hold[vi]]);L.append(float(np.mean([A[j] for _,j,_ in kd.find_n(co,3)])) if lv else A[vi])
                 I.append(seen[key])
