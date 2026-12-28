@@ -8,7 +8,11 @@ The basis of a new 3D ice hockey game: an empty arena, modelled in Blender by sc
   It writes `out/arena.blend` and `out/seats.json`, the place and direction of every seat – that is where the crowd will sit.
 * `bake.py` works out the light once and keeps it in the corners of the faces, so that a tablet need not calculate any lamps.
 * `shot.py NAME WIDTH HEIGHT SAMPLES view…` takes pictures in Blender (tv, wide, ice, bench, goal, top, seat).
-* `app/` is the Godot project: the arena to look round in, with six cameras and a tour.
+* `clay.py` models with distances: forms that melt together, get cut and folded, and become a mesh at the end.
+* `skater.py`, `retro.py`, `marks.py` make the three skaters to choose from – pro (28,900 triangles), power (30,400), retro (1,700, with painted
+  pixels) –, `rig.py` their bones and stances. `lineup.py build` writes `out/skater_KIND.blend` and `.glb`; `lineup.py W H SAMPLES view…` takes
+  pictures of them on the ice, `look.py` of one alone.
+* `app/` is the Godot project: the arena to look round in, with six cameras, a tour and the three skaters.
 * `try.gd` presses all buttons, drags and pinches in the packed app.
 * `build.sh` does everything in a row.
 
