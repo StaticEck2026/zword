@@ -29,3 +29,9 @@ smooth movement switched off the game still equals the original. `rs/look/src/ke
 - `rs/game/src/puck.rs`: height of the puck (bounce, bar, boards, glass), shots at nine places of the goal, passes to the mate the pad points at, body checks and hits at the boards as events for picture and sound. Only active in the smooth mode; with it switched off the game stays identical to the original.
 - `rs/look/src/boards.rs`: trembling and breaking glass, a man who goes through it, a puck in the stands, shadow, aim marks.
 - `tr/hits.py` counts such events per minute, `tr/rnd.py` plays with random buttons, `tr/ev.py` shows a piece of the rink over time.
+
+## Gates, benches and light boards (0.6)
+- `rs/look/src/show.rs`: what the players do when the game does not need them, seen only (the match itself is untouched): in through the open gate, warming up over the whole rink, line-up, off at the end of a period, the team that let one in goes to its bench and coach, changes over the boards. Before every face-off each man is back where the game has him. Also benches, coaches and the ice machine, whose two pictures (`zam.npy`) come from the game.
+- `rs/look/src/led.rs`: the boards as white screens with moving words, small pictures and seven ways from one to the next; `rs/look/src/lines.rs`: all the lines, to be added to freely.
+- `art/stands.py`, `art/rink.py`: long benches, tunnels, gates; chapter 15 tells which lamp each dot of the boards is, chapter 16 holds the ice machine.
+- `tr/leds.py` shows the boards over time, `tr/wide.py` whole pictures side by side; `JUMP=1` in the bench reports anybody who moves too far in one picture.

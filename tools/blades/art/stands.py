@@ -27,7 +27,7 @@ def finish():
     k=y<9;s(k,"line");s(k&(y==8),"rail");s(k&(y==0),"step");seat[k]=3
     bare=o.copy();bseat=seat.copy();pane=np.zeros((H,W),"u1")
     # glass above the boards, all the way round: a clear edge, posts, a cool tint on whoever sits behind it
-    hi=20;gl=(up>=17)&(up<=16+hi)&(y<near)&~((x>=352)&(x<480))&~ice&~board
+    hi=20;gl=(up>=17)&(up<=16+hi)&(y<near)&~((x>=262)&(x<570))&~ice&~board
     ed=gl&(up==16+hi);px=np.zeros((H,W),bool);E=bowl.X;run=bowl.s
     for q in np.arange(0,run[-1],32.0):
         i=int(np.argmin(abs(run-q)))
@@ -44,17 +44,21 @@ def finish():
     # frost creeps up from the boards
     rf=np.random.default_rng(5);wv=nd.gaussian_filter1d(rf.random(W),5,mode="wrap");wv=(wv-wv.min())/(wv.max()-wv.min());fr=gl&(up-17<wv[x]*7-1.5)&((x+y)%2==0)|gl&(up==17)&((x*7+y)%5!=0);s(fr,"glass_l");seat[fr]=0
     p=gl&px;s(p,"post");seat[p]=0;s(gl&np.roll(px,1,1)&~px&~ed,"glass");s(ed,"glass_l");seat[ed]=0
-    # benches: white wall, team colour, floor; between them the way in
-    b0=(x>=352)&(x<480)&(y>=33)&(y<48);seat[b0]=0
-    s(b0,"dark");s(b0&(y==33),"post");s(b0&(y==34),"grey_d")
-    for a,b_ in((354,385),(447,478)):
-        k=b0&(x>=a)&(x<b_);s(k&(y>34),"night");s(k&(y>=44),"wood");s(k&(y==44),"wood_l");s(k&(y==47),"wood_d");seat[k&(y<48)]=4
-    for c_ in(401,431):
-        k=b0&(np.abs(x-c_)<=13);s(k,"grey");s(k&(np.abs(x-c_)==13),"grey_k");d=b0&(np.abs(x-c_)<=10)&(y>=36+(np.abs(x-c_)>8));s(d,"line");s(d&(np.abs(x-c_)<=8)&(y>=38),"night");s(d&(np.abs(x-c_)<=6)&(y>=40),"rubber");s(d&(np.abs(x-c_)<=6)&(y==40),"lamp");s(d&(np.abs(x-c_)<=5)&(y>=41)&((x+y)%2==0),"step_l")
-    s(b0&(np.abs(x-415.5)<2),"grey_k")
-    # the two doors in the boards
-    for a in(392,424):
-        k=(x>=a)&(x<a+16)&(y>=50)&(y<62);s(k,"grey_d");s(k&(x>a)&(x<a+15)&(y>50),"white");s(k&(x>a+2)&(x<a+13)&(y>51)&(y<59),"blue" if a<400 else "red");s(k&(x==a+12)&(y==55),"ady");s(k&(y>=59),"kick")
+    # the benches: glass and a wall behind them, the bench itself; between them two tunnels that lead to the gates
+    b0=(x>=262)&(x<570)&(y>=15)&(y<48);seat[b0]=4;m_=np.minimum(x-262,569-x);s(b0,"dark")
+    k=b0&(y>=17)&(y<30);s(k,"night");s(k&((x+y)%22<4),"dark");s(k&((x+y)%22==8),"dark");s(b0&(y==15),"post");s(b0&(y==16),"grey_d");s(b0&(y<30)&(y>16)&(m_%31==0),"grey_d")
+    k=b0&(y>=30);s(k,"grey_k");s(b0&(y==30),"grey");s(k&(y>=33)&(y<36),"blue_d");s(k&(y>=33)&(y<36)&(x>415),"red_d");s(k&(y>=39),"wood");s(k&(y==39),"wood_l");s(k&(y>=42),"wood_d");s(k&(y>=43),"dark");s(b0&(m_<2),"grey");s(b0&(m_==2),"grey_k")
+    for c_ in(400,431):
+        d=np.abs(x-c_-.5) if c_==400 else np.abs(x-c_-.5);k=b0&(d<14);s(k,"grey");s(k&(d>13),"grey_k");s(k&(y==15),"post")
+        s(k&(d<11)&(y>=18),"grey_d");t=k&(d<10)&(y>=19);s(t,"line")
+        # it goes back: walls, floor and a far lamp
+        q=(d+(y-19)*0)/10.;s(t&(d<10-(48-y)*.12)&(y>=22),"night");s(t&(y>=38)&(d<9-(48-y)*.35),"rubber");s(t&(y>=38)&(d<9-(48-y)*.35)&((x+y)%4==0),"step_l");s(t&(d<4)&(y==23),"lamp");s(t&(d<3)&(y==24)&((x+y)%2==0),"lamp")
+        s(k&(d<11)&(y>=16)&(y<18),"blue" if c_<416 else "red")
+    s(b0&(np.abs(x-416)<2),"grey_k")
+    # the two gates in the boards
+    for a in(390,421):
+        k=(x>=a)&(x<a+22)&(y>=50)&(y<62);g["led"][k]=0;s(k,"grey_d");s(k&(x>a)&(x<a+21)&(y>50),"white");s(k&(x>a+2)&(x<a+19)&(y>51)&(y<59),"blue" if a<400 else "red");s(k&(x==a+17)&(y==55),"ady");s(k&(y>=59),"kick")
+    g["led"][(x>=390)&(x<443)]=0
     # near boards seen from behind
     n=~ice&(y>=near)&(y<near+17)&(x>=25)&(x<807);d=y-near;seat[n]=0
     for i,c in enumerate("cap_l cap line blue_l blue blue blue blue blue blue_d blue_d blue_d blue_d line grey_k step line".split()):s(n&(d==i),c)
@@ -104,7 +108,6 @@ def hexc(s):return np.array([int(s[i:i+2],16) for i in(0,2,4)])
 def seats(g,seed=8):
     "x, y, hair, skin, cloth (9 home, 10 away), kind: 0 front, 1 bench, 2 from behind, 3 from the side"
     r=np.random.default_rng(seed);L=g["bowl"].people(g["seat"],seed)
-    for a in(355,363,371,379,448,456,464,472):L.append((a-1,37,0,int(r.integers(0,4)),9 if a<416 else 10,1))
     return L
 def crowd(img,g,L,home,away,t=0,cheer=0):
     P_=people();S=g["seat"];r=np.random.default_rng(3+t)

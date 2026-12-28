@@ -3,6 +3,7 @@
 *.pkl
 *.bin
 *.dat
+*.npy
 *.png
 *.raw
 *.txt

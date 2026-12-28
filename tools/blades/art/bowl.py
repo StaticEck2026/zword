@@ -35,7 +35,7 @@ class Bowl:
         i=np.arange(s.len);x,y=s.X.T
         def at(m,f):
             k=i[m];return int(k[np.argmin(f[m])])
-        for q in(150,214,300,531,617,681):L.append(at(far,abs(x-q)))
+        for q in(140,196,250,581,635,691):L.append(at(far,abs(x-q)))
         for side in(-1,1):
             e=(s.n[:,0]*side>.3)&~s.near
             for q in(84,128,186):L.append(at(e,abs(y-q)))

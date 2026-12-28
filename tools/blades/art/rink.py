@@ -21,6 +21,8 @@ def font():
         if c=="A":b=".#.#.####.##.##"[:0]+".#.#.#####.##.#"
         w=len(b)//5;FONT[c]=np.array([[b[y*w+x]=="#" for x in range(w)] for y in range(5)])
     FONT[" "]=np.zeros((5,2),bool)
+    for c,b in((",",[0,0,0,1,1]),(":",[0,1,0,1,0])):FONT[c]=np.array(b,bool)[:,None]
+    FONT["?"]=np.array([[1,1,0],[0,0,1],[0,1,0],[0,0,0],[0,1,0]],bool)
 font()
 def text(s,gap=1):
     L=[]
@@ -41,7 +43,6 @@ def line_of(red,y,x):
     for q in range(64,232):
         X=127.5-(q-64)*(127.5-61)/(231-64);a=int(np.floor(X-.2));m[q,a:a+2]=1;m[q,831-a-1:831-a+1]=1
     return m&red
-ADS=[("POLAR COLA","adr","white"),("MOOSE OIL","ady","adk"),("TUNDRA TYRES","adb","white"),("SNOWCAP TEA","adg","white"),("BIG TOOTH","white","adr"),("NORTHSTAR FM","adp","ady"),("ICEPICK","adk","ado"),("CHILL CHIPS","ado","white"),("PUCK & CO.","white","adb"),("FROSTY'S","adb","ady")]
 def paint(seed=4):
     r=np.random.default_rng(seed);C=CT[mirror(R)];y,x=np.mgrid[0:H,0:W];lt,dk,bk=C==0x10,C==0,C==0x0f;red,blu=C==6,C==1
     # ice: what the light colour, the lines and the nets fill inside the black foot of the boards
@@ -100,17 +101,9 @@ def paint(seed=4):
     straight=board&(ef[None,:]==64)&(x>=128)&(x<=703)
     post=board&(x%16==0)&(b>=6)&(b<=13);put_(post,"grey_d");put_(board&(x%16==0)&(b>=2)&(b<=4),"kick_d")
     steep=board&((x<128)|(x>703));put_(steep&(b>=6)&(b<=13)&(b>10),"grey")
-    # adverts, two to four panels wide
-    q=132;i_=0;px=129
-    while px<704:
-        s_,bg,fg=ADS[i_%len(ADS)];i_+=1;m=text(s_,1);n_=-(-(m.shape[1]+6)//16);X1=px+n_*16-1
-        if X1>384 and px<448:px=449;i_-=1;continue
-        if X1>703:break
-        gap=16 if r.random()<.35 else 0
-        k=board&(x>=px)&(x<X1)&(b>=6)&(b<=12);put_(k,bg);
-        if bg!="white":put_(k&(b==6),{"adr":"red_d","adb":"blue_d","ady":"kick_d","adg":"adg","adk":"adk","adp":"adp","ado":"wood"}[bg])
-        put(o,m,px+(X1-px-m.shape[1])//2,64-12+1,N[fg]);px=X1+1+gap
-    g=dict(C=C,inside=inside,ice=ice,board=board,up=up,near=near,y=y,x=x,r=r,o=o,red=red,blu=blu,first=first);return g
+    # the boards are white screens all the way round; where each dot lies on them: along (from 1; 0 none; +4096 straight enough for letters), down
+    lit=board&(b>=6)&(b<=13);put_(lit,"white");led=np.where(lit,x+1,0);led[lit&(x>=130)&(x<=701)&(ef[None,:]==64)]+=4096;row=np.where(lit,13-b,0)
+    g=dict(led=led,row=row,C=C,inside=inside,ice=ice,board=board,up=up,near=near,y=y,x=x,r=r,o=o,red=red,blu=blu,first=first);return g
 def show(o,f,z_=2,crop=None):
     from PIL import Image
     im=Image.fromarray(np.array(PAL,"u1")[o]);im=im.crop(crop) if crop else im;im.resize((im.width*z_,im.height*z_),0).save(f)

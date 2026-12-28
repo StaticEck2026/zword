@@ -47,7 +47,7 @@ pub struct View {
     bodies: [Body; 10],
     keepers: [crate::keeper::Body; 2], painter: crate::keeper::Painter,
     pub dolls: Dolls,
-    pub grains: Vec<Grain>, idle: [i32; 2], pub trouble: crate::boards::Trouble, last: (f32, f32), held_air: f32,
+    pub grains: Vec<Grain>, idle: [i32; 2], pub trouble: crate::boards::Trouble, led: crate::led::Led, last_goal: usize, pub show: crate::show::Show, last: (f32, f32), held_air: f32,
     eye: Eye,
     was: [(f32, f32, i32); 32],
     held: (f32, f32), grip: f32,
@@ -67,7 +67,7 @@ fn shirt(a: u8, b: u8) -> u8 { let v = TV[b as usize & 63]; if (v >> 16) + (v >>
 fn close(m: &Moment) -> usize { if !matches!(m.ram[0x18], 2 | 5 | 7) { return 0 } match m.ram[0x30] { 0x10 => 2, 0x0d | 0x11 | 0x12 => 1, _ => 0 } }
 impl View {
     pub fn new() -> View {
-        View { wide: 400, high: 240, picture: Vec::new(), rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], parts: Layers::default(), whole: true, bodies: [Body::default(); 10], dolls: Dolls::load(), grains: Vec::new(), idle: [0; 2], trouble: Default::default(), last: (0.0, 0.0), held_air: 0.0, keepers: [Default::default(); 2], painter: crate::keeper::Painter::new(), eye: Eye::default(), was: [(0.0, 0.0, -9); 32], held: (0.0, 0.0), grip: 0.24, dice: 0, joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
+        View { wide: 400, high: 240, picture: Vec::new(), rink: Rink::load(), men: Men::load(), moves: crate::moves::Moves::load(), board: Board::load(), scenes: crate::scene::Scenes::load(), away: [Away::default(); 32], feet: [(0, 0); 32], parts: Layers::default(), whole: true, bodies: [Body::default(); 10], dolls: Dolls::load(), grains: Vec::new(), idle: [0; 2], trouble: Default::default(), led: crate::led::Led::load(), last_goal: 0, show: crate::show::Show::load(), last: (0.0, 0.0), held_air: 0.0, keepers: [Default::default(); 2], painter: crate::keeper::Painter::new(), eye: Eye::default(), was: [(0.0, 0.0, -9); 32], held: (0.0, 0.0), grip: 0.24, dice: 0, joy: [0; 2], game: Match::default(), now: 0, corner: (0, 0), screen: 0, dark: 0 }
     }
     pub fn show(&mut self, m: &Moment) {
         self.now += 1;
@@ -136,6 +136,11 @@ impl View {
             let p = match k { 0 => fine(0x96, 0x99, 0x95, 0x98, 0x97), 1..=12 => { let i = k - 1; fine(0x3a8 + i, 0x3cf + i, 0x39b + i, 0x3c2 + i, 0x3b5 + i) } _ => continue };
             if (p.0 - q.1).abs() < 2.0 && (p.1 - q.2).abs() < 2.0 { q.1 = p.0; q.2 = p.1 }
         }
+        // where our own play puts them: through the gate, warming up, at the bench
+        if let Some(s) = self.game.scored { self.last_goal = s }
+        let spots = self.show.step(r, if matches!(r[0x30], 8 | 9) { Some(1 - self.last_goal) } else { None }, self.now);
+        for i in 0..10 { if let Some(s) = &spots[i] { all.retain(|q| q.0.slot as usize != i + 1); if s.light >= 0.0 { all.push((Figure { kind: 0, slot: i as u8 + 1, id: 4, look: (i & 1) as u8, ..Figure::default() }, s.at.0, s.at.1)) } }
+            else if let Some(q) = all.iter_mut().find(|q| q.0.slot as usize == i + 1) { let d = self.show.rest(i, (q.1, q.2)); q.1 += d.0; q.2 += d.1 } }
         // what the new movements make of it
         let puck = all.iter().find(|q| q.0.slot == 0).map(|q| (q.1 as i32, q.2 as i32));
         let play = r[0x30] == 7;
@@ -147,7 +152,8 @@ impl View {
         for i in 0..10 {
             let Some(q) = all.iter().find(|q| q.0.slot as usize == i + 1) else { self.bodies[i].forget(); continue };
             let s = m.screen.skaters[i];
-            let t = Told { at: (q.1, q.2), dir: (r[0x38e + i] & 7) as i32, way: s[0], want: if s[0] >= 0.0 { s[3] } else { -1.0 }, keys: r[0x42a + i] & 15 != 0, brake: s[1] != 0.0, sprint: s[2] != 0.0, puck: holds == i, hops: matches!(q.0.id, 0x2e | 0x2f) };
+            let t = Told { at: (q.1, q.2), dir: (r[0x38e + i] & 7) as i32, way: s[0], want: if s[0] >= 0.0 { s[3] } else { -1.0 }, keys: r[0x42a + i] & 15 != 0, brake: s[1] != 0.0, sprint: s[2] != 0.0, puck: holds == i, hops: matches!(q.0.id, 0x2e | 0x2f), plain: false };
+            let t = match &spots[i] { Some(s) => crate::show::Show::told(s), None => t };
             self.bodies[i].step(i, &t, &self.moves, self.now);
         }
         self.snow(m);
@@ -155,7 +161,7 @@ impl View {
         let mut drawn: Vec<(usize, Sheet)> = Vec::new(); let mut blade = None;
         for q in &all {
             let k = q.0.slot as usize; if !(1..=10).contains(&k) { continue }
-            let i = k - 1; let go = self.moves.now(i);
+            let i = k - 1; let go = if spots[i].is_some() { None } else { self.moves.now(i) };
             if go.is_none() && !matches!(q.0.id, 0..=0x11 | 0x2b..=0x36) { continue }
             let mut things: Vec<Thing> = Vec::new();
             if let Some(g) = &go { let s = if g.flip { -1.0 } else { 1.0 };
@@ -200,6 +206,8 @@ impl View {
         let from = (self.eye.x, self.eye.y, self.eye.open);
         let mid = w as f32 / 2.0;
         let mut tx = (cam + 128) as f32 - mid; let ty = (cy - (h - 240) / 2).clamp(0, TALL - h) as f32;
+        // the benches come into the picture when the play rests
+        let ty = if matches!(r[0x30], 2..=5 | 8..=0x0c) { ty.min(6.0) } else { ty };
         if play { if let Some(q) = all.iter().find(|q| q.0.slot == 0) { let p = before(&self.was, 0, q.1, q.2); tx = q.1 + ((q.1 - p.0) * 9.0).clamp(-34.0, 34.0) - mid } }
         self.eye.follow(tx.clamp(0.0, (WIDE - w) as f32), ty);
         self.eye.x = self.eye.x.clamp(0.0, (WIDE - w) as f32); self.eye.y = self.eye.y.clamp(0.0, (TALL - h) as f32);
@@ -221,16 +229,19 @@ impl View {
         o.begin(lw, lh, vx, vy, w); o.from = from; o.to = to;
         self.rink.ground(0, &mut o.ground, lw, lh, vx, vy);
         let of = |i: usize| TV[self.game.colours[i] as usize & 63];
+        self.show.wet(&mut o.ground, (lw, lh), (vx, vy), 256);
         self.rink.cold(&mut o.ground, lw, lh, vx, vy, self.now);
         let mood = Mood { home: of(0), away: of(1), joy: self.joy, now: self.now };
+        self.lights(m, 0); self.led.paint(0, &mut o.ground, lw, lh, vx, vy);
         self.rink.people(0, &mut o.ground, lw, lh, vx, vy, &mood);
+        let paints = self.paints(m); let at = all.iter().find(|q| q.0.slot == 0).map_or((416.0, 150.0), |q| (q.1, q.2));
+        self.show.benches(&mut self.dolls, &mut o.ground, (lw, lh), (vx, vy), [&paints[0], &paints[1]], at, self.joy, self.now);
         self.rink.shiver(&mut o.ground, lw, lh, vx, vy);
         let mut line = format!("{} {} - {} {}", TEAMS[self.game.teams[0] as usize & 7], self.game.score[0], self.game.score[1], TEAMS[self.game.teams[1] as usize & 7]);
         let mut c = 0xffb030;
         if self.game.scored.is_some() { line = "GOAL!".to_string(); if self.now / 8 % 2 == 0 { c = 0xffffff } }
         self.board.band(&mut Canvas { dots: &mut o.ground, w: lw, h: lh }, &line, vx, vy, self.now, c);
         self.rink.over(&mut o.ground, lw, lh, vx, vy, true);
-        let paints = self.paints(m);
         let what = &self.rink.places[0].what;
         let ice = |a: i32, b: i32| a >= 0 && a < WIDE && b >= 0 && b < TALL && what[(b * WIDE + a) as usize] & 16 != 0;
         // the puck: how high it is, its shadow
@@ -244,18 +255,21 @@ impl View {
                 let Some((s, turned)) = new.map(|s| (s, false)).or(self.men.sheet(f.id as usize).map(|s| (s, f.look & 0x40 != 0))) else { continue };
                 let man = (1..=12).contains(&k);
                 let was = before(&self.was, k, x, y); let (y, was) = if k == 0 { (y - air, (was.0, was.1 - if was == (x, y) { air } else { self.held_air })) } else { (y, was) };
+                let spot = if (1..=10).contains(&k) { spots[k - 1] } else { None }; let behind = spot.is_some_and(|s| s.behind); let clip = |a: i32, b: i32| !self.show.wall(a, b);
                 let p = &paints[if (0x57..=0x5e).contains(&f.id) || k == 0 { 0 } else if f.look & 3 == 3 && man { k - 1 & 1 } else { f.look as usize & 3 }];
-                if pass == 0 { if k != 0 && !gone && f.id != 0x2a && f.look & 0x20 == 0 { o.mirror(s, turned, p, was, (x, y), &ice) } }
+                let dim: Paint; let p = match spot { Some(s) if s.light < 1.0 => { let f = 40 + (s.light * 216.0) as u32; dim = p.map(|c| blend(0x0a0c16, c, f)); &dim } _ => p };
+                if pass == 0 { if k != 0 && !gone && !behind && spot.map_or(true, |s| s.lift == 0.0) && f.id != 0x2a && f.look & 0x20 == 0 { o.mirror(s, turned, p, was, (x, y), &ice) } }
                 else {
                     // the one you steer has a light edge
                     let edge = if (1..=10).contains(&k) && own(k - 1) { Some(if k & 1 != 0 { 0xffe050 } else { 0x60e8ff }) } else { None };
-                    o.put(s, turned, p, edge, was, (x, y), if f.look & 0x20 != 0 { Some(&ice) } else if gone && over.unwrap().1 { Some(&hidden) } else { None })
+                    o.put(s, turned, p, edge, was, (x, y), if behind { Some(&clip) } else if f.look & 0x20 != 0 { Some(&ice) } else if gone && over.unwrap().1 { Some(&hidden) } else { None })
                 }
             }
         }
         for &(f, x, y) in &all { self.was[f.slot as usize & 31] = (x, y, now) }
         self.held_air = air; self.rink.over(&mut o.front, lw, lh, vx, vy, false); self.above(m, &mut o);
         for g in &self.grains { let (x, y) = (g.x.round() as i32 - vx, (g.y - g.z).round() as i32 - vy); for (a, b) in if g.air && g.left > 9 { &[(0, 0), (1, 0), (0, 1)][..] } else { &[(0, 0)] } { let (x, y) = (x + a, y + b); if x >= 0 && y >= 0 && x < lw && y < lh { let d = &mut o.front[(y * lw + x) as usize]; if *d == HOLE { *d = paints[0][g.c as usize] & 0xff_ffff } } } }
+        self.show.machine(&mut o.front, (lw, lh), (vx, vy), self.now, 256);
         // what the referee calls
         if play { self.calm() }
         if matches!(r[0x36], 0x81 | 0x82) && r[0x1a] & 0x10 == 0 {
@@ -271,12 +285,19 @@ impl View {
         self.parts = o;
     }
     pub fn luck(&mut self) -> f32 { self.dice += 1; crate::art::luck(self.dice, 77) }
+    /// what the boards show in this moment
+    fn lights(&mut self, m: &Moment, place: usize) {
+        use crate::led::Now::*; let r = m.ram; if let Some(s) = self.game.scored { self.last_goal = s }
+        let now = match (r[0x30], r[0x36]) { (8 | 9, _) => Goal(self.last_goal), (0x10 | 0x12, _) => Fight, (0x0d | 0x11, _) => Duel, (0x0a..=0x0c, _) => Break, (0..=4, _) => Welcome, (_, 0x82) => Penalty, (0x13, _) | (_, 0x81) => if self.odd() { if self.call().starts_with('T') { Broken } else { Out } } else { Icing }, _ => Play };
+        let c = [TV[self.game.colours[0] as usize & 63], TV[self.game.colours[1] as usize & 63]];
+        self.led.step(&self.board, now, self.game.teams, c, self.now, place)
+    }
     /// Snow from the blades: a wall of it when somebody stops, a little at every hard turn
     fn snow(&mut self, m: &Moment) {
         for i in 0..10 {
             let b = self.bodies[i]; let (hx, hy) = (b.heading.cos(), b.heading.sin()); let at = self.was[i + 1];
             if at.2 != self.now - 1 { continue }
-            let list: Vec<[f32; 5]> = match self.moves.now(i) { Some(g) if g.begins => g.key.snow.iter().map(|s| { let mut s = *s; if g.flip { s[1] = -s[1] } s }).collect(), _ => Vec::new() };
+            let list: Vec<[f32; 5]> = match self.moves.now(i) { Some(g) if g.begins && !b.plain() => g.key.snow.iter().map(|s| { let mut s = *s; if g.flip { s[1] = -s[1] } s }).collect(), _ => Vec::new() };
             for [f, r, n, far, high] in list { for _ in 0..(n * 0.5) as i32 {
                 let (p, q, u, v) = (self.luck(), self.luck(), self.luck(), self.luck()); let go = far / 15.0 * (0.4 + 0.8 * p); let side = (q - 0.5) * 0.4;
                 let (a, c) = (f + 2.0 * u, r + (v - 0.5) * 6.0);
@@ -304,6 +325,7 @@ impl View {
         let vx = self.rink.places[k].w / 2 - w / 2;
         let left = (w - 256) / 2;
         self.rink.ground(k, &mut self.picture, w, h, vx, 0);
+        self.lights(m, k); self.led.paint(k, &mut self.picture, w, h, vx, 0);
         let c = &m.screen.colours;
         let mood = Mood { home: TV[self.game.colours[0] as usize & 63], away: TV[self.game.colours[1] as usize & 63], joy: if k == 2 { [90, 90] } else { [self.joy[0].max(30), self.joy[1].max(30)] }, now: self.now };
         self.rink.people(k, &mut self.picture, w, h, vx, 0, &mood);
@@ -384,6 +406,7 @@ impl View {
         let (w, h) = (self.wide, self.high);
         let vx = (420 - w / 2 + ((self.now as f32 / 260.0).sin() * 60.0) as i32).clamp(0, WIDE - w);
         self.rink.ground(0, &mut self.picture, w, h, vx, 0);
+        self.led.step(&self.board, crate::led::Now::Title, self.game.teams, [0x2848a8, 0xc02838], self.now, 0); self.led.paint(0, &mut self.picture, w, h, vx, 0);
         self.rink.people(0, &mut self.picture, w, h, vx, 0, &Mood { home: 0x2848a8, away: 0xc02838, joy: [20, 20], now: self.now });
         self.board.band(&mut Canvas { dots: &mut self.picture, w, h }, "BLADES OF STEEL", vx, 0, self.now, 0xffb030);
         // two lamps wander over the ice
@@ -407,7 +430,8 @@ impl View {
         if o.iter().all(|c| *c == first) { self.picture.fill(TV[first as usize & 63]); return }
         let dark = o.iter().filter(|c| **c == 0x0f).count();
         if r[0x18] == 4 && r[0x32] == 0 {
-            self.hall(150);
+            self.hall(150); self.show.rounds(); let vx = (420 - w / 2 + ((self.now as f32 / 260.0).sin() * 60.0) as i32).clamp(0, WIDE - w);
+            self.show.wet(&mut self.picture, (w, h), (vx, 0), 200); self.show.machine(&mut self.picture, (w, h), (vx, 0), self.now, 200);
             let cam = r[0x40] as i32 | (r[0x41] as i32) << 8;
             let own: Vec<bool> = (0..32 * 30).map(|i| self.rink.own(&m.screen.map, (i % 32 * 8 + cam) >> 3, i / 32)).collect();
             self.scenes.windows(&mut Canvas { dots: &mut self.picture, w, h }, m, left, top, own);
@@ -415,6 +439,7 @@ impl View {
             if k < 256 { for c in &mut self.picture { *c = blend(0, *c, k) } }
             return
         }
+        self.show.drive = None;
         if dark > 24000 {
             self.hall(96);
             self.scenes.title(&mut Canvas { dots: &mut self.picture, w, h }, m, left, top);

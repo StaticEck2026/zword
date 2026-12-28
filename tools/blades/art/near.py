@@ -27,11 +27,7 @@ def front():
     g=(y>=17)&(y<32);p=g&(x%32==24);s(g&(y==31),"glass_l");s(p,"post");s(g&(x%32==25),"glass");w[g&((y==31)|(x%32==24)|(x%32==25))]=0
     q=(x+y)%64;sh_=g&((q>10)&(q<16)|(q>18)&(q<21))&((x+y*3)%4==0)&(y<31)&~p;s(sh_,"glass");w[sh_]=0
     boards(o,s,32,47,0,0,0,r)
-    ad=["POLAR COLA","MOOSE OIL","TUNDRA TYRES","SNOWCAP TEA",None,None,"BIG TOOTH","NORTHSTAR FM","CHILL CHIPS","FROSTY'S"];A={a:(b,c) for a,b,c in ADS}
-    X=42
-    for t in ["FROSTY'S"][:0]+ad+["ICEPICK"]:
-        if t is None:X+=36;continue
-        m=text(t);wd=m.shape[1]+14;k=(y>=35)&(y<43)&(x>=X)&(x<X+wd);s(k,A[t][0]);s(k&((x==X)|(x==X+wd-1)),"grey_d");put(o,m,X+7,36,N[A[t][1]]);X+=wd+6
+    k=(y>=35)&(y<43);s(k,"white")
     s((y>=47)&(y<51)&((x+y)%2==0),"ice_d");s((y==47),"ice_s")
     # lines
     s(ice&(y>=208)&(y<213),"blue");s(ice&(y==208),"blue_l");s(ice&(y==72),"red");s(ice&(y==208)&(x%2==0),"blue")
@@ -89,9 +85,7 @@ def ring():
     for q in range(3):
         k=g&((x-LEFT)%64==20+q);s(k,["post","glass_l","grey_k"][q]);w[k]=0
     q=(x-LEFT-20)%64+(y-79);k=g&(((q>16)&(q<24))|((q>27)&(q<30)))&((x-LEFT-20)%64<60)&((x+y)%2==0)&(y<cap-3)&(w==1);s(k,"glass");w[k]=0
-    A={a:(b,c) for a,b,c in ADS}
-    for i,t in enumerate(["FROSTY'S","MOOSE OIL","POLAR COLA","TUNDRA TYRES","SNOWCAP TEA","BIG TOOTH"]):
-        X=LEFT+20-172-64+i*128;m=big_text(t,2);b_=(y>=cap+8)&(y<foot-10)&(x>=X)&(x<X+126);s(b_,A[t][0]);s(b_&((x==X)|(x==X+125)),"grey_d");put(o,m,X+(126-m.shape[1])//2,cap+12,N[A[t][1]])
+    s((y>=cap+8)&(y<foot-10),"white")
     s((y>=cap)&(y<foot)&((x-LEFT)%64==20)&(y>cap+4)&(y<foot-9)&((x-LEFT-20)%128!=0)&(y<cap+8),"grey_d")
     s((y>=foot)&(y<foot+7)&((x+y)%2==0),"ice_d");s(y==foot,"ice_s");s(y==foot+1,"ice_d")
     L=[]

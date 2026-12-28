@@ -26,7 +26,7 @@ impl Board {
         let mut r = chapter(5).unwrap();
         Board { letters: (0..r.u8()).map(|_| { let (c, w) = (r.u8() as u8, r.u8()); (c, w as i32, r.take(w * 5)) }).collect() }
     }
-    fn letter(&self, c: u8) -> Option<&(u8, i32, Vec<u8>)> { self.letters.iter().find(|l| l.0 == c) }
+    pub fn letter(&self, c: u8) -> Option<&(u8, i32, Vec<u8>)> { self.letters.iter().find(|l| l.0 == c) }
     pub fn long(&self, s: &str) -> i32 { s.bytes().map(|c| self.letter(c).map_or(3, |l| l.1 + 1)).sum::<i32>() - 1 }
     pub fn text(&self, o: &mut Canvas, s: &str, mut x: i32, y: i32, c: u32) {
         for b in s.bytes() {

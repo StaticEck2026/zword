@@ -93,7 +93,7 @@ impl Scenes {
             let (x, y) = ((i % 256) as i32 + left, (i / 256) as i32 + top);
             let v = c[if self.dots[i] & 3 == 0 { 0 } else { self.dots[i] as usize }] & 63;
             // a figure of the game over it: the arrow, the number of the player
-            if old[i] != v { if matches!(old[i], 1 | 2) && own[t] { continue } o.dot(x, y, match old[i] & 63 { 0x0f => 0x0c0e1a, k => TV[k as usize] }); continue }
+            if old[i] != v && !empty[t] { if own[t] { continue } o.dot(x, y, match old[i] & 63 { 0x0f => 0x0c0e1a, k => TV[k as usize] }); continue }
             if own[t] { continue }
             if empty[t] { o.dot(x, y, 0x1c2450); continue }
             o.dot(x, y, match v { 0x20 | 0x30 => 0x1c2450, 0x0f | 0x0d | 0x0e => 0xf4f6fa, 0x10 => 0xa8b4cc, 0 => 0x545c7a, 1 | 2 | 0x11 | 0x12 => 0xffd838, 6 | 0x16 | 0x05 | 0x15 => 0xf0404c, 3 | 4 | 0x13 | 0x14 => 0xff8c90, k => TV[k as usize] });

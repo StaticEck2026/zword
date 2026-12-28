@@ -6,6 +6,8 @@ use crate::layers::near;
 
 pub const WIDE: i32 = 840;
 pub const TALL: i32 = 290;
+/// size of the places seen close
+pub const CLOSE: (usize, usize) = (640, 280);
 struct Seat { x: i32, y: i32, hair: usize, skin: usize, cloth: usize, kind: u8, cap: bool, /** rows from the light */ shade: u32 }
 /// one place to look at
 pub struct Place { pub w: i32, pub h: i32, pub ground: Vec<u8>,
