@@ -33,3 +33,45 @@ print(sum(os.path.getsize("app/snd/"+f) for f in os.listdir("app/snd"))//1024,"k
 save("pad",hall(ring(.22,(96,151),.045)*1.2+band(noise(.22),110,1500)*env(.22,.002,.030)*2.2,.35,.6),.95)      # into the leg pads
 save("catch",hall(band(noise(.14),500,4200)*env(.14,.0007,.012)*3+ring(.14,(210,430),.02)*.8,.35,.6),.95)       # snaps into the glove
 save("drop",hall(ring(.09,(840,1490),.016)+band(noise(.09),400,3200)*env(.09,.001,.012),.45,.6),.7)             # the puck lands at a face-off
+# ---- the crowd: some hundred voices, each a hum through the shape of a mouth
+def voice(s,f0,vowel,seed):
+    r=np.random.default_rng(seed);x=t(s);n=len(x);f=f0(x/s)*(1+.012*np.sin(2*np.pi*(4.5+r.random()*2)*x+r.random()*6));p=np.cumsum(f)/R%1;g=(p<.42)*np.sin(np.pi*np.minimum(p/.42,1))**2-.13;g=g+.10*r.standard_normal(n)
+    q=np.fft.rfftfreq(n,1/R);F=np.fft.rfft(g);H=sum(a/(1+((q-c)/w)**2) for c,w,a in vowel);return np.fft.irfft(F*H,n)
+AH=((760,130,1.),(1180,150,.7),(2600,260,.22));OO=((420,90,1.),(820,120,.6),(2300,240,.12));OH=((520,110,1.),(920,130,.7),(2450,250,.16));EH=((560,110,1.),(1750,190,.5),(2500,240,.25))
+def many(s,k,make):
+    out=np.zeros(int(R*s))
+    for i in range(k):
+        a,v=make(i);n=int(a*R);m=min(len(v),len(out)-n)
+        if m>0:out[n:n+m]+=v[:m]*rng.uniform(.4,1.)
+    return out
+def shout(i,s,lo,hi,vow,bend):
+    p=rng.uniform(lo,hi)*(1.75 if rng.random()<.35 else 1.);v=voice(s,lambda x:p*bend(x),vow[int(rng.integers(len(vow)))],1000+int(rng.integers(1<<30)));x=np.linspace(0,1,len(v));return v*np.minimum(x/.12,1)*np.minimum((1-x)/.45,1)
+b=many(8.5,520,lambda i:(rng.uniform(0,8.2),shout(i,rng.uniform(.18,.5),95,190,(AH,OH,EH,OO),lambda x:1+.12*np.sin(5*x))))+.35*band(noise(8.5),250,1500);b=hall(b,.8,0.01)[:int(8.5*R)];k=int(R*.8);b[:k]=b[:k]*np.sqrt(np.linspace(0,1,k))+b[-k:]*np.sqrt(np.linspace(1,0,k));save("crowd",b[:-k],.55,.0001)
+c=many(4.2,150,lambda i:(rng.uniform(0,.5)**1.5,shout(i,rng.uniform(1.6,3.6),150,290,(AH,EH,AH),lambda x:1+.25*np.minimum(x*6,1)-.3*x)));y=t(4.2);c/=abs(c).max();w=band(noise(4.2),900,5200)*np.minimum(y/.25,1)*np.exp(-y/1.9);w/=abs(w).max()
+for i in range(7):   # somebody whistles on his fingers
+    a=int(rng.uniform(.3,2.6)*R);v=t(.5);q=np.sin(2*np.pi*np.cumsum(rng.uniform(1900,2700)*(1+.25*np.sin(np.pi*v/.5)))/R)*np.sin(np.pi*v/.5)**.7;c[a:a+len(v)]+=q*.10
+save("cheer",hall(c+.45*w,.7,1.),.92,.6)
+save("ooh",hall(many(1.7,110,lambda i:(rng.uniform(0,.14),shout(i,rng.uniform(.9,1.4),130,250,(OO,OH),lambda x:1.12-.35*x))),.8,1.),.8,.3)
+save("boo",hall(many(2.8,90,lambda i:(rng.uniform(0,.5),shout(i,rng.uniform(1.4,2.2),95,150,(OO,),lambda x:1.03-.10*x))),.8,1.),.7,.3)
+def claps(at):
+    out=np.zeros(int(R*(max(at)+.4)))
+    for a in at:
+        for _ in range(60):n=int((a+abs(rng.normal(0,.022)))*R);v=band(noise(.05),700+rng.uniform(0,500),3600)*env(.05,.0008,.008);out[n:n+len(v)]+=v*rng.uniform(.3,1)
+    return out
+save("clap",hall(claps([.0,.5,1.,1.25,1.5,2.,2.25,2.5,2.75,3.25]),.6,.8),.7)
+# the organ of the hall: little calls of our own
+def organ(name,notes,beat):
+    out=np.zeros(int(R*(sum(d for _,d in notes)*beat+.4)));a=0
+    for ks,d in notes:
+        x=t(d*beat*.92);e=np.minimum(x/.012,1)*np.minimum((x[-1]-x)/.04,1)
+        for k in ks:
+            f=440*2**((k-69)/12)*(1+.0035*np.sin(2*np.pi*6.3*x));p=2*np.pi*np.cumsum(f)/R if np.ndim(f) else 2*np.pi*f*x;v=sum(g*np.sin(h*p) for h,g in((.5,.45),(1,1.),(1.5,.35),(2,.6),(3,.28),(4,.32),(6,.12),(8,.10)));out[int(a*R):int(a*R)+len(x)]+=v*e
+        a+=d*beat
+    save(name,hall(out,.5,1.1),.75,.2)
+organ("organ0",[((55,),.5),((59,),.5),((62,),.5),((64,),.5),((67,71),.75),((64,),.25),((62,67,71),1.5)],.34)
+organ("organ1",[((60,64),.5),((),.25),((60,64),.25),((62,65),.5),((64,67),.5),((65,69),.5),((64,67),.5),((67,71,74),1.),((),.5),((67,72,76),1.2)],.30)
+organ("organ2",[((k,k+4) if k else (),.5) for k in(57,57,0,60,62,0,62,63,64,0,67)]+[((64,67,72),1.6)],.27)
+x=t(2.2);h=sum(np.sign(np.sin(2*np.pi*f*x))*.5+np.sin(2*np.pi*f*x) for f in(196.,247.,311.));save("siren",hall(band(h,120,3200)*np.minimum(x/.04,1)*np.minimum((2.2-x)/.1,1),.6,1.3),.8,.3)
+g=np.zeros(int(R*1.5));g[:int(.4*R)]+=band(noise(.4),300,7000)*env(.4,.0006,.05)*2.5
+for i in range(150):a=rng.exponential(.28);f=rng.uniform(2300,8200);v=ring(.16,(f,f*1.37,f*1.81),rng.uniform(.012,.05))*rng.uniform(.05,.5)*np.exp(-a*1.2);n=int(a*R);m=min(len(v),len(g)-n);g[n:n+max(m,0)]+=v[:max(m,0)]
+save("shatter",hall(g,.45,1.),.95,.1)

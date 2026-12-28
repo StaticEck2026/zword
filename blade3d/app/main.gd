@@ -7,7 +7,7 @@ const PAINT := {
 	"board": ["f3f6fa", 0.0, 0.25], "kick": ["f5c21a", 0.0, 0.2], "cap": ["1c50b4", 0.0, 0.3], "capred": ["d02238", 0.0, 0.3], "seam": ["9aa8bc"], "boardback": ["b8c2d0"], "latch": ["5a6474"],
 	"post": ["aeb8c6"], "concrete": ["747c8c"], "riser": ["4c5464"], "stair": ["99a2b2"], "nose": ["f0c83c"], "rail": ["c4ccd8"], "rubber": ["343e54"], "wall": ["1e2c54"], "wall2": ["2c3e72"],
 	"dark": ["0c1020"], "roof": ["141a2c"], "truss": ["59647c"], "duct": ["8d98aa"], "bench": ["a86e3a"], "benchleg": ["3a4458"], "table": ["e8ecf2"], "pipe": ["d81e34", 0.0, 0.3], "pad": ["f4f6fa"],
-	"suite": ["ffc27c", 0.9], "frame": ["10162a"], "lamp": ["f4f8ff", 3.0], "portal": ["f0bc84", 0.75], "tube": ["ffe8c8", 2.0], "exit": ["30e080", 1.6], "screen": ["ffffff", 1.5], "ribbon": ["ffffff", 1.3], "shell": ["161c2e", 0.0, 0.2],
+	"suite": ["ffc27c", 0.9], "frame": ["10162a"], "lamp": ["f4f8ff", 3.0], "portal": ["f0bc84", 0.75], "tube": ["ffe8c8", 2.0], "exit": ["30e080", 1.6], "screen": ["ffffff", 1.5], "ribbon": ["ffffff", 1.3], "silver": ["c6ced8", 0.0, 1.3], "gold": ["e0a92c", 0.0, 1.0], "wood": ["2a1a14", 0.0, 0.4], "shell": ["161c2e", 0.0, 0.2],
 	"flagr": ["c4203a"], "flagb": ["1e4cae"], "flagw": ["eef2f8"], "seatA": ["1f55c4"], "seatB": ["1b4bb0"], "seatC": ["d0273c"], "seatleg": ["2a3142"]}
 const VIEWS := [["TV", Vector3(0, 15.5, 31), Vector3(0, 1.0, -2.5), 46.0], ["ICE", Vector3(-23.5, 1.6, 8.5), Vector3(3, 3.4, -4), 62.0], ["GOAL", Vector3(-21.5, 1.7, 4.8), Vector3(-28.0, 0.7, -0.4), 48.0],
 	["BENCH", Vector3(-9, 3.2, -2.5), Vector3(4, 1.6, -16), 58.0], ["SEAT", Vector3(21, 8.4, -24), Vector3(-6, 1, 4), 64.0], ["HIGH", Vector3(-37, 14.6, 24.5), Vector3(6, 2.5, -3), 62.0]]
@@ -24,6 +24,16 @@ var clock := 0.0
 var fingers := {}
 var play: Node3D
 var looking := false
+var wall := SubViewport.new() # the picture on the big screen
+var paper: Control
+var told := ""
+# the big screen shows the match: painted again when something has changed
+func tell(r: Object, hud: Control) -> void:
+	var goal: bool = hud.show_ > 0.0 and hud.banner == "GOAL!"; var t: float = r.clock(); var s := "%d %d %d %d %s" % [r.score(0), r.score(1), int(ceilf(t)), r.period(), str(int(hud.clock * 6.0)) if goal else ""]
+	if s == told: return
+	told = s; paper.r = r; paper.hud = hud; paper.goal = goal; paper.queue_redraw(); wall.render_target_update_mode = SubViewport.UPDATE_ONCE
+var broken := 0.0 # how long a pane stays out
+func crack(p: Vector3) -> void: broken = 9.0; for m in mats.values(): if m.shader.resource_path.ends_with("glass.gdshader"): m.set_shader_parameter("hole", Vector3(p.x, p.y, p.z))
 
 func shader(n: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://%s.gdshader" % n); return m
@@ -42,7 +52,7 @@ func material(n: String, below := false) -> Material:
 			var p: Array = PAINT.get(n, ["ff00ff"]); m = shader("solid"); m.set_shader_parameter("col", Color(p[0]))
 			if p.size() > 1: m.set_shader_parameter("glow", p[1])
 			if p.size() > 2: m.set_shader_parameter("gloss", p[2])
-			if n in ["screen", "ribbon"]: m.set_shader_parameter("pic", true); m.set_shader_parameter("tex", load("res://%s.png" % n))
+			if n in ["screen", "ribbon"]: m.set_shader_parameter("pic", true); m.set_shader_parameter("tex", load("res://ribbon.png") if n == "ribbon" else wall.get_texture())
 	if below: m.set_shader_parameter("below", true); m.render_priority = -3
 	mats[key] = m; return m
 
@@ -53,12 +63,13 @@ func dress(node: Node, below: bool) -> void:
 		for i in node.mesh.get_surface_count():
 			node.set_surface_override_material(i, material(node.mesh.surface_get_material(i).resource_name, below))
 
-func seats() -> void:
+func seats(taken: PackedByteArray) -> void:
+	for c in get_children(): if c.has_meta("seat"): c.queue_free()
 	var f := FileAccess.open("res://seats.bin", FileAccess.READ); var n := f.get_32(); var kinds := [[], [], []]
 	for i in n:
 		var v := []; for k in 7: v.append(f.get_float())
 		var step := f.get_8(); var row := f.get_8(); f.get_8(); f.get_8()
-		kinds[2 if (row == 0 or row == (13 if step == 0 else 11)) else step].append(v)
+		if taken[i] == 0: kinds[2 if (row == 0 or row == (13 if step == 0 else 11)) else step].append(v)
 	# close by the whole seat, further off a simple one; by blocks, so that what is out of view is not drawn
 	for far in [false, true]:
 		var s: Node = load("res://seatfar.glb" if far else "res://seat.glb").instantiate(); var shape: ArrayMesh = s.find_children("*", "MeshInstance3D")[0].mesh; s.queue_free()
@@ -77,14 +88,15 @@ func seats() -> void:
 				var o := MultiMeshInstance3D.new(); o.multimesh = mm
 				if far: o.visibility_range_begin = 24.0
 				else: o.visibility_range_end = 24.0
-				add_child(o)
+				o.set_meta("seat", true); add_child(o)
 
 func _ready() -> void:
 	var e := WorldEnvironment.new(); e.environment = Environment.new(); e.environment.background_mode = Environment.BG_COLOR; e.environment.background_color = Color("0a0f20"); e.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.environment.ambient_light_color = Color(0.72, 0.8, 0.95); e.environment.ambient_light_energy = 0.62; add_child(e)
+	wall.size = Vector2i(768, 432); wall.render_target_update_mode = SubViewport.UPDATE_ONCE; wall.disable_3d = true; add_child(wall); paper = Control.new(); paper.set_script(load("res://screen.gd")); paper.size = Vector2(768, 432); wall.add_child(paper)
 	var a: Node3D = load("res://arena.glb").instantiate(); add_child(a); dress(a, false)
 	var b: Node3D = load("res://arena.glb").instantiate(); b.scale = Vector3(1, -1, 1); b.position.y = -0.004; add_child(b); dress(b, true)
 	for k in [a, b]: k.find_child("BigScreen").position.y += 3.0 # the camera of the game flies under it
-	seats(); cam = Camera3D.new(); cam.near = 0.1; cam.far = 220.0; add_child(cam); go(0, true); play = Node3D.new(); play.set_script(load("res://play.gd")); play.name = "Play"; add_child(play)
+	cam = Camera3D.new(); cam.near = 0.1; cam.far = 220.0; add_child(cam); go(0, true); play = Node3D.new(); play.set_script(load("res://play.gd")); play.name = "Play"; add_child(play)
 
 func pick(i: int) -> void:
 	if i < VIEWS.size(): go(i); return
@@ -104,6 +116,8 @@ func ride(t: float) -> void:
 	pos = Vector3(cos(a) * 30.0 * r, h, sin(a) * 25.0 * r); var to := Vector3(-cos(a) * 9.0, 2.6, -sin(a) * 6.0); var d := (to - pos).normalized(); yaw = atan2(-d.x, -d.z); pitch = asin(d.y); fov = 62.0
 
 func _process(dt: float) -> void:
+	if broken > 0.0:
+		broken -= dt; if broken <= 0.0: for m in mats.values(): if m.shader.resource_path.ends_with("glass.gdshader"): m.set_shader_parameter("hole", Vector3(0, -99, 0))
 	if not looking: return
 	if tour: clock += dt; ride(clock)
 	cam.position = pos; cam.rotation = Vector3(pitch, yaw, 0); cam.fov = fov

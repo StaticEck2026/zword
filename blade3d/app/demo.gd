@@ -5,8 +5,12 @@ func stick(d: Vector2) -> void: slide(0, Vector2(200, hud.size.y - 200) + d * 78
 func press(i: int, on: bool) -> void: finger(1 + i, hud.spots()[i][0], on)
 # a piece of a whole match with the computer on both sides, SEED:VIEW:FROM:TO
 func match_(part: String) -> void:
-	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.view = int(q[1]); hud.set_.view = play.view; hud.set_.touch = 2; play.begin(); r.look_on(true)
-	if int(q[2]) > 0:
+	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.view = int(q[1]); hud.set_.view = play.view; hud.set_.touch = 2; play.house(); play.begin(); r.look_on(true)
+	if q.size() > 4: # the end of the match, the cup, the sheet
+		while r.stage() < 2:
+			r.run(1.0 / 60.0, Vector2.ZERO, 0); if r.stage() == 1: r.go_on()
+		r.news(); play.after = 2.2
+	elif int(q[2]) > 0:
 		for i in int(q[2]): r.run(1.0 / 60.0, Vector2.ZERO, 0)
 		r.news(); play.feet = []; for i in r.count(): play.feet.append([Vector3.INF, Vector3.INF])
 		var p: Vector3 = r.puck().origin; play.focus = Vector2(clampf(p.x, -23, 23), clampf(p.z, -6, 6))
@@ -14,7 +18,7 @@ func match_(part: String) -> void:
 	quit()
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.contains(":"): await match_(part); return
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.contains(":"): await match_(part); return
 	play.begin(); finger(0, Vector2(200, hud.size.y - 200), true)
 	var u := Vector2(0, -1); var d := Vector2(0, 1); var l := Vector2(-1, 0); var g := Vector2(1, 0); var plan := []
 	match part:

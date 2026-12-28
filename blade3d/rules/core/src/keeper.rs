@@ -10,9 +10,9 @@ pub enum Kind { Fly, Kick(i8), Stack(i8), Glove, Block, Body, Stick(i8), Dive }
 pub enum Part { Body, Pads, Glove, Blocker, Stick }
 /// hands: to his left, and high
 #[derive(Clone, Debug)]
-pub struct Guard { pub glove: V2, pub block: V2, to: V2, seen: u32, age: u16, late: u16, off: V2, past: u32, pub held: u16, lead: f32, pub good: f32 }
+pub struct Guard { pub glove: V2, pub block: V2, to: V2, seen: u32, age: u16, late: u16, off: V2, past: u32, pub held: u16, lead: f32, pub good: f32, pub far: f32 }
 impl Guard { pub fn aim_at(&mut self, x: f32, h: f32) { self.to = v2(x, h); } }
-impl Default for Guard { fn default() -> Guard { Guard { glove: GLOVE, block: BLOCK, to: GLOVE, seen: 0, age: 0, late: 0, off: v2(0.0, 0.0), past: 0, held: 0, lead: 0.1, good: 0.5 } } }
+impl Default for Guard { fn default() -> Guard { Guard { glove: GLOVE, block: BLOCK, to: GLOVE, seen: 0, age: 0, late: 0, off: v2(0.0, 0.0), past: 0, held: 0, lead: 0.1, good: 0.5, far: 0.0 } } }
 pub const GLOVE: V2 = v2(0.50, 0.74);
 pub const BLOCK: V2 = v2(-0.46, 0.60);
 pub fn lasts(k: Kind) -> u16 { match k { Fly => 34, Kick(_) => 34, Stack(_) => 46, Glove => 26, Block => 30, Body => 26, Stick(_) => 34, Dive => 64 } }
@@ -39,10 +39,12 @@ pub fn cover(m: &Skater, x: f32, h: f32) -> Option<Part> {
 /// one tick of goalkeeping
 pub fn tend(g: &mut Game, i: usize) {
     let s = g.men[i].attack(); let home = -s * GOAL; let puck = g.puck.flat(); let mine = g.holder == Some(i); let loose = g.holder.is_none(); let pace = match g.holder { Some(h) if h != i => g.men[h].v, None => g.puck.pace(), _ => v2(0.0, 0.0) }; let still = g.pause > 0 || g.draw > 0;
-    { let m = &mut g.men[i]; m.t = m.t.saturating_add(1); m.rest = m.rest.saturating_sub(1); m.guard.age = m.guard.age.saturating_add(1); let over = match m.act { Act::Save(k) => m.t >= lasts(k) && !mine, Act::Pass => m.t >= 24, _ => false }; if over { m.act = Act::Free; m.t = 0; } if (g.tick + i as u64 * 9) % 24 == 0 { m.guard.lead = 0.06 + 0.10 * g.dice.next(); } }
+    { let m = &mut g.men[i]; m.t = m.t.saturating_add(1); m.rest = m.rest.saturating_sub(1); m.guard.age = m.guard.age.saturating_add(1); let over = match m.act { Act::Save(k) => m.t >= lasts(k) && !mine, Act::Pass => m.t >= 24, Act::Limber(_) => m.t >= 49, _ => false }; if over { m.act = Act::Free; m.t = 0; } if (g.tick + i as u64 * 9) % 24 == 0 { m.guard.lead = 0.06 + 0.10 * g.dice.next(); } }
     let (d, y) = ((puck.x - home) * s, puck.y); let foes = |g: &Game, p: V2| g.men.iter().filter(|o| o.team != g.men[i].team && o.role != 0 && o.standing()).map(|o| (o.p - p).len()).fold(99.0, f32::min);
     if mine && !still { hold(g, i); }
     let at = g.men[i].p; let kd = (at.x - home) * s; let act = g.men[i].act; let calm = matches!(act, Act::Free);
+    // ---- nothing to do: he stands up, and now and then stretches
+    { let (a, b, c) = (g.dice.next(), g.dice.next(), g.tick); let _ = c; let m = &mut g.men[i]; let to = if d > 34.0 { 1.0 } else if d < 24.0 { 0.0 } else { (d - 24.0) / 10.0 }; m.guard.far += (to - m.guard.far) * 0.04; if calm && !mine && (m.guard.far > 0.8 && a < 1.0 / 2000.0 || g.draw == 10 && g.spot.x == 0.0 && a < 0.4) { m.go(Act::Limber((b * 2.0) as u8)); } if matches!(m.act, Act::Limber(_)) && d < 24.0 { m.go(Act::Free); } }
     // ---- a shot
     let toward = -pace.x * s;
     if loose && !still && g.puck.netted == 0 && toward > 3.0 && d > kd - 0.1 {

@@ -63,7 +63,7 @@ fn close(what: &str, is: f32, was: f32, by: f32) { println!("{what:34} {is:7.2} 
         let mut d = Dice(seed * 7717); let mut g = Game::new((seed % 3) as usize, (seed % 4) as usize); g.dice = Dice(seed * 99); let mut p = Pad::default();
         for _ in 0..60 * 60 * 15 {
             if d.next() < 0.05 { p.stick = if d.next() < 0.1 { v2(0.0, 0.0) } else { V2::turned(d.next() * 6.283) }; } if d.next() < 0.08 { p.held = (d.next() * 8.0) as u8; } g.step(p);
-            for m in &g.men { assert!(m.p.x.is_finite() && m.v.len() < 30.0 && wall(m.p).0 > 0.2, "a skater left the ice: {:?} {:?}", m.p, m.v); } let q = &g.puck; assert!(q.p.x.is_finite() && q.p.y >= 0.0 && q.p.y < 7.5 && wall(q.flat()).0 > -0.05, "the puck left: {:?} {:?}", q.p, q.v);
+            for m in &g.men { assert!(m.outside() || (m.p.x.is_finite() && m.v.len() < 30.0 && wall(m.p).0 > 0.2), "a skater left the ice: {:?} {:?}", m.p, m.v); } let q = &g.puck; assert!(q.p.x.is_finite() && q.p.y >= 0.0 && q.p.y < 7.5 && wall(q.flat()).0 > -0.05, "the puck left: {:?} {:?}", q.p, q.v);
             for (t, _, _) in g.told.drain(..) { match t { Tell::Goal(_) => goals += 1, Tell::Pick => picks += 1, Tell::Fall => falls += 1, Tell::Shot | Tell::Slap | Tell::Pass | Tell::Flip => acts += 1, _ => {} } }
         }
     }

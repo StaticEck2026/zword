@@ -1,7 +1,8 @@
 # Blade 3D
 
 The basis of a new 3D ice hockey game: an arena and players modelled in Blender by script, rules in Rust, picture by Godot 4.
-For now: five skaters and a goalkeeper a side (or 4, 3, or you alone), face-offs, puck, goals. Not yet: crowd, clock, penalties, offside, icing.
+For now: whole matches of three periods with a clock, sudden-death overtime and a cup for the winners; five skaters and a goalkeeper a side (or 4, 3, or you
+alone), two lines that change on the fly over the boards, a crowd of about 9,500 that follows the puck and jumps up at goals. Not yet: referee, penalties, offside, icing.
 
 How it plays: movement, turning, stopping, passing and shooting are tuned to times and distances measured in a 16-bit hockey classic
 (`rules/core/tests/feel.rs` compares them). None of its code or art is in here.
@@ -19,7 +20,7 @@ Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
 * `paint.py` draws the pictures: ice with its lines, goal net, big screen, LED band.
 * `arena.py` builds the arena with Blender's Python module (1 unit = 1 m): a 60.96 × 25.91 m rink, boards, glass, safety nets,
   team benches, penalty boxes, two goals, two tunnels, a lower and an upper stand with 10,143 seats, suites, roof, lamps, big screen.
-  It writes `out/arena.blend` and `out/seats.json`, the place and direction of every seat – that is where the crowd will sit.
+  It writes `out/arena.blend` and `out/seats.json`, the place and direction of every seat – that is where the crowd sits.
 * `bake.py` works out the light once and keeps it in the corners of the faces, so that a tablet need not calculate any lamps.
 * `shot.py NAME WIDTH HEIGHT SAMPLES view…` takes pictures in Blender (tv, wide, ice, bench, goal, top, seat).
 * `clay.py` models with distances: forms that melt together, get cut and folded, and become a mesh at the end.
@@ -29,12 +30,15 @@ Controller: X A B = A B C, Y camera, START menu. Keys: arrows, Z X C, V, Esc.
 * `gameman.py` turns the power skater into the player of the game: three finenesses, colour numbers, openness, bones, all in `app/skater.bin`.
   `shirts.py` draws numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `keeper.py` is the goalkeeper: leg pads, catching glove, blocker, mask, big stick over the same body; `gameman.py keeper` makes `app/keeper.bin`.
+* `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
+  `cup.py` turns the cup.
 * `rules/core/` is the game itself, plain Rust without Godot: skating, puck, sticks, the other players, who keep their positions (`bot.rs`), the goalkeepers (`keeper.rs`: where they stand, how fast they see a shot,
-  eleven kinds of save; what they stop is what the body covers at that moment) and the body (`body.rs`:
-  every stance is worked out live, so that feet, hands and stick follow what the player does). `cargo test --release` in there.
+  eleven kinds of save; what they stop is what the body covers at that moment), what surrounds the play (`extra.rs`: clock, periods, goals and helpers, line changes, what becomes of a check) and the body (`body.rs`:
+  every stance is worked out live, so that feet, hands and stick follow what the player does; `moves.rs`: the rarer moves). `cargo test --release` in there.
 * `rules/` hands all that to Godot (godot-rust). godot-rust 0.5.6 does not compile for 32-bit tablets, so the app is for 64-bit ones.
 * `app/` is the Godot project: `play.gd` the game view, `hud.gd` score board, buttons and menu, `men.gd` the figures, `main.gd` the arena and
-  the look round. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film.
+  the look round, `crowd.gd` the people, `screen.gd` the picture on the big screen. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film, `still.gd` takes
+  single pictures out of a match, `pace.gd` measures.
 * `build.sh` does everything in a row.
 
 Good to know:

@@ -18,9 +18,9 @@ fn place(g: &Game, i: usize, ours: bool) -> V2 {
     v2(x * s, y)
 }
 pub fn think(g: &Game, i: usize) -> Pad {
-    let m = &g.men[i]; let s = m.attack(); let puck = g.puck.flat(); let mut p = Pad::default(); if g.pause > 0 || g.draw > 0 { return p; }
+    let m = &g.men[i]; let s = m.attack(); let puck = g.puck.flat(); let mut p = Pad::default(); if g.draw > 0 && i == g.you && m.role == 4 && g.draw as f32 > g.drop as f32 + 6.0 + 22.0 * chance(g, i, 400, 21) && g.draw % 2 == 0 { p.stick = v2(-s, 0.8); p.held = B; return p; } if g.pause > 0 || g.draw > 0 || m.outside() { return p; }
     let had = g.holder.map(|h| g.men[h].team == m.team); let mate = |k: usize, o: &Skater| k != i && o.team == m.team && o.role != 0 && o.standing(); let foe = |o: &Skater| o.team != m.team && o.role != 0 && o.standing(); let gap = |q: V2| g.men.iter().filter(|o| foe(o)).map(|o| (o.p - q).len()).fold(99.0, f32::min);
-    let mut to; let near; let mut hurry = 1.0f32;
+    let mut to; let mut near; let mut hurry = 1.0f32;
     if g.holder == Some(i) {
         let goal = v2(s * GOAL, 0.0); let d = goal - m.p; let l = d.len(); let ahead = V2::turned(m.face); let pressed = g.men.iter().filter(|o| foe(o)).map(|o| { let q = o.p - m.p; let c = q.dot(ahead); if c < -0.8 { 9.0 } else { q.len() } }).fold(9.0, f32::min);
         if m.act == Act::Wind {
@@ -58,7 +58,8 @@ pub fn think(g: &Game, i: usize) -> Pad {
                 let q = puck + h.v * 0.12; let w = q - m.p; let l = w.len().max(0.01); let u = w * (1.0 / l); let c = h.p - m.p; let t = c.dot(u); let off = c - u * t; to = q - u * 0.75; near = 0.15;
                 if t > 0.0 && t < l + 0.3 && off.len() < 1.0 { let side = if off.dot(u.left()) > 0.0 { -1.0 } else { 1.0 }; to = h.p + u.left() * (side * 1.75) + h.v * 0.12; }
                 let front = wrap((puck - m.p).angle() - m.face).abs() < 1.1; if m.act == Act::Free && front && (puck - m.p).len() < 2.3 && chance(g, i, 1, 11) < 0.05 { p.held = B; }
-                if d > 1.3 && d < 3.2 && wrap((h.p - m.p).angle() - m.face).abs() < 0.45 && chance(g, i, 1, 12) < if idle { 0.03 } else { 0.012 } { p.held = C; }
+                if m.act == Act::Free && d < 1.7 && h.v.len() > 3.0 && h.safe == 0 && chance(g, i, 1, 13) < 0.009 { p.held = A; }
+                if d > 1.3 && d < 3.2 && wrap((h.p - m.p).angle() - m.face).abs() < 0.45 && chance(g, i, 1, 12) < if idle { 0.03 } else if wall(h.p).0 < 2.0 { 0.06 } else { 0.028 } { p.held = C; }
             }
             else if ahead == 0 { let lead = h.p + h.v * (d / 16.0).min(0.6); let back = (home - lead).unit(); to = lead + back * (d * 0.35).min(2.6); near = 0.3;
             }
@@ -71,8 +72,9 @@ pub fn think(g: &Game, i: usize) -> Pad {
         let v = g.puck.pace(); let when = |o: &Skater| { let d = (puck - o.p).len(); let t = (d / 12.0).min(1.2); (puck + v * (t * 0.85) - o.p).len() }; let mine = g.to == Some(i); let d = when(m); let first = !g.men.iter().enumerate().any(|(k, o)| mate(k, o) && when(o) < d); let taken = g.to.is_some_and(|k| g.men[k].team == m.team);
         if mine || first && !taken { let t = ((puck - m.p).len() / 13.0).min(1.2); to = puck + v * (t * 0.85); near = 0.1; let (d, inw) = wall(to); if d < 0.8 { to += inw * (0.8 - d); } } else { to = place(g, i, g.men[g.last.min(g.men.len() - 1)].team == m.team); near = 1.2; }
     }
+    if m.leaving && g.holder != Some(i) { to = g.gate(i); near = 0.05; hurry = 1.0; }
     // not on top of each other
-    if g.holder != Some(i) { for (k, o) in g.men.iter().enumerate() { if mate(k, o) { let q = m.p - o.p; let l = q.len(); if l < 2.6 && l > 0.01 && near > 0.45 { to += q * ((2.6 - l) / l); } } } }
+    if g.holder != Some(i) { for (k, o) in g.men.iter().enumerate() { if mate(k, o) && !m.leaving { let q = m.p - o.p; let l = q.len(); if l < 2.6 && l > 0.01 && near > 0.45 { to += q * ((2.6 - l) / l); } } } }
     to.x = to.x.clamp(-LONG + 1.2, LONG - 1.2); to.y = to.y.clamp(-WIDE + 1.1, WIDE - 1.1); 
     // round the goals, not through them
     for q in [-1.0f32, 1.0] { let c = v2(q * (GOAL + 0.42), 0.0); let w = to - m.p; let l = w.len(); if l > 1.0 { let u = w * (1.0 / l); let t = (c - m.p).dot(u); if t > 0.0 && t < l { let off = m.p + u * t - c; if off.len() < 1.6 { to = c + (if off.len() > 0.05 { off.unit() } else { u.left() }) * 2.4; } } } }

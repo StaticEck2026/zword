@@ -10,7 +10,9 @@ var men := []
 var fine := []
 var keep := []
 # which number out of the sheet: by role, goalkeeper, left and right defender, left wing, centre, right wing
-const NUMBERS := [[3, 4, 7, 1, 0, 2], [15, 8, 11, 6, 5, 13]]
+const NUMBERS := [[[3, 4, 7, 1, 0, 2], [15, 8, 11, 6, 5, 13]], [[3, 16, 17, 18, 19, 20], [15, 21, 22, 23, 24, 25]]] # the first line, the second
+const SHIRTS := [17, 9, 24, 31, 4, 88, 12, 77, 5, 16, 27, 44, 66, 71, 3, 20, 6, 26, 14, 19, 91, 22, 55, 10, 18, 13, 28, 37, 21, 29, 47, 33]
+func cell(team: int, role: int, l: int) -> int: return NUMBERS[l][team][role]
 var shade: Shader
 
 func row(f: FileAccess, type: int, n: int, size: int) -> Variant:
@@ -40,15 +42,31 @@ func fill(r: Object) -> void:
 	for m in men: m.node.queue_free(); RenderingServer.free_rid(m.bones)
 	men = []
 	for i in rules.count():
-		var t: int = rules.team(i); var node := Node3D.new(); add_child(node); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var man := {"node": node, "bones": s, "level": -1, "set": keep if rules.role(i) == 0 else fine}
+		var t: int = rules.team(i); var node := Node3D.new(); add_child(node); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var man := {"node": node, "bones": s, "level": -1, "line": 0, "set": keep if rules.role(i) == 0 else fine}
 		for below in [false, true]:
-			var o := MeshInstance3D.new(); o.material_override = dress(t, NUMBERS[t][rules.role(i)], below); o.mesh = man.set[2 if below else 1]; node.add_child(o)
+			var o := MeshInstance3D.new(); o.material_override = dress(t, cell(t, rules.role(i), 0), below); o.mesh = man.set[2 if below else 1]; node.add_child(o)
 			if below: o.scale = Vector3(1, -1, 1)
 			RenderingServer.instance_attach_skeleton(o.get_instance(), s); man["low" if below else "body"] = o
 		var sh := MeshInstance3D.new(); sh.mesh = PlaneMesh.new(); sh.mesh.size = Vector2(6.4, 6.4); sh.position.y = 0.006; var q := ShaderMaterial.new(); q.shader = load("res://shade.gdshader"); q.render_priority = 1; sh.material_override = q; node.add_child(sh); man["shadow"] = q; men.append(man)
+
+# the rest of both teams, on their benches
+var bench := []
+func sit() -> void:
+	rules.sit(); for m in bench: m.node.queue_free(); RenderingServer.free_rid(m.bones)
+	bench = []; for i in 10:
+		var node := Node3D.new(); add_child(node); node.transform = rules.bench_place(i); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var o := MeshInstance3D.new(); o.material_override = dress(i / 5, 26 + i % 6 if i < 5 else 9 + (i % 5) * 2 % 6, false); node.add_child(o); bench.append({"node": node, "bones": s, "body": o, "level": -1})
+	rules.bench_run(0.1, 0.0, 0.0); for i in 10: rules.bench_bend(i, bench[i].bones)
+func show_bench(cam: Camera3D, dt: float, up: Vector3) -> void:
+	var seen := false; for m in bench: seen = seen or cam.is_position_in_frustum(m.node.position + Vector3(0, 0.9, 0))
+	if not seen: return
+	rules.bench_run(dt, up.x, up.y); for i in bench.size():
+		var m: Dictionary = bench[i]; var far: float = (m.node.position - cam.position).length(); var l := 0 if far < 5.5 else (1 if far < 9.0 else 2); rules.bench_bend(i, m.bones)
+		if l != m.level: m.level = l; m.body.mesh = fine[l]; RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
 
 func show_men(eye: Vector3) -> void:
 	for i in men.size():
 		var m: Dictionary = men[i]; m.node.transform = rules.place(i); rules.bend(i, m.bones); m.shadow.set_shader_parameter("at", rules.marks(i))
 		var far: float = (m.node.position - eye).length(); var l := 0 if far < 5.5 else (1 if far < 26.0 else 2)
+		if rules.line(i) != m.line: # another man has come over the boards
+			m.line = rules.line(i); var t: int = rules.team(i); var n := cell(t, rules.role(i), m.line); for o in [m.low, m.body]: o.material_override = dress(t, n, o == m.low)
 		if l != m.level: m.level = l; m.body.mesh = m.set[l]; RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)

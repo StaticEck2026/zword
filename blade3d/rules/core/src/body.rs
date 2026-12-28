@@ -2,6 +2,8 @@
 //! their places and the limbs follow. In here x is the skater's left, y behind him, z up; he looks along -y. Metres.
 use crate::{game::*, keeper::{self, Kind::*}, math::*};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+#[path = "moves.rs"]
+pub mod moves;
 /// measures of the figure (blade3d/skater.py, KIND "power")
 pub struct Size { pub hip: f32, pub knee: f32, pub ankle: f32, pub hx: f32, pub kx: f32, pub ax: f32, pub waist: f32, pub chest: f32, pub neck: f32, pub head: f32, pub sx: f32, pub sh: f32, pub arm: (f32, f32), pub spread: f32, pub glove: f32 }
 pub const POWER: Size = Size { hip: 0.80, knee: 0.475, ankle: 0.20, hx: 0.140, kx: 0.185, ax: 0.20, waist: 0.93, chest: 1.20, neck: 1.405, head: 1.590, sx: 0.305, sh: 1.335, arm: (0.300, 0.265), spread: 0.66, glove: 1.62 };
@@ -39,10 +41,10 @@ fn stride(p: f32) -> [f32; 6] {
     o[2] = o[2].max(0.0); o
 }
 #[derive(Clone)]
-pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2], shaft: f32, guard: bool, slide: f32 }
+pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2], shaft: f32, guard: bool, slide: f32, whole: (f32, f32, f32), bare: bool }
 impl Default for Body { fn default() -> Self { Self::new() } }
 impl Body {
-    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0 }; b.solve(&POWER, &Joints::new(&POWER)); b }
+    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0, whole: (0.0, 0.0, 0.0), bare: false }; b.solve(&POWER, &Joints::new(&POWER)); b }
     /// `k`: part of a tick already gone; puck: where it is, if he has it
     pub fn step(&mut self, m: &Skater, place: V2, face: f32, puck: Option<V3>, k: f32, dt: f32, z: &Size, j: &Joints) {
         let dt = dt.clamp(0.0, 0.1); self.time += dt; let slow = |x: f32, to: f32, t: f32| to + (x - to) * (-dt / t).exp(); let (f, l) = (V2::turned(face), V2::turned(face).left());
@@ -52,12 +54,12 @@ impl Body {
         // the beat of the game, seen between its ticks
         let gap = m.beat - self.beat; self.beat = if gap.abs() > 0.4 { m.beat } else { slow(self.beat, m.beat, 0.03) };
         if m.act != self.act { if m.act == Act::Stop { self.stop = if m.turning.abs() > 0.4 { -m.turning.signum() } else if self.side < 0.0 { -1.0 } else { 1.0 }; } self.act = m.act; }
-        let t = m.t as f32 + k; self.slide = slow(self.slide, m.v.dot(l), 0.06); if (m.role == 0) != self.guard { self.guard = m.role == 0; self.shaft = if self.guard { 0.80 } else { SHAFT }; } let aim = if self.guard { self.tend(m, t, m.v.dot(f)) } else { self.aim(m, t, self.acc.dot(l), self.acc.dot(f), pace) };
-        let w = match m.act { Act::Shot | Act::Pass => 42.0, Act::Wind | Act::Burst | Act::Poke | Act::Flip => 30.0, Act::Down { .. } => 26.0, Act::Reel => 30.0, Act::Save(Dive | Stack(_)) => 26.0, Act::Save(_) => 36.0, _ => 24.0 };
+        let t = m.t as f32 + k; self.slide = slow(self.slide, m.v.dot(l), 0.06); if (m.role == 0) != self.guard { self.guard = m.role == 0; self.shaft = if self.guard { 0.80 } else { SHAFT }; } let aim = if self.guard { self.tend(m, t, m.v.dot(f)) } else { self.aim(m, t, self.acc.dot(l), self.acc.dot(f), pace) }; self.whole = moves::whole(m, t); self.bare = m.act == Act::Cup;
+        let w = match m.act { Act::Shot | Act::Pass => 42.0, Act::Wind | Act::Burst | Act::Poke | Act::Flip => 30.0, Act::Down { .. } | Act::Hurt { .. } => 26.0, Act::Reel | Act::Boards | Act::Heels | Act::Over | Act::Vault { .. } | Act::Hit(_) | Act::Recoil => 32.0, Act::Swat | Act::Draw => 40.0, Act::Save(Dive | Stack(_)) => 26.0, Act::Save(_) => 36.0, _ => 24.0 };
         let n = (dt * 240.0).ceil().max(1.0) as usize; let h = dt / n as f32;
         for _ in 0..n { for i in 0..N { let w = if (LF..TX).contains(&i) && matches!(m.act, Act::Free | Act::Burst) { 46.0 } else { w }; let a = w * w * (aim[i] - self.pose[i]) - 2.0 * w * self.speed[i]; self.speed[i] += a * h; self.pose[i] += self.speed[i] * h; } }
         // with the puck the blade is where the puck is
-        let on = puck.is_some() && m.role != 0 && !matches!(m.act, Act::Wind); self.hold = slow(self.hold, if on { 1.0 } else { 0.0 }, if on { 0.05 } else { 0.03 });
+        let on = puck.is_some() && m.role != 0 && !matches!(m.act, Act::Wind | Act::Joy); self.hold = slow(self.hold, if on { 1.0 } else { 0.0 }, if on { 0.05 } else { 0.03 });
         if let Some(p) = puck && on {
             let q = v2(p.x, p.z) - place; let (x, y) = (q.dot(l), -q.dot(f)); let h = v2(x - self.pose[TX], y - self.pose[TY]).unit(); let s = self.side.clamp(-1.0, 1.0); let off = 0.075 * if s.abs() < 0.35 { s / 0.35 } else { s.signum() };
             for (i, v) in [(BX, x - h.y * off), (BY, y + h.x * off), (BZ, 0.0)] { let n = mix(self.pose[i], v, self.hold); self.pose[i] = n; self.speed[i] *= 1.0 - self.hold; }
@@ -118,9 +120,10 @@ impl Body {
             Act::Joy => { let hop = (t * 0.20).sin(); let mut p = with(&q, &[(HZ, 0.72 + 0.03 * hop), (HL, 0.05), (HY, 0.0), (CL, -0.10), (CR, 0.10 * hop), (NL, -0.28), (TX, -0.46), (TY, -0.22), (TZ, 1.72 + 0.05 * hop), (BX, -0.75), (BY, -0.70), (BZ, 2.95), (GR, 0.0), (FX, 0.50), (FY, -0.22), (FZ, 1.82 + 0.07 * hop)]); if amp < 0.5 { foot(&mut p, LF, [0.20, -0.12, 0.0, 0.0, 0.0, 0.05]); foot(&mut p, RF, [-0.20, 0.12, 0.0, 0.0, 0.0, -0.05]); } q = keys(t, &[(0.0, q), (14.0, p), (150.0, p), (170.0, q)]); }
             // bent over the dot, the stick across
             Act::Draw => { q = with(&READY, &[(HY, 0.24), (HZ, 0.55), (HL, 0.66), (CL, 1.10), (CW, 0.08), (NL, -0.22), (TX, -0.26), (TY, -0.62), (TZ, 0.72), (BX, 0.16 + 0.02 * calm), (BY, -1.30), (LOW, 0.62)]); foot(&mut q, LF, [0.36, -0.02, 0.0, 0.0, 0.0, 0.25]); foot(&mut q, RF, [-0.36, 0.08, 0.0, 0.0, 0.0, -0.25]); }
-            Act::Free | Act::Hold | Act::Save(_) => {}
+            _ => {}
         }
-        if m.standing() && !matches!(m.act, Act::Stop | Act::Draw) {
+        if let Some(p) = moves::pose(m, &q, t, self.time) { q = p; }
+        if m.standing() && !matches!(m.act, Act::Stop | Act::Draw | Act::Cup) {
             // into the bend, and against what pushes: the body leans the way it is being speeded
             let b = (side / 9.8 * 0.72).clamp(-0.46, 0.46); let (sn, c) = b.sin_cos(); q[HX] += q[HZ] * sn * 0.85; q[HZ] *= c.max(0.9); q[HR] += b * 0.85; q[CR] += b * 0.75; q[NR] += b * 0.25; for i in [LF, RF] { q[i + 4] += b * 0.8; } q[TX] += 0.10 * sn; q[BX] += 0.10 * sn * 0.0;
             let a = (ahead * 0.013).clamp(-0.20, 0.17); q[CL] += a; q[HY] -= a * 0.45;
@@ -134,6 +137,8 @@ impl Body {
         // shuffling: one skate opens, the other follows; long ways are pushed
         let v = self.slide; let k = (v.abs() / 2.0).min(1.0); let e: f32 = if v >= 0.0 { 1.0 } else { -1.0 }; let w = (self.beat * TAU).sin(); let (wide, lift) = (0.31 + 0.07 * w * k, 0.05 * k * (self.beat * TAU).cos().max(0.0)); let on = (ahead / 5.0).clamp(-1.0, 1.0);
         foot(&mut q, LF, [wide + 0.05 * e.max(0.0) * k, -0.02 - 0.22 * w * on, if e > 0.0 { lift } else { 0.0 }, 0.0, 0.0, 0.20 + 0.45 * k * e.max(0.0)]); foot(&mut q, RF, [-wide - 0.05 * (-e).max(0.0) * k, -0.02 + 0.22 * w * on, if e < 0.0 { lift } else { 0.0 }, 0.0, 0.0, -0.20 - 0.45 * k * (-e).max(0.0)]); q[HX] += 0.05 * v.clamp(-1.0, 1.0); q[HR] -= 0.05 * e * k;
+        { let r = g.far; for (i, v) in [(HZ, 0.655), (HL, 0.24), (CL, 0.40), (HY, 0.12)] { q[i] = mix(q[i], v, r); } let on = ((ahead - 1.6) / 1.8).clamp(0.0, 1.0); if on > 0.0 { for (at, o, sign) in [(LF, 0.0, 1.0f32), (RF, 0.5, -1.0)] { let s = stride(self.beat + o); let s = [s[0] * sign + 0.06 * sign, s[1], s[2], s[3], s[4] * sign, s[5] * sign]; for i in 0..6 { q[at + i] = mix(q[at + i], s[i], on); } } let c = ((self.beat - 0.20) * TAU).cos(); q[HX] += 0.06 * c * on; q[CW] -= 0.12 * c * on; q[HW] += 0.08 * c * on; q[HZ] = mix(q[HZ], 0.62, on); q[CL] = mix(q[CL], 0.66, on); q[BX] += 0.14 * c * on; } }
+        if let Act::Limber(k) = m.act { return moves::limber(k, &q, t); }
         if let Act::Save(kind) = m.act {
             let r = keeper::grown(kind, t); let r = if matches!(kind, Dive | Stack(_)) || m.guard.held == 0 { r } else { 1.0 }; let mut p = q;
             match kind {
@@ -167,7 +172,8 @@ impl Body {
             let n = 11 + 3 * k; let a = go(b, 0, at[n]); let an = ankle(k, f); let (l1, l2) = ((at[n + 1] - at[n]).len(), (at[n + 2] - at[n + 1]).len()); let (kn, e, pole) = { let kneel = p[KL + k]; let e = if k == 0 { 1.0 } else { -1.0 }; limb(a, an, l1, l2, (f.1 * v3(0.0, -1.0, 0.0) + hr * v3(0.0, -0.6, 0.2)) * (1.0 - kneel) + v3(-e * 0.55, -0.55, -0.75) * kneel) }; let front = if p[KL + k] > 0.0 { pole.mix(v3(0.0, -1.0, 0.12), (p[KL + k] * 1.6).min(1.0)) } else { pole };
             b[n] = (M3::aim(kn - a, pole) * M3::aim(at[n + 1] - at[n], v3(0.0, -1.0, 0.0)).t(), a); b[n + 1] = (M3::aim(e - kn, front) * M3::aim(at[n + 2] - at[n + 1], v3(0.0, -1.0, 0.0)).t(), kn); b[n + 2] = (f.1, e); self.short = self.short.max((e - an).len());
         }
-        self.arms(z, j);
+        self.arms(z, j); if self.bare { self.bones[17].0 = M3(v3(0.0, 0.0, 0.0), v3(0.0, 0.0, 0.0), v3(0.0, 0.0, 0.0)); }
+        let (pitch, yaw, lift) = self.whole; if pitch != 0.0 || yaw != 0.0 || lift != 0.0 { let o = self.bones[0].1; let r = M3::rot(0.0, 0.0, yaw) * M3::rot(pitch, 0.0, 0.0); for b in self.bones.iter_mut() { b.0 = r * b.0; b.1 = r * (b.1 - o) + o + v3(0.0, 0.0, lift); } }
     }
     fn arms(&mut self, z: &Size, j: &Joints) {
         let p = self.pose; let shaft = self.shaft; let guard = self.guard; let at = &j.at; let b = &mut self.bones; let cr = b[2].0; let g = z.glove; let grip = 0.085 * g.powf(0.4); let blade = v3(p[BX], p[BY], p[BZ]); let mut guide = v3(p[TX], mix(p[TY], p[TY].max(p[BY] + 0.85), self.hold), p[TZ]); let sh = [cr * (at[5] - at[2]) + b[2].1, cr * (at[8] - at[2]) + b[2].1]; let reach = (z.arm.0 + z.arm.1) * 0.985 + 0.040 * g;
