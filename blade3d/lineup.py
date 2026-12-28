@@ -28,6 +28,6 @@ for vw in sys.argv[4:]:
     st="stride" if vw=="ride" else "ready";gap=dict(front=1.75,back=1.75,face=.80,ride=2.1)[vw];tw=dict(front=.35,back=pi+.45,face=.30,ride=-1.05)[vw]
     for i,k in enumerate(KINDS):
         for q in("ready","stride"):
-            o=bpy.data.objects["%s_%s"%(k,q)];o.location=((i-1)*gap,2.,0) if q==st else (0,0,-40);o.rotation_euler=(0,0,tw+(0 if vw=='ride' else atan2((i-1)*gap,6.9 if vw!='face' else 3.05)*(-1 if 0 else 1)))
-    a,b,f=dict(front=((.0,-4.9,1.55),(0,2,.90),42),back=((.0,-4.9,1.75),(0,2,.86),42),face=((0,-1.05,1.50),(0,2,1.30),50),ride=((.0,-5.6,1.15),(0,2,.95),40))[vw]
+            o=bpy.data.objects["%s_%s"%(k,q)];o.location=((i-1)*gap,2.,0) if q==st else (0,0,-40);o.rotation_euler=(0,0,tw+(0 if vw=='ride' else atan2((i-1)*gap,6.9 if vw!='face' else 3.05)*-1))
+    a,b,f=dict(front=((.35,-4.9,1.55),(.35,2,.90),42),back=((.0,-4.9,1.75),(0,2,.86),42),face=((0,-1.05,1.50),(0,2,1.30),50),ride=((.0,-5.6,1.15),(0,2,.95),40))[vw]
     co.location=a;co.rotation_euler=(Vector(b)-Vector(a)).to_track_quat("-Z","Y").to_euler();cd.lens=f;r.filepath=os.path.abspath("v/sk/line_%s.png"%vw);t=time.time();bpy.ops.render.render(write_still=True);print(vw,round(time.time()-t),"s",flush=True)
