@@ -7,10 +7,13 @@ func press(i: int, on: bool) -> void: finger(1 + i, hud.spots()[i][0], on)
 func bout(part: String) -> void:
 	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[1]); play.step = 1.0 / 60.0; play.view = 3; hud.set_.view = 3; hud.set_.touch = 2; hud.set_.crowd = 0; hud.set_.fights = true; play.house(); play.begin(); r.look_on(true); for i in 300: r.run(1.0 / 60.0, Vector2.ZERO, 0)
 	while not play.fight_now(): r.run(1.0 / 60.0, Vector2.ZERO, 0)
-	for i in int(q[2]): r.run(1.0 / 60.0, Vector2.ZERO, 0)
-	r.news(); play.settle(); hud.show_ = 0.0 if int(q[2]) > 0 else hud.show_
-	if int(q[2]) > 0: play.boxing = r.fight(); play.both = [int(play.boxing[0]), int(play.boxing[1])]; main.cam.position = r.place(play.both[0]).origin + Vector3(0, 1.7, 4)
-	for i in int(q[3]) - int(q[2]): await process_frame
+	# played from the start, painted only from FROM on: cut the rest off afterwards
+	r.news(); play.settle(); RenderingServer.render_loop_enabled = int(q[2]) == 0; var was := ["", ""]; var told := ""
+	for i in int(q[3]):
+		if i == int(q[2]): RenderingServer.render_loop_enabled = true
+		await process_frame; if play.boxing.is_empty(): continue
+		for k in 2: var n: String = r.act(play.both[k]).replace("Fight(", "").trim_suffix(")"); told += " %d%s%s" % [i, "br"[k], n] if n != was[k] and n in ["Pull", "Swing", "Shove", "Upper", "Floor", "Pin"] else ""; was[k] = n
+	print("BOUT ", part, told)
 	quit()
 # a piece of a whole match with the computer on both sides, SEED:VIEW:FROM:TO
 func match_(part: String) -> void:
