@@ -18,7 +18,7 @@ fn turned_over(v: V3) -> Vector3 { Vector3::new(v.x, v.z, -v.y) }
 
 #[godot_api]
 impl IRefCounted for Rules {
-    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&POWER), watch: false, bench: vec![], driver: None, gear: vec![] } }
+    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], driver: None, gear: vec![] } }
 }
 #[godot_api]
 impl Rules {
@@ -118,7 +118,7 @@ impl Rules {
     /// time passes. stick: x along the rink, y across; held: 1 A, 2 B, 4 C
     #[func] fn run(&mut self, dt: f64, stick: Vector2, held: i64) {
         let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; let was: Vec<_> = self.g.men.iter().map(|m| (m.line, m.act, m.t)).collect(); let kit: Vec<_> = (0..self.g.men.len()).map(|i| self.kit(i as i64)).collect(); self.g.run(dt as f32, pad); self.changing(&was, dt as f32); self.throw(&kit, dt as f32);
-        for i in 0..=self.g.men.len() { let (p, f) = self.g.place(i); let puck = (self.g.holder == Some(i)).then(|| self.g.puck_at()); self.bodies[i].step(self.g.man(i), p, f, puck, self.g.left, dt as f32, &POWER, &self.joints); }
+        for i in 0..=self.g.men.len() { let (p, f) = self.g.place(i); let puck = (self.g.holder == Some(i)).then(|| self.g.puck_at()); self.bodies[i].step(self.g.man(i), p, f, puck, self.g.left, dt as f32, &MAN, &self.joints); }
     }
     #[func] fn count(&self) -> i64 { self.g.men.len() as i64 }
     #[func] fn team(&self, i: i64) -> i64 { self.g.man(i as usize).team as i64 }
@@ -142,14 +142,14 @@ impl Rules {
                 (_, Act::Vault { out: false }) => { m.t += (dt * 60.0).round().max(1.0) as u16; if m.t >= climb::IN { m.act = Act::Bench; m.t = 0; m.p = m.spot; m.face = std::f32::consts::FRAC_PI_2; } }
                 _ => { m.p.x = seat(m.team, self.g.seats[m.team as usize][m.own as usize]); }
             }
-            if let Act::Vault { out } = m.act { let t = m.t as f32; climb::walk(m, out, t); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt, &POWER, &self.joints); } }
+            if let Act::Vault { out } = m.act { let t = m.t as f32; climb::walk(m, out, t); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt, &MAN, &self.joints); } }
     }
     /// `up`: how far each team has got up
-    #[func] fn bench_run(&mut self, dt: f64, blue: f64, red: f64) { let at = self.g.puck_at(); for (k, (m, b)) in self.bench.iter_mut().enumerate() { if m.act != Act::Bench { continue; } let u = if m.team == 0 { blue } else { red } as f32; m.breath = (u * 1.5 - 0.1 * (k * 3 % 5) as f32).clamp(0.0, 1.0); let d = v2(at.x, at.z) - m.p; m.turning = -wrap(d.angle() - m.face).clamp(-0.9, 0.9); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt as f32, &POWER, &self.joints); } }
+    #[func] fn bench_run(&mut self, dt: f64, blue: f64, red: f64) { let at = self.g.puck_at(); for (k, (m, b)) in self.bench.iter_mut().enumerate() { if m.act != Act::Bench { continue; } let u = if m.team == 0 { blue } else { red } as f32; m.breath = (u * 1.5 - 0.1 * (k * 3 % 5) as f32).clamp(0.0, 1.0); let d = v2(at.x, at.z) - m.p; m.turning = -wrap(d.angle() - m.face).clamp(-0.9, 0.9); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt as f32, &MAN, &self.joints); } }
     #[func] fn bench_place(&self, k: i64) -> Transform3D { let m = &self.bench[k as usize].0; let (f, l) = (V2::turned(m.face), V2::turned(m.face).left()); Transform3D::new(Basis::from_cols(Vector3::new(l.x, 0.0, l.y), Vector3::UP, Vector3::new(f.x, 0.0, f.y)), Vector3::new(m.p.x, 0.0, m.p.y)) }
     #[func] fn bench_bend(&self, k: i64, skeleton: Rid) { self.bones_of(&self.bench[k as usize].1, skeleton); }
     /// the man on the ice machine: how far he turns the wheel, where he looks, how far he waves
-    #[func] fn drive(&mut self, dt: f64, wheel: f64, look: f64, wave: f64) { if self.driver.is_none() { let mut m = self.g.official.clone(); m.team = 3; m.role = 1; m.go(Act::Drive); m.v = v2(0.0, 0.0); m.p = v2(0.0, 0.0); m.face = 0.0; m.wobble = false; self.driver = Some((m, Body::new())); } let (m, b) = self.driver.as_mut().unwrap(); m.turning = wheel as f32; m.push = look as f32; m.breath = wave as f32; b.step(m, v2(0.0, 0.0), 0.0, None, 0.0, dt as f32, &POWER, &self.joints); }
+    #[func] fn drive(&mut self, dt: f64, wheel: f64, look: f64, wave: f64) { if self.driver.is_none() { let mut m = self.g.official.clone(); m.team = 3; m.role = 1; m.go(Act::Drive); m.v = v2(0.0, 0.0); m.p = v2(0.0, 0.0); m.face = 0.0; m.wobble = false; self.driver = Some((m, Body::new())); } let (m, b) = self.driver.as_mut().unwrap(); m.turning = wheel as f32; m.push = look as f32; m.breath = wave as f32; b.step(m, v2(0.0, 0.0), 0.0, None, 0.0, dt as f32, &MAN, &self.joints); }
     #[func] fn drive_bend(&self, skeleton: Rid) { if let Some((_, b)) = &self.driver { self.bones_of(b, skeleton); } }
     /// between the two hands, for the cup
     #[func] fn hands(&self, i: i64) -> Vector3 { let b = &self.bodies[i as usize].bones; turned_over((b[7].1 + b[10].1) * 0.5) }

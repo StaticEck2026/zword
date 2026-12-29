@@ -8,18 +8,17 @@ pub mod moves;
 pub mod climb;
 #[path = "punch.rs"]
 pub mod punch;
-/// measures of the figure (blade3d/skater.py, KIND "power")
-pub struct Size { pub hip: f32, pub knee: f32, pub ankle: f32, pub hx: f32, pub kx: f32, pub ax: f32, pub waist: f32, pub chest: f32, pub neck: f32, pub head: f32, pub sx: f32, pub sh: f32, pub arm: (f32, f32), pub spread: f32, pub glove: f32 }
-pub const POWER: Size = Size { hip: 0.80, knee: 0.475, ankle: 0.20, hx: 0.140, kx: 0.185, ax: 0.20, waist: 0.93, chest: 1.20, neck: 1.405, head: 1.590, sx: 0.305, sh: 1.335, arm: (0.300, 0.265), spread: 0.66, glove: 1.62 };
+/// the figure as it is dressed (blade3d/figure.py): hips, spine, chest, neck, head, then shoulder, elbow, wrist, thigh, knee and ankle of the left side
+pub struct Size { pub at: [[f32; 3]; 11], pub arm: (f32, f32), pub glove: f32 }
+pub const MAN: Size = Size { at: [[0.0000, 0.0000, 1.0299], [0.0000, 0.0214, 1.0923], [0.0000, 0.0317, 1.2852], [0.0000, -0.0191, 1.5625], [0.0000, -0.0530, 1.6492], [0.1997, -0.0254, 1.4585], [0.3896, -0.0254, 1.2427], [0.5191, -0.2080, 1.0955], [0.1096, 0.0000, 0.9999], [0.1450, -0.0832, 0.5839], [0.1603, 0.0043, 0.1462]], arm: (0.2875, 0.2679), glove: 1.06 };
 pub const SHAFT: f32 = 1.41;
 pub const BONES: [&str; 18] = ["hips", "spine", "chest", "neck", "head", "arm.L", "fore.L", "hand.L", "arm.R", "fore.R", "hand.R", "thigh.L", "shin.L", "foot.L", "thigh.R", "shin.R", "foot.R", "stick"];
 const LEFT: f32 = 1.0;
 pub struct Joints { pub at: [V3; 18] }
 impl Joints {
     pub fn new(s: &Size) -> Joints {
-        let d = v3(s.spread.cos(), 0.0, -s.spread.sin()); let sh = v3(s.sx, 0.012, s.sh); let el = sh + d * s.arm.0 + v3(0.0, 0.012, 0.0); let wr = el + (d + v3(0.0, -0.13, 0.0)).unit() * s.arm.1;
-        let m = |v: V3| v3(-v.x, v.y, v.z); let (th, kn, an) = (v3(s.hx, 0.0, s.hip - 0.03), v3(s.kx, -0.012, s.knee), v3(s.ax, 0.02, s.ankle));
-        Joints { at: [v3(0.0, 0.0, s.hip), v3(0.0, 0.0, s.waist), v3(0.0, 0.01, s.chest - 0.06), v3(0.0, 0.015, s.neck - 0.02), v3(0.0, 0.0, s.head - 0.09), sh, el, wr, m(sh), m(el), m(wr), th, kn, an, m(th), m(kn), m(an), v3(0.0, 0.0, 0.0)] }
+        let p = |i: usize| v3(s.at[i][0], s.at[i][1], s.at[i][2]); let m = |i: usize| v3(-s.at[i][0], s.at[i][1], s.at[i][2]);
+        Joints { at: [p(0), p(1), p(2), p(3), p(4), p(5), p(6), p(7), m(5), m(6), m(7), p(8), p(9), p(10), m(8), m(9), m(10), v3(0.0, 0.0, 0.0)] }
     }
 }
 // ---- a pose is a row of numbers, so that any two can be mixed
@@ -45,10 +44,10 @@ fn stride(p: f32) -> [f32; 6] {
     o[2] = o[2].max(0.0); o
 }
 #[derive(Clone)]
-pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2], shaft: f32, guard: bool, slide: f32, whole: (f32, f32, f32), bare: bool, free: bool, sat: bool, right: bool, rest: (f32, f32) }
+pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2], knee: [V3; 2], shaft: f32, guard: bool, slide: f32, whole: (f32, f32, f32), bare: bool, free: bool, sat: bool, right: bool, rest: (f32, f32), seat: f32, held: bool }
 impl Default for Body { fn default() -> Self { Self::new() } }
 impl Body {
-    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0, whole: (0.0, 0.0, 0.0), bare: false, free: false, sat: false, right: false, rest: (0.0, 0.0) }; b.solve(&POWER, &Joints::new(&POWER)); b }
+    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], knee: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0, whole: (0.0, 0.0, 0.0), bare: false, free: false, sat: false, right: false, rest: (0.0, 0.0), seat: 0.0, held: false }; b.solve(&MAN, &Joints::new(&MAN)); b }
     /// `k`: part of a tick already gone; puck: where it is, if he has it
     /// Whoever has his blade on the right is worked out as seen in a mirror, and what comes out is turned over again
     pub fn step(&mut self, m: &Skater, place: V2, face: f32, puck: Option<V3>, k: f32, dt: f32, z: &Size, j: &Joints) {
@@ -84,7 +83,8 @@ impl Body {
         }
         // when the arms are too short for it, the shoulders turn and bend towards the puck
         self.bend = if on { (self.bend + (self.miss * 14.0 - self.bend * 0.9) * dt).clamp(0.0, 1.0) } else { slow(self.bend, 0.0, 0.12) };
-        self.quick = 1.0 - (-dt / 0.026).exp(); self.solve(z, j);
+        self.seat = slow(self.seat, if matches!(m.act, Act::Bench | Act::Boxed | Act::Drive) { 1.0 } else { 0.0 }, 0.10); self.held = matches!(m.act, Act::Vault { .. });
+        self.quick = 1.0 - (-dt / 0.026).exp(); let told = self.pose; self.grow(j); self.solve(z, j); self.pose = told;
     }
     /// what he is after just now
     fn aim(&self, m: &Skater, t: f32, side: f32, ahead: f32, pace: f32) -> Pose {
@@ -118,7 +118,7 @@ impl Body {
             }
             Act::Wind => {
                 let w = m.wind as f32; let left = m.release() as f32 - t; let loaded = with(&q, &[(HX, 0.07), (HY, 0.12), (HZ, 0.63), (HL, 0.26), (HW, 0.32), (CL, 0.56), (CW, 0.72), (NL, 0.10), (NW, 0.10), (TX, -0.26), (TY, -0.62), (TZ, 0.86), (LOW, 0.60)]);
-                let high = ((w - 8.0) / 9.0).clamp(0.0, 1.0); let mut a = with(&loaded, &[(BX, mix(0.60, 0.88, high)), (BY, mix(-0.80, 0.62, high)), (BZ, mix(0.02, 1.18, high)), (TX, mix(-0.24, -0.34, high)), (TY, mix(-0.52, -0.66, high)), (TZ, mix(0.86, 1.04, high)), (CW, mix(0.45, 0.98, high))]);
+                let high = ((w - 8.0) / 9.0).clamp(0.0, 1.0); let mut a = with(&loaded, &[(BX, mix(0.60, 1.05, high)), (BY, mix(-0.80, 0.30, high)), (BZ, mix(0.02, 1.50, high)), (TX, mix(-0.24, -0.16, high)), (TY, mix(-0.52, -0.72, high)), (TZ, mix(0.86, 1.00, high)), (CW, mix(0.45, 0.85, high))]);
                 if m.letgo && high > 0.0 && left < 8.0 { let k = ease(1.0 - left / 8.0); let hit = with(&loaded, &[(BX, 0.46), (BY, -1.02), (BZ, 0.0), (CW, 0.30), (HX, -0.04), (HY, 0.04)]); a = between(&a, &hit, k); }
                 foot(&mut a, LF, [0.27, 0.20, 0.0, 0.0, 0.0, 0.40]); foot(&mut a, RF, [-0.24, -0.26, 0.0, 0.0, 0.0, -0.10]); q = a;
             }
@@ -193,11 +193,20 @@ impl Body {
         else if m.act == Act::Pass { q = keys(t, &[(0.0, with(&q, &[(BX, 0.30), (BY, -1.00), (CW, 0.35), (TX, -0.22), (TY, -0.48)])), (6.0, with(&q, &[(BX, -0.20), (BY, -1.15), (CW, -0.20), (TX, -0.34), (TY, -0.52)])), (12.0, with(&q, &[(BX, -0.55), (BY, -1.05), (BZ, 0.15), (CW, -0.38)])), (24.0, q)]); }
         q
     }
+    /// The poses are told for a short man with long shoulders (hips at 0.80, shoulders 0.535 above them and 0.305 to the side). Here the hips go up as
+    /// far as the legs are stretched, and the hands go with the shoulders, so that every pose stays what it was
+    fn grow(&mut self, j: &Joints) {
+        let p = &mut self.pose; let at = &j.at; let low = p[LF + 2].min(p[RF + 2]).max(0.0); let up = (at[0].z - 0.80) * ((p[HZ] - low - 0.20) / 0.60).clamp(0.0, 1.05) * (1.0 - self.seat);
+        let (hr, cr) = (M3::rot(p[HL], p[HR], p[HW]), M3::rot(p[CL], p[CR], p[CW])); let sr = M3::rot(mix(p[HL], p[CL], 0.62), mix(p[HR], p[CR], 0.6), mix(p[HW], p[CW], 0.6));
+        let new = |k: f32, s: V3| hr * (at[1] - at[0]) + sr * (at[2] - at[1]) + cr * (v3(at[5].x * k, at[5].y, at[5].z) - at[2]) - (hr * v3(0.0, 0.0, 0.13) + sr * v3(0.0, 0.01, 0.21) + cr * s) + v3(0.0, 0.0, up);
+        let (l, r) = (new(1.0, v3(0.305, 0.002, 0.195)), new(-1.0, v3(-0.305, 0.002, 0.195))); p[HZ] += up; if self.held { return; }
+        for (i, d) in [(FX, l), (TX, r)] { let w = ease((p[i + 2] - 0.15) / 0.65); p[i] += d.x * w; p[i + 1] += d.y * w; p[i + 2] += d.z * w; }
+    }
     fn solve(&mut self, z: &Size, j: &Joints) {
         let mut p = self.pose; let e = self.bend; p[CW] -= 0.75 * e; p[HW] -= 0.25 * e; p[CL] += 0.22 * e; p[HL] += 0.08 * e; let at = &j.at; let hr = M3::rot(p[HL], p[HR], p[HW]); let cr = M3::rot(p[CL], p[CR], p[CW]); let sr = M3::rot(mix(p[HL], p[CL], 0.62), mix(p[HR], p[CR], 0.6), mix(p[HW], p[CW], 0.6)); let nr = M3::rot(p[NL], p[NR], p[NW]);
         let mut hips = v3(p[HX], p[HY], p[HZ]); let mut feet = [(v3(p[LF], p[LF + 1], p[LF + 2].max(0.0)), M3::rot(p[LF + 3], p[LF + 4], p[LF + 5])), (v3(p[RF], p[RF + 1], p[RF + 2].max(0.0)), M3::rot(p[RF + 3], p[RF + 4], p[RF + 5]))];
         // a tilted skate still stands on the ice with its lowest corner
-        for (f, r) in feet.iter_mut() { let low = [(-0.17f32), 0.13].iter().map(|y| (*r * v3(0.0, *y, 0.0)).z).fold(0.0f32, f32::min); f.z -= low; }
+        for (f, r) in feet.iter_mut() { let low = [(-0.17f32), 0.10].iter().map(|y| (*r * v3(0.0, *y, 0.0)).z).fold(0.0f32, f32::min); f.z -= low; }
         let ankle = |k: usize, f: &(V3, M3)| f.0 + f.1 * (v3(0.0, at[13 + 3 * k].y, at[13 + 3 * k].z) - v3(0.0, 0.0, 0.004));
         // legs have an end: the hips sink a little, then the foot stays nearer
         let full = |k: usize| ((at[12 + 3 * k] - at[11 + 3 * k]).len() + (at[13 + 3 * k] - at[12 + 3 * k]).len()) * 0.990; let over = |k: usize, f: &(V3, M3), hips: V3| { let a = hips + hr * (at[11 + 3 * k] - at[0]); let an = ankle(k, f); let d = v2(an.x - a.x, an.y - a.y); (a.z - an.z - (full(k).powi(2) - d.dot(d)).max(0.0).sqrt(), d) };
@@ -206,7 +215,12 @@ impl Body {
         self.short = 0.0; let b = &mut self.bones; b[0] = (hr, hips); let go = |b: &[(M3, V3); 18], i: usize, q: V3| b[i].0 * (q - at[i]) + b[i].1;
         b[1] = (sr, go(b, 0, at[1])); b[2] = (cr, go(b, 1, at[2])); b[3] = (cr.mean(nr), go(b, 2, at[3])); b[4] = (nr, go(b, 3, at[4]));
         for (k, f) in feet.iter().enumerate() {
-            let n = 11 + 3 * k; let a = go(b, 0, at[n]); let an = ankle(k, f); let (l1, l2) = ((at[n + 1] - at[n]).len(), (at[n + 2] - at[n + 1]).len()); let (kn, e, pole) = { let kneel = p[KL + k]; let e = if k == 0 { 1.0 } else { -1.0 }; limb(a, an, l1, l2, (f.1 * v3(0.0, -1.0, 0.0) + hr * v3(0.0, -0.6, 0.2)) * (1.0 - kneel) + v3(-e * 0.55, -0.55, -0.75) * kneel) }; let front = if p[KL + k] > 0.0 { pole.mix(v3(0.0, -1.0, 0.12), (p[KL + k] * 1.6).min(1.0)) } else { pole };
+            let n = 11 + 3 * k; let a = go(b, 0, at[n]); let an = ankle(k, f); let (l1, l2) = ((at[n + 1] - at[n]).len(), (at[n + 2] - at[n + 1]).len()); let (kn, e, pole) = { let kneel = p[KL + k]; let e = if k == 0 { 1.0 } else { -1.0 }; let mut pole = (f.1 * v3(0.0, -1.0, 0.0) + hr * v3(0.0, -0.6, 0.2)) * (1.0 - kneel) + v3(-e * 0.55, -0.55, -0.75) * kneel;
+                // it comes round to the other side of the leg, it does not leap there
+                { let u = (an - a).unit(); let was = self.knee[k]; let (o, w) = (was - u * was.dot(u), (pole - u * pole.dot(u)).unit()); if o.len() > 0.02 { let o = o.unit(); let t = u.dot(o.cross(w)).atan2(o.dot(w)); let most = 0.62 * self.quick; if t.abs() > most { let t = most * t.signum(); pole = o * t.cos() + u.cross(o) * t.sin(); } } }
+                let mut q = limb(a, an, l1, l2, pole);
+                // the knee lies on the ice, not in it
+                for _ in 0..12 { let deep = 0.070 - q.0.z; if deep <= 0.001 { break; } pole += v3(0.0, 0.0, deep * 5.0); q = limb(a, an, l1, l2, pole); } self.knee[k] = q.0 - a; q }; let front = if p[KL + k] > 0.0 { pole.mix(v3(0.0, -1.0, 0.12), (p[KL + k] * 1.6).min(1.0)) } else { pole };
             b[n] = (M3::aim(kn - a, pole) * M3::aim(at[n + 1] - at[n], v3(0.0, -1.0, 0.0)).t(), a); b[n + 1] = (M3::aim(e - kn, front) * M3::aim(at[n + 2] - at[n + 1], v3(0.0, -1.0, 0.0)).t(), kn); b[n + 2] = (f.1, e); self.short = self.short.max((e - an).len());
         }
         self.arms(z, j); if self.bare { self.bones[17].0 = M3(v3(0.0, 0.0, 0.0), v3(0.0, 0.0, 0.0), v3(0.0, 0.0, 0.0)); }
@@ -234,6 +248,15 @@ impl Body {
             (v3(blade.x - h.x * (0.19 + c * shaft), blade.y - h.y * (0.19 + c * shaft), guide.z), s, h)
         };
         let (mut top, mut s, mut h) = place(guide); let mut kept = blade; let mut low = p[LOW];
+        // the shaft goes past the body, not through it: where it comes too near, the hands bring it out in front of him
+        let trunk = (b[1].1, b[3].1); let front = cr * v3(0.0, -1.0, 0.0);
+        let clear = |top: &mut V3, s: &mut V3, h: &mut V3, room: f32| for _ in 0..4 {
+            let (mut near, mut at_, mut n) = (9.0f32, 0.0f32, front); for i in 0..=16 { let u = i as f32 / 16.0; let q = *top + *s * (u * shaft); let d = trunk.1 - trunk.0; let t = ((q - trunk.0).dot(d) / d.dot(d)).clamp(0.0, 1.0); let e = q - (trunk.0 + d * t); if e.len() < near { near = e.len(); at_ = u; n = e; } }
+            let n = v2(n.x, n.y); let f = v2(front.x, front.y).unit(); let miss = (room - near) * ease((n.unit().dot(f) + 0.35) / 0.5); if miss <= 0.002 { break; }
+            let n = n + f * 0.05; let go = n.unit() * (miss.min(0.16) / (1.0 - at_).max(0.45)); let end = *top + *h * (0.19 + (s.x * h.x + s.y * h.y) * shaft); top.x += go.x; top.y += go.y;
+            let to = v2(end.x - top.x, end.y - top.y); if to.len() > 0.05 { let g = to.unit(); let c = v2(s.x, s.y).len(); *h = v3(g.x, g.y, 0.0); *s = *h * c + v3(0.0, 0.0, s.z); }
+        };
+        if !guard && self.act != Act::Draw { clear(&mut top, &mut s, &mut h, 0.185); }
         for turn in 0..10 {
             // the upper hand has to reach the end of the stick
             for _ in 0..8 { let d = sh[1] - (top + s * grip); let n = d.len(); if n > reach { let m = d * ((n - reach) / n); guide += m; top += m; let sn = ((top.z - 0.012 - kept.z) / shaft).clamp(-0.97, 0.97); let c = (1.0 - sn * sn).sqrt(); s = h * c - v3(0.0, 0.0, sn); } else { break; } }
@@ -242,6 +265,7 @@ impl Body {
             if far(least) <= 0.0 { let (mut a, mut c) = (least, low); for _ in 0..14 { let m = (a + c) * 0.5; if far(m) > 0.0 { c = m; } else { a = m; } } low = a; break; }
             low = least; let d = sh[0] - (top + s * low); let n = d.len(); let m = d * ((n - reach - slack) / n + 0.002); top += m; kept += v3(m.x, m.y, 0.0); { let sn = ((top.z - 0.012 - kept.z) / shaft).clamp(-0.97, 0.97); s = h * (1.0 - sn * sn).sqrt() - v3(0.0, 0.0, sn); } if turn == 9 { break; }
         }
+        if !guard && self.act != Act::Draw { clear(&mut top, &mut s, &mut h, 0.165); }
         self.miss = v2(kept.x - blade.x, kept.y - blade.y).len();
         // the stick never leaps, whatever happens to the puck
         let k = self.quick; let o = self.stick; top = o.0.mix(top, k); s = o.1.mix(s, k).unit(); h = o.2.mix(h, k); h = if h.len() < 0.05 { o.2 } else { h.unit() }; low = mix(o.3, low, k); self.stick = (top, s, h, low); let b = &mut self.bones;

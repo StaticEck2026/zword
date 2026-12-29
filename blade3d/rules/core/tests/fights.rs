@@ -7,12 +7,12 @@ fn one(seed: u32, s: &mut Seen) {
     let mut g = Game::teams(5, 5, true); g.dice = Dice(seed * 7919 + 13); g.laws(true, true, true); g.fights(true); g.watch = true; g.match_of(5 * 3600); for _ in 0..(200 + seed * 37 % 900) { let y = g.you; g.step(bot::think(&g, y)); if g.pause > 0 || g.draw > 0 { continue; } }
     while g.pause > 0 || g.draw > 0 || g.law.serving.len() > 0 || g.law.fight.is_some() || g.law.solo.is_some() || !g.men.iter().enumerate().any(|(_, m)| m.role != 0 && m.team == 0 && m.free()) || !g.men.iter().any(|m| m.role != 0 && m.team == 1 && m.free()) { let y = g.you; g.step(bot::think(&g, y)); if g.time.stage != Stage::Play { return; } }
     let near = |g: &Game| { let mut best = (0, 0, f32::MAX); for (i, a) in g.men.iter().enumerate() { for (k, b) in g.men.iter().enumerate() { if a.team == 0 && b.team == 1 && a.role * b.role != 0 && a.free() && b.free() { let d = (a.p - b.p).len(); if d < best.2 { best = (i, k, d); } } } } best }; let (a, b, _) = near(&g); if a == b { return; } let clock = g.time.clock;
-    let j = Joints::new(&POWER); let mut body = [Body::new(), Body::new()]; for (k, i) in [a, b].into_iter().enumerate() { for _ in 0..60 { let m = &g.men[i]; body[k].step(m, m.p, m.face, None, 0.0, TICK, &POWER, &j); } }
+    let j = Joints::new(&MAN); let mut body = [Body::new(), Body::new()]; for (k, i) in [a, b].into_iter().enumerate() { for _ in 0..60 { let m = &g.men[i]; body[k].step(m, m.p, m.face, None, 0.0, TICK, &MAN, &j); } }
     g.square_up(a, b); let mut last = [body[0].bones, body[1].bones]; let mut n = 0; let mut hooded = false; let head = |m: &Skater, b: &Body| world(m, b, 4, v3(0.0, -0.02, 0.10));
     while g.law.fight.is_some() || g.men[a].kit != 0 && n < 6000 {
         g.told.clear(); let y = g.you; let p = bot::think(&g, y); g.step(p); n += 1; assert!(n < 6000, "no end: {:?} {:?}", g.men[a].act, g.men[b].act);
         for (k, i) in [a, b].into_iter().enumerate() {
-            let m = &g.men[i]; assert!(m.p.x.is_finite() && (wall(m.p).0 > 0.45 || m.outside()), "{:?} out of the rink", m.act); let kit = body[k].bones; body[k].step(m, m.p, m.face, None, 0.0, TICK, &POWER, &j); let _ = kit;
+            let m = &g.men[i]; assert!(m.p.x.is_finite() && (wall(m.p).0 > 0.45 || m.outside()), "{:?} out of the rink", m.act); let kit = body[k].bones; body[k].step(m, m.p, m.face, None, 0.0, TICK, &MAN, &j); let _ = kit;
             for q in 0..17 { let d = (body[k].bones[q].1 - last[k][q].1).len(); if d > s.jerk { s.jerk = d; s.what = format!("{} {:?} {} right {}", BONES[q], m.act, m.t, m.card.right); } } last[k] = body[k].bones; s.short = s.short.max(body[k].short); if m.hood > 0.9 && !hooded { hooded = true; s.hood += 1; }
             if let Act::Fight(w) = m.act { if m.t == 1 { *s.did.entry(format!("{w:?}")).or_default() += 1; } }
         }

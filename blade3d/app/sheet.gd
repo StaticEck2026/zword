@@ -66,7 +66,7 @@ func _initialize() -> void:
 			if w.begins_with("shield"): var a_: float = {"shieldl": -1.6, "shieldr": 1.6, "shieldb": 3.0, "shieldf": 0.3}[w.get_slice("@", 0)]; var o_: Vector3 = r.place(0).origin; r.put(1, Vector2(o_.x, o_.z) + Vector2.from_angle(a_) * 1.4, a_ + PI, Vector2.ZERO)
 			r.run(D, q[0], q[1]); worst = maxf(worst, r.stuck_limbs())
 			if t % s[2] == 0 and n < 10:
-				var p: Vector3 = r.place(12 if mv[0] == "sign" or w == "draw" else 0).origin + Vector3(0, 0.85, 0); var az: float = s[3]; cam.position = p + Vector3(cos(az), 0.28, sin(az)) * 4.6; cam.look_at(p); cam.fov = 36.0; men.show_men(cam.position); puck.transform = r.puck(); puck.position.y += 0.022; await process_frame; await process_frame
+				var p: Vector3 = r.place(12 if mv[0] == "sign" or w == "draw" else 0).origin + Vector3(0, 0.85, 0); var az: float = float(OS.get_environment("AZ")) if OS.has_environment("AZ") else s[3]; cam.position = p + Vector3(cos(az), 0.28, sin(az)) * 4.6; cam.look_at(p); cam.fov = 36.0; men.show_men(cam.position); puck.transform = r.puck(); puck.position.y += 0.022; await process_frame; await process_frame
 				var im := root.get_texture().get_image(); im.convert(Image.FORMAT_RGB8); var h := im.get_height(); im = im.get_region(Rect2i((im.get_width() - h) / 2, 0, h, h)); im.resize(320, 320, Image.INTERPOLATE_LANCZOS); sheet.blit_rect(im, Rect2i(0, 0, 320, 320), Vector2i(n % 5 * 320, n / 5 * 320)); n += 1
 		sheet.save_png("%s_%s.png" % [out, w.replace(":", "")]); print(w, " limbs short by ", snappedf(worst, 0.001))
 	quit()

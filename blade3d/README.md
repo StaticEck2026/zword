@@ -64,16 +64,16 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
 * `bake.py` works out the light once and keeps it in the corners of the faces, so that a tablet need not calculate any lamps.
 * `shot.py NAME WIDTH HEIGHT SAMPLES view…` takes pictures in Blender (tv, wide, ice, bench, goal, top, seat).
 * `clay.py` models with distances: forms that melt together, get cut and folded, and become a mesh at the end.
-* `skater.py`, `retro.py`, `marks.py` make the three skaters to choose from – pro (28,900 triangles), power (30,400), retro (1,700, with painted
-  pixels) –, `rig.py` their bones and stances. `lineup.py build` writes `out/skater_KIND.blend` and `.glb`; `lineup.py W H SAMPLES view…` takes
-  pictures of them on the ice, `look.py` of one alone.
-* `gameman.py` turns the power skater into the player of the game: three finenesses, colour numbers, openness, bones, all in `app/skater.bin`.
-  `shirts.py` draws numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
-* `keeper.py` is the goalkeeper: leg pads, catching glove, blocker, mask, big stick over the same body; `gameman.py keeper` makes `app/keeper.bin`.
+* The people on the ice are made in the order in which one dresses: first the body, then the kit, then the helmet.
+  `person.py` mixes a natural, athletic body and puts it into a stance; `figure.py` keeps the one everybody wears (`tex/figure.npz`).
+  `suit.py` and `cloth.py` cut jersey, trousers and socks and let them hang on the body as real cloth in Blender; `gear.py` makes helmet, gloves, boots, laces and
+  steel, `sticks.py` the sticks. `wear.py player` puts it all together in three finenesses with colour numbers, openness and bones (`app/skater.bin`);
+  `crew.py` is the same for the others: `wear.py referee`, `keeper`, `driver`. `fists.py` makes the bare hands (`app/fists.bin`).
+  Height, weight, skin, hair and beard differ from player to player (`app/men.gd`).
+* `marks.py` and `shirts.py` draw numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
   `cup.py` turns the cup.
-* `fists.py` makes the bare hands (`app/fists.bin`).
-* `referee.py` is the man in stripes, `machine.py` the ice machine, `frost.py` the scratches in the ice (`app/frost.png`).
+* `machine.py` makes the ice machine, `frost.py` the scratches in the ice (`app/frost.png`).
 * `rules/core/` is the game itself, plain Rust without Godot: skating, puck, sticks, the other players, who keep their positions (`bot.rs`), the goalkeepers (`keeper.rs`: where they stand, how fast they see a shot,
   eleven kinds of save; what they stop is what the body covers at that moment), what surrounds the play (`extra.rs`: clock, periods, goals and helpers, line changes, what becomes of a check), the referee and his rules (`law.rs`), who plays and how good each one is (`roster.rs`) and the body (`body.rs`:
   every stance is worked out live, so that feet, hands and stick follow what the player does; `moves.rs`: the rarer moves; `climb.rs`: over the boards; right-handers are worked out as in a mirror). `cargo test --release` in there.
@@ -86,6 +86,9 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
 
 Good to know:
 
+* The body underneath starts from the free base figure of MakeHuman (its figure, shapes and weights are released as CC0). It is not in here: put the folder `mpfb2` with
+  `3dobjs`, `targets` and `rigs` (it is inside the Python package `anny` 0.6.2, `anny/data/mpfb2`) at `tex/human`. Only needed to build the figures anew; the finished ones are in `app/`.
+* `rules/core/tests/clear.rs` measures how often the stick goes through the body, by move.
 * The reflection in the ice is the building itself, upside down below half-transparent ice; how much of it shows depends on the angle, the scratches and how wet the ice is (`ice.gdshader`).
 * Godot must not simplify the meshes on import (`generate_lods=false`): it drops the points that hold the light.
 * Buttons only hear fingers with `emulate_mouse_from_touch=true`.

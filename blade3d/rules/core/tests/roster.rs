@@ -9,11 +9,11 @@ use rink_core::{body::*, game::*, math::*, roster::*};
 }
 /// the mirror: a man with the blade on his right does exactly what the other does, seen the other way round
 #[test] fn right_is_left_in_a_mirror() {
-    let j = Joints::new(&POWER); let mut worst = 0.0f32;
+    let j = Joints::new(&MAN); let mut worst = 0.0f32;
     for act in [Act::Free, Act::Wind, Act::Shot, Act::Poke, Act::Burst, Act::Draw, Act::Bench] {
         let g = Game::teams(5, 5, true); let mut a = g.men[1].clone(); a.card = Card::PLAIN; a.act = act; a.side = 1.0; a.p = v2(2.0, 1.0); a.v = v2(6.0, 2.0); a.face = 0.4; a.drive = 0.4; a.push = 1.0; a.turning = 1.2; let mut b = a.clone(); b.card.right = true; b.side = -1.0; b.p.y = -1.0; b.v.y = -2.0; b.face = -0.4; b.drive = -0.4; b.turning = -1.2;
-        let (mut x, mut y) = (Body::new(), Body::new()); y.step(&b, b.p, b.face, None, 0.0, 0.0, &POWER, &j); for _ in 0..8 { x.step(&a, a.p, a.face, None, 0.0, 0.1, &POWER, &j); } x.step(&a, a.p, a.face, None, 0.0, 0.0, &POWER, &j);
-        for t in 0..60 { a.t = t; b.t = t; a.beat = t as f32 * 0.03; b.beat = a.beat; x.step(&a, a.p, a.face, None, 0.0, 1.0 / 60.0, &POWER, &j); y.step(&b, b.p, b.face, None, 0.0, 1.0 / 60.0, &POWER, &j);
+        let (mut x, mut y) = (Body::new(), Body::new()); y.step(&b, b.p, b.face, None, 0.0, 0.0, &MAN, &j); for _ in 0..8 { x.step(&a, a.p, a.face, None, 0.0, 0.1, &MAN, &j); } x.step(&a, a.p, a.face, None, 0.0, 0.0, &MAN, &j);
+        for t in 0..60 { a.t = t; b.t = t; a.beat = t as f32 * 0.03; b.beat = a.beat; x.step(&a, a.p, a.face, None, 0.0, 1.0 / 60.0, &MAN, &j); y.step(&b, b.p, b.face, None, 0.0, 1.0 / 60.0, &MAN, &j);
             for i in 0..18 { let k = match i { 5 | 6 | 7 | 11 | 12 | 13 => i + 3, 8 | 9 | 10 | 14 | 15 | 16 => i - 3, _ => i }; let (p, q) = (x.bones[i].1, y.bones[k].1); worst = worst.max((p - v3(-q.x, q.y, q.z)).len()); assert!((y.bones[k].0.0.cross(y.bones[k].0.1) - y.bones[k].0.2).len() < 1e-3); } } }
     println!("largest difference {worst}"); assert!(worst < 1e-3);
 }

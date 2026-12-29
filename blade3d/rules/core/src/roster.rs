@@ -3,7 +3,7 @@
 use crate::game::Card;
 pub struct Player { pub name: &'static str, pub from: &'static str, pub cm: u8, pub kg: u8, pub right: bool, pub age: u8, pub is: [u8; 12] }
 /// skaters: what the twelve numbers are
-pub const SKATER: [&str; 12] = ["AGILITY", "SPEED", "OFFENCE", "DEFENCE", "SHOT POWER", "CHECKING", "STICKHANDLING", "SHOT ACCURACY", "STAMINA", "ROUGHNESS", "PASSING", "AGGRESSION"];
+pub const SKATER: [&str; 12] = ["AGILITY", "SPEED", "OFFENCE", "DEFENCE", "SHOT MAN", "CHECKING", "STICKHANDLING", "SHOT ACCURACY", "STAMINA", "ROUGHNESS", "PASSING", "AGGRESSION"];
 /// goalkeepers: the glove is the left hand
 pub const KEEPER: [&str; 12] = ["AGILITY", "SPEED", "READS THE PLAY", "REFLEXES", "PUCK CONTROL", "", "", "GLOVE HIGH", "BLOCKER HIGH", "GLOVE SIDE LOW", "STICK SIDE LOW", ""];
 const fn p(name: &'static str, from: &'static str, cm: u8, kg: u8, right: bool, age: u8, is: [u8; 12]) -> Player { Player { name, from, cm, kg, right, age, is } }

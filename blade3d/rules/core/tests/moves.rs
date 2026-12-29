@@ -4,7 +4,7 @@ fn name(m: &Skater) -> String { let a = format!("{:?}", m.act); if matches!(m.ac
 /// whole matches, three times five minutes: every move has to happen by itself, the bodies stay whole, the clock is right
 #[test] fn whole_matches() {
     let runs: Vec<_> = (1..=12u32).map(|s| std::thread::spawn(move || {
-        let mut g = Game::teams(5, 5, true); g.dice = Dice(s.wrapping_mul(2654435761) | 1); g.match_of(5 * 3600); let mut seen: BTreeMap<String, u32> = BTreeMap::new(); let mut was: Vec<Act> = vec![Act::Free; 12]; let (z, j) = (POWER, Joints::new(&POWER)); let mut b = vec![Body::new(); 12]; let mut short = 0.0f32; let mut worst = String::new(); let mut ticks = 0u32; let mut told: BTreeMap<String, u32> = BTreeMap::new();
+        let mut g = Game::teams(5, 5, true); g.dice = Dice(s.wrapping_mul(2654435761) | 1); g.match_of(5 * 3600); let mut seen: BTreeMap<String, u32> = BTreeMap::new(); let mut was: Vec<Act> = vec![Act::Free; 12]; let (z, j) = (MAN, Joints::new(&MAN)); let mut b = vec![Body::new(); 12]; let mut short = 0.0f32; let mut worst = String::new(); let mut ticks = 0u32; let mut told: BTreeMap<String, u32> = BTreeMap::new();
         for t in 0..60 * 60 * 60u32 {
             let p = rink_core::bot::think(&g, g.you); g.step(p); ticks = t; for q in g.told.drain(..) { *told.entry(format!("{:?}", q.0).split('(').next().unwrap().to_string()).or_default() += 1; }
             for i in 0..12 { let m = &g.men[i]; if m.act != was[i] { was[i] = m.act; *seen.entry(name(m)).or_default() += 1; } assert!(m.p.x.is_finite() && m.p.x.abs() < 31.0); let (d, _) = wall(m.p); assert!(d > 0.3 || m.outside(), "{i} {:?} outside at {:?}", m.act, m.p);
