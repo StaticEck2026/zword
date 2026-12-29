@@ -49,7 +49,7 @@ pub fn think(g: &Game, i: usize) -> Pad {
         let clear = up > BLUE && !g.men.iter().any(|o| foe(o) && o.p.x * s > up - 0.5); let alone = if chance(g, i, 600, 23) < 0.75 { 10.0 + 3.8 * chance(g, i, 600, 24) } else { 4.5 };
         let depth = GOAL - m.p.x * s; if depth > 1.4 && l < 15.0 && m.p.y.abs() < depth * 1.5 + 1.0 && wrap(d.angle() - m.face).abs() < 1.5 {
             // near: often, half as often through somebody, and at once when the goalkeeper has thrown himself down; from far hardly ever
-            let through = g.men.iter().any(|o| foe(o) && (o.p.x - m.p.x) * s > 0.0 && wrap((o.p - m.p).angle() - d.angle()).abs() < 0.35); let beaten = g.men.iter().any(|o| o.role == 0 && o.team != m.team && matches!(o.act, Act::Save(k) if matches!(k, crate::keeper::Kind::Stack(_) | crate::keeper::Kind::Dive)));
+            let through = g.men.iter().any(|o| foe(o) && (o.p.x - m.p.x) * s > 0.0 && wrap((o.p - m.p).angle() - d.angle()).abs() < 0.35); let beaten = g.men.iter().any(|o| o.role == 0 && o.team != m.team && matches!(o.act, Act::Save(k) if matches!(k, crate::keeper::Kind::Stack(_) | crate::keeper::Kind::Dive | crate::keeper::Kind::Lunge(_))));
             let odds = 0.22 * m.card.off * if late { 1.4 } else { 1.0 }; let odds = if clear { if l < alone { 1.0 } else { 0.0 } } else if l > 10.3 { odds / 16.0 } else if beaten { 0.45 } else if through { odds * 0.5 } else { odds };
             if now && chance(g, i, 1, 7) < odds { p.held = C; p.stick = d.unit(); return p; }
         }
@@ -66,6 +66,10 @@ pub fn think(g: &Game, i: usize) -> Pad {
             if let Some((_, o)) = k { let q = o.p + o.v * 0.3 - m.p; let l = q.len(); let there = o.p.x * s > BLUE; let here = puck.x * s > BLUE; let fine = !o.leaving && l > 2.0 && l < 26.0 && (!g.law.offside || there == here) && (there || q.x * s > -1.5) && wrap(q.angle() - m.face).abs() < 2.3;
                 let shut = g.men.iter().any(|e| foe(e) && { let w = e.p - m.p; let far = w.len(); far < l + 0.5 && (wrap(w.angle() - q.angle()).abs() < 0.36 || { let u = q.unit(); let t = w.dot(u); t > 0.5 && (w - u * t).len() < 1.0 }) });
                 if fine && !shut { p.stick = q.unit(); p.held = B; return p; } }
+        }
+        // nowhere to go with it for the moment: his body between the man and the puck, and away from him
+        if g.law.solo.is_none() && !clear && m.breath > 0.25 && let Some(o) = g.men.iter().filter(|o| foe(o)).min_by(|a, b| (a.p - m.p).len().total_cmp(&(b.p - m.p).len())) {
+            let w = m.p - o.p; let l = w.len(); let on = m.act == Act::Shield; if l < if on { 2.9 } else { 2.1 } && (on || m.act == Act::Free) && chance(g, i, 55, 41) < 0.40 + 0.35 * m.card.hands { p.held = F; to = to.mix(m.p + w.unit() * 5.0, 0.45); }
         }
         near = 0.3;
     } else if had == Some(true) { to = place(g, i, true); near = 1.4; hurry = 0.9; }

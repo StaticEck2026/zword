@@ -42,7 +42,7 @@ impl Game {
     }
     /// whom of the others you could have it out with just now
     pub fn dare(&self) -> Option<usize> {
-        self.law.grudge?; let y = &self.men[self.you]; if !self.may() || y.role == 0 || !y.free() || y.team != 0 { return None; }
+        self.law.grudge?; let y = &self.men[self.you]; if self.holder == Some(self.you) || !self.may() || y.role == 0 || !y.free() || y.team != 0 { return None; }
         (0..self.men.len()).filter(|k| { let m = &self.men[*k]; m.team == 1 && m.role != 0 && m.free() && (m.p - y.p).len() < 4.2 }).min_by(|a, b| (self.men[*a].p - y.p).len().total_cmp(&(self.men[*b].p - y.p).len()))
     }
     pub(crate) fn tempers(&mut self) {

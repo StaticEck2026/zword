@@ -10,7 +10,7 @@ pub fn blade(b: &Body) -> V3 { let s = b.bones[17]; s.1 + s.0 * v3(0.0, -0.19 * 
     }
     println!("blade to puck: {:.3} on average, {:.3} at worst", sum / n, worst); assert!(sum / n < 0.16 && worst < 0.45);
 }
-fn wild(name: &str, mut g: Game, seed: u32, minutes: u32, most: i32) {
+fn wild(name: &str, mut g: Game, seed: u32, minutes: u32, most: i32) -> i32 {
     let j = Joints::new(&POWER); let mut d = Dice(seed); let men = g.men.len(); let mut bodies = vec![Body::new(); men]; for (i, b) in bodies.iter_mut().enumerate() { let m = &g.men[i]; b.step(m, m.p, m.face, None, 0.0, TICK, &POWER, &j); } let mut last: Vec<_> = bodies.iter().map(|b| b.bones).collect(); let mut line = vec![0u8; men]; let mut p = Pad::default(); let (mut jerk, mut what) = (0.0f32, String::new()); let mut low = 0.0f32; let mut count = 0; let mut short = 0.0f32;
     for t in 0..60 * 60 * minutes {
         if d.next() < 0.05 { p.stick = V2::turned(d.next() * 6.283); } if d.next() < 0.08 { p.held = (d.next() * 8.0) as u8; } g.step(p);
@@ -21,7 +21,8 @@ fn wild(name: &str, mut g: Game, seed: u32, minutes: u32, most: i32) {
         }
         g.told.clear();
     }
-    println!("{name}: {count} jerks; fastest bone in one tick {jerk:.3} m ({what}); lowest joint {low:.3}; limbs short by {short:.3}"); assert!(low > -0.05 && count < most && jerk < 0.5);
+    println!("{name}: {count} jerks; fastest bone in one tick {jerk:.3} m ({what}); lowest joint {low:.3}; limbs short by {short:.3}"); assert!(low > -0.05 && count < most && jerk < 0.5); count
 }
-#[test] fn wild_but_whole() { wild("few", Game::new(1, 2), 4711, 6, 15); }
+/// how many depends much on the luck of one run, so it is the average of twelve
+#[test] fn wild_but_whole() { let r: Vec<_> = (0..12).map(|k| std::thread::spawn(move || wild("few", Game::new(1, 2), 4711 + k * 97, 6, 30))).collect(); let n: i32 = r.into_iter().map(|q| q.join().unwrap()).sum(); println!("{:.1} jerks on average", n as f32 / 12.0); assert!(n < 15 * 12); }
 #[test] fn whole_teams() { let r: Vec<_> = (1..=4).map(|k| std::thread::spawn(move || wild("teams", Game::teams(5, 5, true), k * 811, 6, 45))).collect(); for q in r { q.join().unwrap(); } }

@@ -11,11 +11,16 @@ How it plays: movement, turning, stopping, passing and shooting are tuned to tim
 
 | | with the puck | without |
 |---|---|---|
-| A | flip | hook |
+| A | flip; held down: shield the puck | hook |
 | B | pass | switch player (poke if you are the nearest) |
 | C | shoot – hold for a slap shot, aim with the stick, B fakes | burst / check, one-timer while a pass is coming |
+| D | shield the puck | fight, when there is a reason to |
 
 Face-off: point the stick and press any button as the puck drops. Nobody steers the goalkeepers.
+
+**Shielding:** he turns his hip or his back to the nearest opponent and keeps the puck on the far side, on the backhand with one hand on the stick and
+the other arm out. Sticks hardly get through his body and an ordinary check only pushes him, a hard one still knocks him down, and he can be hooked or held.
+He is slower meanwhile, and it costs breath. Pass and shot go straight out of it. The computer does the same when it is pressed and has nowhere to go.
 
 **Fights** (menu, THE MATCH: on or off, or start one at once): sticks and gloves are thrown down and stay on the ice. A button appears when there is a reason to fight.
 
@@ -34,7 +39,14 @@ They were tuned to habits measured in the classic, two computers against each ot
 * The man with the puck makes up his mind about six times a second. He heads for a spot before the goal, shoots often from within ten metres, half as often through somebody, hardly ever from far, and winds up the longer the further away he is. With nobody but the goalkeeper before him he shoots from a distance and passes no more.
 * He passes when somebody is in his way, else now and then, to a mate further up or in the zone whom nobody covers, and never across the front of the goal. A pass that comes to a man in the zone is often hit straight on.
 * Without the puck one man goes to it: straight, or giving ground between the puck and his goal. The others keep their places. A team behind by one or two goals in the last minute decides faster.
-* Running into the man with the puck does not take it off him. That needs a check, a poke, a hook or a stick right on the puck, and for a third of a second after he has got it hardly any stick helps. One who stands still is robbed easily.
+* Running into the man with the puck does not take it off him. That needs a check, a poke, a hook or a stick right on the puck, and for a third of a second after he has got it hardly any stick helps. One who stands still is robbed easily, unless he shields the puck.
+
+## The goalkeepers
+
+They go down and spread out: everything wide when somebody is close, the splits, across on the knees, a dive to the side with the arm out, the stick flat
+on the ice, one knee against the post while the puck is beside or behind the goal. They go along with a pass to somebody before the goal, get up only when
+it is over, and hold on to more pucks. In 480 minutes of computer against computer about one shot in twenty goes in (before 0.10: one in eight).
+They are beaten by a quick pass across, by going the wrong way, by a rebound and by a man in their sight. The net is solid for sticks and carried pucks.
 
 Cameras: classic, side on, close up, a camera on cables that flies after the play; in the debug mode also through the eyes of the player, from behind the
 goalkeeper and from the referee. In the last four the stick is meant as seen by the camera.
@@ -43,7 +55,7 @@ goalkeeper and from the referee. In the last four the stick is meant as seen by 
 FILE: save it on the tablet, export it as a text file into the folder Download, open such a file, copy or paste it as text.
 **To make a text file the standard of the game for everybody, put it into `app/tuning.txt` and build the app.** What is not in the file stays as it was.
 
-Controller: X A B = A B C, L1 or R1 the fight button, Y camera, START menu. Keys: arrows, Z X C, F, V, Esc.
+Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: arrows, Z X C, F, V, Esc.
 
 * `paint.py` draws the pictures: ice with its lines, goal net, big screen, LED band.
 * `arena.py` builds the arena with Blender's Python module (1 unit = 1 m): a 60.96 × 25.91 m rink, boards, glass, safety nets,

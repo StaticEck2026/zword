@@ -136,10 +136,12 @@ func _input(e: InputEvent) -> void:
 			knob = e.position - home
 			if knob.length() > 78.0: home += knob.normalized() * (knob.length() - 78.0); knob = knob.limit_length(78.0)
 		elif down.has(e.index): press(e.index, e.position)
+# with the puck the fourth button puts his body before it
+func shields() -> bool: return play.r.holder() == play.r.you() and play.boxing.is_empty() and not play.r.drawing()
 func press(finger: int, at: Vector2) -> void:
 	var best := -1; var near := 1.75; var s := spots()
 	for i in 4:
-		if set_.touch == 1 and i == 0 and play.boxing.is_empty() or i == 3 and play.r.dare() < 0: continue
+		if set_.touch == 1 and i == 0 and play.boxing.is_empty() or i == 3 and play.r.dare() < 0 and not shields(): continue
 		var d: float = (at - s[i][0]).length() / s[i][1]; if d < near: near = d; best = i
 	if best >= 0: down[finger] = best
 	else: down.erase(finger)
@@ -249,6 +251,7 @@ func _draw() -> void:
 		var has: bool = r.holder() == r.you(); var s := spots(); var names := ["DRAW", "DRAW", "DRAW"] if r.drawing() else (boxing_names() if not play.boxing.is_empty() else ["FLIP", "PASS", "SHOOT"] if has else ["HOOK", "SWITCH", "CHECK"]); var h := held(); var real := [0, 2, 1] if set_.swap else [0, 1, 2]
 		for i in 3: if not (set_.touch == 1 and i == 0 and play.boxing.is_empty()) and (not lab.on or lab.small_): dot(s[i][0], s[i][1], h >> real[i] & 1 == 1, "ABC"[i], names[real[i]], [BLUE, BLUE, RED][i])
 		if r.dare() >= 0: dot(s[3][0], s[3][1] + 3.0 * sin(clock * 9.0), h >> 3 & 1 == 1, "!", "FIGHT", Color("e08a00"))
+		elif shields() or (h >> 3 & 1 == 1 and has): dot(s[3][0], s[3][1], h >> 3 & 1 == 1, "D", "SHIELD", Color("1b8f5a"))
 		# the stick: a puck in a face-off circle
 		var o := home if thumb >= 0 else Vector2(176, size.y - 196); var al := 1.0 if thumb >= 0 else 0.62; draw_circle(o, 96, Color(WHITE, 0.20 * al)); draw_arc(o, 94, 0, TAU, 64, Color(RED, 0.85 * al), 7.0, true)
 		for q in 4: var d := Vector2.from_angle(q * PI / 2); draw_line(o + d * 94, o + d * 110, Color(RED, 0.85 * al), 7.0)
@@ -263,12 +266,18 @@ func _draw() -> void:
 			if on: draw_rect(Rect2(p.position.x + 14, y + 3, p.size.x - 28, 42), BLUE); draw_rect(Rect2(p.position.x + 14, y + 3, 8, 42), YELLOW)
 			say(rows[i][1], Vector2(p.position.x + 40, y + 24), 29, WHITE if on else NAVY, -1); if rows[i][2] != "": say(rows[i][2], Vector2(p.end.x - 40, y + 24), 29, YELLOW if on else BLUE, 1)
 
-# with a controller there are no buttons to read it from
+# with a controller there are no buttons to read it from; the shield is only told a few seconds in all
+var hinted := 0.0
+func near_foe() -> bool:
+	var p: Vector3 = play.r.place(play.r.you()).origin
+	for i in play.r.count(): if play.r.team(i) == 1 and play.r.role(i) != 0 and play.r.place(i).origin.distance_to(p) < 3.5: return true
+	return false
 func told(r: Object) -> void:
 	if not pad or menu or sheet or show_ > 0.0: return
 	var t := ""
 	if not play.boxing.is_empty(): var n := boxing_names(); t = "X: %s   A: %s   B: %s" % [n[0], n[2 if set_.swap else 1], n[1 if set_.swap else 2]]
 	elif r.dare() >= 0: t = "R1: FIGHT!"
+	elif shields() and hinted < 6.0 and near_foe(): t = "HOLD R1: SHIELD THE PUCK"; hinted += get_process_delta_time()
 	if t != "": var w := small.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 40; var q := Rect2(size.x / 2 - w / 2, size.y - 108, w, 42); draw_rect(q.grow(3), NAVY); draw_rect(q, YELLOW); say(t, q.get_center(), 26, NAVY)
 # who fights whom: what each can still take, and below it his breath
 func boxing_names() -> Array: return ["THROW", "JERSEY", "PUNCH"] if play.boxing[5] > 0.0 else ["GRAB", "JAB", "HOOK"]
@@ -331,7 +340,7 @@ func hint() -> void:
 func chips(r: Object, wide: float) -> void:
 	var s: PackedInt32Array = r.serving(); var n := [0, 0]
 	for k in range(0, s.size(), 4):
-		var t: int = r.team(s[k]); var w := 176.0; var x: float = size.x / 2 - wide - 14 - w if t == 0 else size.x / 2 + wide + 14; var q := Rect2(x, 14 + n[t] * 44, w, 38); n[t] += 1; var c: Color = [BLUE, RED][t]; var last: bool = s[k + 2] <= 5 and int(clock * 4.0) % 2 == 0
+		var t: int = r.team(s[k]); var w := 176.0; var x: float = size.x / 2 - wide - 14 - w if t == 0 else size.x / 2 + wide + 14; var under := 70.0 if t == 0 and x < 22 + maxf(142.0, small.get_string_size(play.CAMS[set_.view], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 28.0) + 8 else 0.0; var q := Rect2(x, 14 + under + n[t] * 44, w, 38); n[t] += 1; var c: Color = [BLUE, RED][t]; var last: bool = s[k + 2] <= 5 and int(clock * 4.0) % 2 == 0
 		draw_rect(q.grow(3), NAVY); draw_rect(q, WHITE); draw_rect(Rect2(q.position, Vector2(80, 38)), c); say(str(shirt(t, r.role(s[k]), r.line(s[k]))), q.position + Vector2(40, 19), 27, WHITE); say("%d:%02d" % [s[k + 2] / 60, s[k + 2] % 60], q.position + Vector2(128, 19), 29, c if last else NAVY)
 	if s.is_empty() or r.on_ice(0) == r.on_ice(1): return
 	var q := Rect2(size.x / 2 - 58, 104, 116, 30); if show_ > 0.0 or strip_t > 0.0 or speed_t > 0.0 or r.drawing(): return

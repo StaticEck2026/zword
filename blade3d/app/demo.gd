@@ -53,7 +53,7 @@ func show_(part: String) -> void:
 	quit()
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.begins_with("f:"): await bout(part); return
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "9": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.begins_with("f:"): await bout(part); return
 	if part.contains(":"): await match_(part); return
 	if part in ["5", "6", "7", "8"]: await show_(part); return
 	play.begin(); finger(0, Vector2(200, hud.size.y - 200), true)
@@ -62,6 +62,7 @@ func _initialize() -> void:
 		"1": r.put(1, Vector2(2, -6), 0.0, Vector2(2, 0)); r.put(2, Vector2(17, 6), PI, Vector2.ZERO); plan = [[0, u], [45, u + l], [70, 2, 1], [76, 2, 0], [90, u + g], [112, u], [118, 3, 1], [124, u + g], [160, 3, 0], [330, null]] # carry, pass, slap shot into the corner
 		"2": r.put(2, Vector2(8, 0.5), PI, Vector2(-5, 0)); r.give(2); plan = [[0, u], [18, 3, 1], [24, 3, 0], [80, u], [140, g], [175, u], [215, 1, 1], [220, 1, 0], [260, u], [420, null]] # check him, take it, flip it
 		"3": plan = [[0, u], [70, g], [115, u], [160, l], [205, d], [255, d], [330, Vector2.ZERO], [360, null]] # skating, turning, stopping
+		"9": r.put(1, Vector2(-6, 0), 0.0, Vector2(6, 0)); r.give(1); r.put(2, Vector2(-1.5, 1.2), PI, Vector2(-2, 0)); plan = [[0, u], [22, 4, 1], [60, u + l], [110, u], [150, u + g], [200, u], [236, 4, 0], [262, 3, 1], [270, 3, 0], [340, null]] # his body before the puck, with the fourth button, then a shot
 		"4": plan = [[0, g], [70, g + u], [100, g + d], [140, g], [180, 3, 1], [184, 3, 0], [330, null]] # from the side
 	for q in plan:
 		while t < q[0]: await process_frame; t += 1

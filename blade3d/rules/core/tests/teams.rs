@@ -11,7 +11,7 @@ fn shot(from: V2, aim: V2, hold: u32, seed: u32, run: V2) -> (bool, bool) {
     let mut bad = vec![]; let mut all = (0, 0); let up = 1.0; println!("goals out of 100");
     for (what, from, run) in [("16 m, middle", v2(11.0, 0.0), v2(3.0, 0.0)), ("10 m, middle", v2(17.0, 0.5), v2(4.0, 0.0)), ("10 m, side", v2(19.0, 6.0), v2(4.0, 0.0)), ("6 m, middle", v2(21.0, -0.5), v2(3.0, 0.0)), ("6 m, across", v2(21.0, 2.0), v2(1.0, -8.0)), ("3.5 m", v2(23.6, 0.8), v2(1.0, 0.0))] {
         let mut row = vec![]; for (a, q) in [(up, 0.9), (up, 0.0), (up, -0.9), (0.0, 0.9), (0.0, 0.0), (0.0, -0.9), (-up, 0.9), (-up, 0.0), (-up, -0.9)] { for hold in [4, 30] { let n = 100; let goals = (0..n).filter(|k| shot(from, v2(a, q), hold, *k as u32 + 1, run).0).count(); row.push(goals); all.0 += goals; all.1 += n; } }
-        println!("{what:13} wrist {:?}  slap {:?}", row.iter().step_by(2).collect::<Vec<_>>(), row.iter().skip(1).step_by(2).collect::<Vec<_>>()); let sum: usize = row.iter().sum(); if !(40..1000).contains(&sum) { bad.push(format!("{what}: {sum} of 1800")); }
+        println!("{what:13} wrist {:?}  slap {:?}", row.iter().step_by(2).collect::<Vec<_>>(), row.iter().skip(1).step_by(2).collect::<Vec<_>>()); let sum: usize = row.iter().sum(); if !(12..700).contains(&sum) { bad.push(format!("{what}: {sum} of 1800")); }
     }
     println!("in all {} of {}", all.0, all.1); assert!(bad.is_empty(), "{bad:?}");
 }

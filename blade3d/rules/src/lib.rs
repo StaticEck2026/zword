@@ -30,7 +30,7 @@ impl Rules {
     #[func] fn drawing(&self) -> bool { self.g.draw > 0 }
     #[func] fn saves(&self, t: i64) -> i64 { self.g.saves[t as usize] as i64 }
     /// for pictures: a goalkeeper's save
-    #[func] fn save(&mut self, i: i64, kind: i64, x: f64, h: f64) { use rink_core::keeper::Kind::*; let k = [Fly, Kick(1), Kick(-1), Stack(1), Stack(-1), Glove, Block, Body, Stick(1), Stick(-1), Dive][kind as usize]; self.g.men[i as usize].act = Act::Save(k); self.g.men[i as usize].t = 0; self.g.men[i as usize].guard.aim_at(x as f32, h as f32); }
+    #[func] fn save(&mut self, i: i64, kind: i64, x: f64, h: f64) { use rink_core::keeper::Kind::*; let k = [Fly, Kick(1), Kick(-1), Stack(1), Stack(-1), Glove, Block, Body, Stick(1), Stick(-1), Dive, Spread, Split(1), Split(-1), Slide(1), Slide(-1), Lunge(1), Lunge(-1), Paddle, Post(1), Post(-1)][kind as usize]; self.g.men[i as usize].act = Act::Save(k); self.g.men[i as usize].t = 0; self.g.men[i as usize].guard.aim_at(x as f32, h as f32); }
     /// every match its own luck
     #[func] fn luck(&mut self, n: i64) { self.g.dice = Dice((n as u32).wrapping_mul(2654435761) ^ 0x5bd1e995 | 1); for _ in 0..4 { self.g.dice.next(); } if self.g.full { self.g.drop_puck(); } }
     /// a match with a clock: seconds a period, nought for none

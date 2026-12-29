@@ -172,6 +172,15 @@ func _initialize() -> void:
 				turn = maxf(turn, rad_to_deg(way.angle_to(w))); top = maxf(top, s_.length()); low = minf(low, p.y); out_ = maxf(out_, absf(p.x)); was = p; speed = s_; way = w
 			print("view %d: right, fastest %.1f m/s, change in a frame %.2f m/s, lowest %.1f m, furthest %.1f m, turns %.1f deg a frame" % [v, top, jerk, low, out_, turn]); if v == 3: check("a quiet flight", top < 18.0 and jerk < 1.5 and low > 2.2 and out_ < 36.0 and turn < 3.0)
 		RenderingServer.render_loop_enabled = true; r.look_on(false); play.view = 3; hud.set_.view = 3; await wait(20); var a_: Vector3 = -main.cam.global_transform.basis.z; var s2: Vector2 = play.steer(Vector2(0, -1)); check("up is away from the camera", s2.normalized().dot(Vector2(a_.x, a_.z).normalized()) > 0.95); play.view = 0; hud.set_.view = 0; check("as ever in the first view", play.steer(Vector2(0, -1)).dot(Vector2(1, 0)) > 0.99)
+	if part == "n":
+		# his body before the puck, by finger: the fourth button, and the first one held down; a short press still lifts the puck
+		r.laws(false, false, false); RenderingServer.render_loop_enabled = false; for i in 200: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+		var set_up := func(): await until(func(): return r.act(r.you()) == "Free" and not r.paused() and not r.drawing(), 600); r.news(); r.put(r.you(), Vector2.ZERO, 0.0, Vector2(2, 0)); r.give(r.you()); await wait(2)
+		await set_up.call(); check("the shield button is there with the puck", hud.shields()); finger(4, s[3][0], true); await wait(14); check("he puts his body before it", r.act(r.you()) == "Shield" and r.holder() == r.you()); finger(4, Vector2.ZERO, false); await wait(3); check("and stops as the finger is lifted", r.act(r.you()) != "Shield" and r.holder() == r.you())
+		await set_up.call(); finger(4, s[0][0], true); await wait(20); check("the same with the first button held", r.act(r.you()) == "Shield"); finger(4, Vector2.ZERO, false); await wait(12); check("and the puck is still his", r.holder() == r.you())
+		await set_up.call(); finger(4, s[3][0], true); await wait(12); finger(5, s[1][0], true); await wait(12); check("a pass straight out of it", r.holder() != r.you() or r.act(r.you()) == "Pass"); finger(4, Vector2.ZERO, false); finger(5, Vector2.ZERO, false)
+		await set_up.call(); finger(4, s[0][0], true); await wait(4); finger(4, Vector2.ZERO, false); var up := 0.0; for i in 30: await wait(1); up = maxf(up, r.puck().origin.y)
+		check("a short press lifts it as ever", up > 0.3); await wait(5); r.give(-1); await wait(2); check("without the puck no shield button", not hud.shields()); finger(4, s[3][0], true); await wait(5); check("and it does nothing", r.act(r.you()) != "Shield" and r.fight().is_empty()); finger(4, Vector2.ZERO, false); RenderingServer.render_loop_enabled = true
 	if part == "m":
 		# a fight by finger: the menu, the challenge, every button, and what comes after
 		r.fights(true); hud.set_.fights = true; hud.set_.crowd = 2; for i in 200: r.run(1.0 / 60.0, Vector2.ZERO, 0)
