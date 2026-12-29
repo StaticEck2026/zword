@@ -52,7 +52,9 @@ pub fn cover(m: &Skater, x: f32, h: f32) -> Option<Part> {
 pub fn tend(g: &mut Game, i: usize) {
     let s = g.men[i].attack(); let home = -s * GOAL; let puck = g.puck.flat(); let mine = g.holder == Some(i); let loose = g.holder.is_none(); let pace = match g.holder { Some(h) if h != i => g.men[h].v, None => g.puck.pace(), _ => v2(0.0, 0.0) }; let still = g.pause > 0 || g.draw > 0;
     { let m = &mut g.men[i]; m.t = m.t.saturating_add(1); m.rest = m.rest.saturating_sub(1); m.guard.age = m.guard.age.saturating_add(1); let over = match m.act { Act::Save(k) => m.t >= lasts(k) && !mine, Act::Pass => m.t >= 24, Act::Limber(_) => m.t >= 49, _ => false }; if over { m.act = Act::Free; m.t = 0; } if (g.tick + i as u64 * 9) % 24 == 0 { m.guard.lead = 0.06 + 0.10 * g.dice.next(); } }
-    let (d, y) = ((puck.x - home) * s, puck.y); let foes = |g: &Game, p: V2| g.men.iter().filter(|o| o.team != g.men[i].team && o.role != 0 && o.standing()).map(|o| (o.p - p).len()).fold(99.0, f32::min);
+    // somebody whips it round the goal: he cannot see it back there, he hears it, and he is late now and then
+    let blind = g.holder.map_or(0.0, |h| { let o = &g.men[h]; if o.act != Act::Wrap || o.team == g.men[i].team || (puck.x - home) * s > 0.5 { 0.0 } else { let n = (g.tick - o.t as u64 + g.mood as u64 * 7919).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40; let luck = (n & 0xffff) as f32 / 65536.0; 0.66 * luck * (1.35 - 0.7 * g.men[i].guard.good).clamp(0.3, 1.2) } }); let hears = |at: f32| if blind > 0.0 { let v = g.holder.map_or(0.0, |h| g.men[h].v.len() * if g.men[h].kind == 0 { 1.0 } else { -1.0 }); at - v * blind } else { at };
+    let (d, y) = ((puck.x - home) * s, hears(puck.y)); let foes = |g: &Game, p: V2| g.men.iter().filter(|o| o.team != g.men[i].team && o.role != 0 && o.standing()).map(|o| (o.p - p).len()).fold(99.0, f32::min);
     if mine && !still { hold(g, i); }
     let at = g.men[i].p; let kd = (at.x - home) * s; let act = g.men[i].act; let calm = matches!(act, Act::Free);
     // ---- nothing to do: he stands up, and now and then stretches
@@ -138,7 +140,7 @@ pub fn stop(g: &mut Game, i: usize, was: V3) {
     }
     if b.0.hypot(b.1) < 0.36 && b.2 < 1.15 { let d = v2(b.0, b.1).unit(); let n = f * d.x + l * d.y; let to = m.p + n * 0.37; g.puck.p.x = to.x; g.puck.p.z = to.y; let v = g.puck.pace() - m.v; let into = -v.dot(n); if into > 0.0 { let v = g.puck.pace() + n * (into * 1.25); g.puck.v.x = v.x * 0.7; g.puck.v.z = v.y * 0.7; if into > 5.0 { g.say(Tell::Save, into, i); g.shot += 1; } } }
 }
-fn saved(g: &mut Game, i: usize, part: Part, x: f32, pace: f32) {
+pub(crate) fn saved(g: &mut Game, i: usize, part: Part, x: f32, pace: f32) {
     let m = &g.men[i]; let f = V2::turned(m.face); let l = f.left(); let e = if x.abs() < 0.12 { g.dice.both().signum() } else { x.signum() }; let r = g.dice.next(); let sure = 0.75 + 0.25 * m.guard.good; let v0 = g.men[i].v; g.saves[g.men[i].team as usize] += 1; let (r1, r2, r3) = (g.dice.next(), g.dice.both(), g.dice.next());
     if matches!(part, Part::Glove) && r < sure * if pace < 34.0 { 0.95 } else { 0.75 } || matches!(part, Part::Body) && r < sure * if pace < 25.0 { 0.75 } else { 0.35 } || pace < 7.0 && r < 0.6 || matches!(m.act, Act::Save(Fly | Spread | Slide(_) | Dive | Paddle)) && pace < 22.0 && r < 0.30 { g.keep(i); return; }
     // back into play: it comes off the face of whatever stopped it. Pads turn it aside, the blocker is held slanted to the corner, the chest swallows it, the glove lets it drop

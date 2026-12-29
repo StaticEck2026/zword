@@ -121,9 +121,9 @@ func draw() -> void:
 	if over == "files": file_sheet("MOVES AS TEXT")
 	if over == "list": choose()
 func choose() -> void:
-	h.draw_rect(Rect2(Vector2.ZERO, h.size), Color(0.03, 0.06, 0.16, 0.72)); hits.append([Rect2(Vector2.ZERO, h.size), "close", 0]); var cols := 5; var w: float = (h.size.x - 40.0) / cols; var x := 20.0; var y := 20.0; var was := ""; var c := 0
+	h.draw_rect(Rect2(Vector2.ZERO, h.size), Color(0.03, 0.06, 0.16, 0.72)); hits.append([Rect2(Vector2.ZERO, h.size), "close", 0]); var cols := 6; var w: float = (h.size.x - 40.0) / cols; var x := 20.0; var y := 20.0; var was := ""; var c := 0
 	for i in list_.size():
 		var new: bool = list_[i][0] != was; if y + (62 if new else 31) > h.size.y - 20: c += 1; x = 20.0 + c * w; y = 20.0
 		if new: was = list_[i][0]; if y > 21.0: y += 8
-		if new: h.say(was, Vector2(x + 4, y + 12), 21, h.YELLOW, -1); y += 27
-		btn(Rect2(x, y, w - 10, 31), list_[i][1], "pick", i, h.RED if i == n else (Color("1b8f5a") if not r().move_keys(i).is_empty() else h.BLUE), 17); y += 36
+		if new: h.say(was, Vector2(x + 4, y + 12), 18, h.YELLOW, -1); y += 27
+		btn(Rect2(x, y, w - 10, 31), list_[i][1], "pick", i, h.RED if i == n else (Color("1b8f5a") if not r().move_keys(i).is_empty() else h.BLUE), 17 if list_[i][1].length() < 17 else (14 if list_[i][1].length() < 21 else (12 if list_[i][1].length() < 24 else 10))); y += 36

@@ -2,7 +2,7 @@ extends SceneTree
 # pictures of one skater doing things: godot -s sheet.gd -- OUT what...
 var a: Node; var r: Object; var men: Node3D; var cam: Camera3D; var puck: MeshInstance3D
 const D := 1.0 / 60.0
-const MOVES := {"Hit": 24, "Grab": 30, "Tug": 40, "Held": 40, "Spin": 32, "Boards": 94, "Over": 166, "Vault": 72, "Heels": 140, "Fast": 40, "Hurt": 240, "Recoil": 24, "Swat": 18, "Joy": 60, "Cup": 40, "Limber": 49, "Backhand": 24, "Wobble": 40}
+const MOVES := {"Hit": 24, "Grab": 30, "Tug": 40, "Held": 40, "Spin": 32, "Boards": 94, "Over": 166, "Vault": 72, "Heels": 140, "Fast": 40, "Hurt": 240, "Recoil": 24, "Swat": 18, "Joy": 170, "Drag": 26, "Reverse": 34, "Leave": 22, "Saucer": 26, "Wrap": 30, "Tuck": 26, "Block": 86, "Dive": 74, "Hip": 36, "Tip": 20, "Cup": 40, "Limber": 49, "Backhand": 24, "Wobble": 40}
 func say(what: String) -> Array: # stick, buttons by tick, how many ticks, every how many a picture, from where, start speed, has puck
 	var u := Vector2(1, 0); var z := Vector2.ZERO
 	match what:
@@ -57,7 +57,7 @@ func _initialize() -> void:
 		if SAVES.has(w.get_slice("@", 0)): var q: Array = SAVES[w.get_slice("@", 0)]; r.save(0, q[0], q[1], q[2])
 		if mine:
 			var by := mv[0] in ["Boards", "Over", "Vault"]; var kind := int(mv[1]) if mv.size() > 1 else 0
-			if mv[0] != "Limber": r.put(0, Vector2(5.0, -12.3) if by else Vector2(-8, 0), (-PI / 2 if not (mv[0] == "Boards" and kind > 1) else PI / 2) if by else 0.0, Vector2(4 if mv[0] in ["Hit", "Spin", "Heels", "Joy"] else 0, 0)); r.give(-1)
+			if mv[0] != "Limber": r.put(0, Vector2(5.0, -12.3) if by else Vector2(-8, 0), (-PI / 2 if not (mv[0] == "Boards" and kind > 1) else PI / 2) if by else 0.0, Vector2(4 if mv[0] in ["Hit", "Spin", "Heels", "Joy", "Block", "Dive", "Hip"] else (6 if mv[0] in ["Drag", "Reverse", "Wrap"] else 0), 0)); r.give(0 if mv[0] in ["Drag", "Reverse", "Wrap", "Leave"] else -1)
 			r.show(0, mv[0], kind)
 		if w.begins_with("fall"): r.fall(0, w == "fallback")
 		var sheet := Image.create(1600, 640, false, Image.FORMAT_RGB8); var n := 0; var worst := 0.0

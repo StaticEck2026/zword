@@ -9,7 +9,9 @@ fn against() -> Pose { feet(with(&READY, &[(HX, 0.0), (HY, -0.02), (HZ, 0.21), (
 /// on the bench, now and then on his feet
 pub fn seated(m: &Skater, time: f32) -> Pose { let w = (time * (0.7 + 0.13 * m.kind as f32) + m.kind as f32 * 1.7).sin(); let mut sit = feet(with(&READY, &[(HX, 0.0), (HY, 0.06), (HZ, 0.575), (HL, 0.10), (HR, 0.0), (HW, 0.0), (CL, 0.34 + 0.03 * w), (CR, 0.03 * w), (CW, 0.0), (NL, 0.04), (NW, m.turning), (GR, 0.0), (FX, 0.24), (FY, -0.44), (FZ, 0.70), (TX, -0.38), (TY, -0.44), (TZ, 1.06), (BX, 0.60 + 0.02 * w), (BY, -0.80), (BZ, 0.02)]), [0.24, -0.46, 0.0, 0.0, 0.0, 0.15], [-0.24, -0.42, 0.0, 0.0, 0.0, -0.15]);
             if m.kind % 3 == 1 { sit = with(&sit, &[(CL, 0.62 + 0.03 * w), (NL, -0.28), (TY, -0.52), (TZ, 0.98), (FY, -0.58), (FZ, 0.86), (FX, 0.06)]); } if m.kind % 3 == 2 { sit = with(&sit, &[(CL, 0.06), (HL, 0.0), (NL, 0.06), (FX, 0.30), (FY, -0.36)]); }
-            let j = (time * (6.0 + 0.4 * m.kind as f32) + m.kind as f32).sin(); let up = feet(with(&READY, &[(HX, 0.0), (HY, -0.20), (HZ, 0.70 + 0.02 * j), (HL, 0.05), (CL, 0.0), (CR, 0.08 * j), (CW, 0.0), (NL, -0.12), (NW, m.turning), (GR, 0.0), (FX, 0.44), (FY, -0.40), (FZ, 1.70 + 0.10 * j), (TX, -0.44), (TY, -0.40), (TZ, 1.62 + 0.08 * j), (BX, -0.60), (BY, -0.56), (BZ, 2.9)]), [0.20, -0.26, 0.0, 0.0, 0.0, 0.1], [-0.20, -0.20, 0.0, 0.0, 0.0, -0.1]); between(&sit, &up, m.breath) }
+            let j = (time * (6.0 + 0.4 * m.kind as f32) + m.kind as f32).sin(); let up = feet(with(&READY, &[(HX, 0.0), (HY, -0.20), (HZ, 0.70 + 0.02 * j), (HL, 0.05), (CL, 0.0), (CR, 0.08 * j), (CW, 0.0), (NL, -0.12), (NW, m.turning), (GR, 0.0), (FX, 0.44), (FY, -0.40), (FZ, 1.70 + 0.10 * j), (TX, -0.44), (TY, -0.40), (TZ, 1.62 + 0.08 * j), (BX, -0.60), (BY, -0.56), (BZ, 2.9)]), [0.20, -0.26, 0.0, 0.0, 0.0, 0.1], [-0.20, -0.20, 0.0, 0.0, 0.0, -0.1]); let both = between(&sit, &up, m.breath); if m.push < 0.01 { return both; }
+            // up at the boards, the fist out for whoever comes past
+            let out = feet(with(&READY, &[(HX, 0.0), (HY, -0.62), (HZ, 0.74), (HL, 0.16), (CL, 0.34), (CR, 0.06), (CW, 0.22), (NL, 0.02), (NW, m.turning), (GR, 0.0), (FX, 0.22), (FY, -1.32), (FZ, 1.34), (TX, -0.42), (TY, -0.72), (TZ, 1.12), (BX, -0.52), (BY, -0.60), (BZ, 2.4)]), [0.18, -0.74, 0.0, 0.0, 0.0, 0.1], [-0.20, -0.56, 0.0, 0.0, 0.0, -0.1]); between(&both, &out, m.push.min(1.0)) }
 /// the pose for one of these moves; q is what he would do otherwise
 pub fn pose(m: &Skater, q: &Pose, t: f32, time: f32) -> Option<Pose> {
     let calm = (time * 1.7).sin(); let e = if m.kind & 1 == 0 { 1.0f32 } else { -1.0 };
@@ -58,7 +60,7 @@ pub fn pose(m: &Skater, q: &Pose, t: f32, time: f32) -> Option<Pose> {
         Act::Give => give(m, t), Act::Sign(n) => sign(n, q, t),
         Act::Drive => { let a = m.turning; let w = (time * 1.3).sin(); let g = |a: f32| (0.19 * a.cos(), 0.12 * a.sin()); let (l, r) = (g(a), g(a + PI)); let sit = feet(with(&tall(), &[(HX, 0.0), (HY, 0.06), (HZ, 0.575), (HL, -0.04), (CL, 0.10 + 0.015 * w), (CR, 0.10 * a.clamp(-1.0, 1.0)), (NL, 0.08), (NW, m.wobble as u8 as f32 * 0.0 + m.push), (FX, l.0), (FY, -0.47 - l.1 * 0.6), (FZ, 0.96 + l.1), (TX, r.0), (TY, -0.47 - r.1 * 0.6), (TZ, 0.96 + r.1), (BX, 0.5), (BY, 0.5), (BZ, 0.25)]), [0.20, -0.44, 0.0, 0.0, 0.0, 0.12], [-0.20, -0.42, 0.0, 0.0, 0.0, -0.12]);
             let hi = (time * 9.0).sin(); let wave = with(&sit, &[(TX, -0.42 - 0.13 * hi), (TY, -0.20), (TZ, 1.74 + 0.03 * hi.abs()), (BY, 1.2), (BZ, 0.2), (CR, 0.04 * hi), (NW, m.push)]); between(&sit, &wave, m.breath) }
-        _ => return None,
+        _ => return feats::pose(m, q, t, time),
     })
 }
 /// upright, the arms at his sides
@@ -119,6 +121,6 @@ pub fn whole(m: &Skater, t: f32) -> (f32, f32, f32) {
         Act::Over => { let k = ((t - 3.0) / 41.0).clamp(0.0, 1.0); (if m.kind & 2 == 0 { TAU } else { -TAU } * k * k * (3.0 - 2.0 * k), 0.0, hop(0.0, 44.0, 1.25) + 0.20 * (t / 44.0).min(1.0)) }
         Act::Boxed | Act::Bench => (0.0, 0.0, 0.20),
         Act::Spin => { let k = (t / 30.0).clamp(0.0, 1.0); (0.0, if m.kind & 1 == 0 { TAU } else { -TAU } * (1.0 - (1.0 - k) * (1.0 - k)), 0.0) }
-        _ => (0.0, 0.0, 0.0),
+        _ => feats::whole(m, t),
     }
 }

@@ -180,7 +180,35 @@ func _initialize() -> void:
 		await set_up.call(); finger(4, s[0][0], true); await wait(20); check("the same with the first button held", r.act(r.you()) == "Shield"); finger(4, Vector2.ZERO, false); await wait(12); check("and the puck is still his", r.holder() == r.you())
 		await set_up.call(); finger(4, s[3][0], true); await wait(12); finger(5, s[1][0], true); await wait(12); check("a pass straight out of it", r.holder() != r.you() or r.act(r.you()) == "Pass"); finger(4, Vector2.ZERO, false); finger(5, Vector2.ZERO, false)
 		await set_up.call(); finger(4, s[0][0], true); await wait(4); finger(4, Vector2.ZERO, false); var up := 0.0; for i in 30: await wait(1); up = maxf(up, r.puck().origin.y)
-		check("a short press lifts it as ever", up > 0.3); await wait(5); r.give(-1); await wait(2); check("without the puck no shield button", not hud.shields()); finger(4, s[3][0], true); await wait(5); check("and it does nothing", r.act(r.you()) != "Shield" and r.fight().is_empty()); finger(4, Vector2.ZERO, false); RenderingServer.render_loop_enabled = true
+		check("a short press lifts it as ever", up > 0.3); await wait(5); r.give(-1); await wait(2); check("without the puck the button blocks", hud.shields()); finger(4, s[3][0], true); await wait(5); check("down he goes before the shot", r.act(r.you()) == "Block" and r.fight().is_empty()); finger(4, Vector2.ZERO, false); RenderingServer.render_loop_enabled = true
+	if part == "s":
+		# every one of the new moves by finger, and the page that tells how
+		r.laws(false, false, false); RenderingServer.render_loop_enabled = false; for i in 200: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+		var me := [0]; var calm := func(at: Vector2, face: float, v: Vector2, has: bool):
+			await until(func(): return r.act(r.you()) == "Free" and not r.paused() and not r.drawing(), 700); r.news(); me[0] = r.you(); var x_ := -24.0
+			for k in r.count(): if k != me[0] and r.role(k) != 0: r.put(k, Vector2(x_, 9.0 if k % 2 else -9.0), 0.0, Vector2.ZERO); x_ += 0.9
+			r.put(me[0], at, face, v); r.give(me[0] if has else -1); if not has: r.throw_puck(Vector3(-15, 0, 0), Vector3.ZERO, Vector3.ZERO, 0.0)
+			await wait(1)
+		var tap := func(b: int): finger(4, s[b][0], true); await wait(3); finger(4, Vector2.ZERO, false); await wait(1)
+		var mate := -1; var foe := -1; var pick := func():
+			mate = -1; foe = -1
+			for k in r.count(): if r.role(k) != 0 and k != r.you(): if r.team(k) == 0: mate = k
+			for k in r.count(): if r.role(k) != 0 and r.team(k) == 1: foe = k
+			return [mate, foe]
+		var is_ := func(a: String) -> bool: return r.act(me[0]).begins_with(a)
+		await calm.call(Vector2.ZERO, 0.0, Vector2(6, 0), true); await tap.call(3); await wait(2); check("toe drag, " + r.act(me[0]), is_.call("Drag") and r.holder() == me[0]); await tap.call(3); await wait(3); check("spin-o-rama", is_.call("Reverse")); await wait(40); check("and still his", r.holder() == me[0])
+		await calm.call(Vector2.ZERO, 0.0, Vector2(6, 0), true); var q_: Array = pick.call(); r.put(q_[0], Vector2(-4.5, 0.3), 0.0, Vector2(6, 0)); finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 122)); await wait(3); check("a drop pass is offered %s %s" % [r.offers(), r.act(me[0])], r.offers().x == 2); await tap.call(1); check("left behind", is_.call("Leave")); finger(0, Vector2.ZERO, false); await wait(50); check("the man behind has it", r.holder() == q_[0] or r.holder() == r.you() and r.you() == q_[0])
+		await calm.call(Vector2(28.3, -2.4), PI / 2, Vector2(0, 3), true); check("round the goal is offered", r.offers().y == 1); await tap.call(2); check("wraparound", is_.call("Wrap"))
+		await calm.call(Vector2.ZERO, 0.0, Vector2(2, 0), false); await tap.call(3); check("block", is_.call("Block")); await calm.call(Vector2.ZERO, 0.0, Vector2(4, 0), false); r.throw_puck(Vector3(3.2, 0, 0), Vector3.ZERO, Vector3.ZERO, 0.0); q_ = pick.call(); r.put(q_[1], Vector2(3.6, 0), PI, Vector2.ZERO); r.give(q_[1]); await tap.call(1); check("the dive is offered", r.offers().x == 1 or is_.call("Dive")); await tap.call(1); check("dive", is_.call("Dive"))
+		await calm.call(Vector2(0, -10.6), 0.0, Vector2(5, 0), false); q_ = pick.call(); r.put(q_[1], Vector2(1.6, -11.9), PI, Vector2(-3, 0)); r.give(q_[1]); await wait(1); check("a hip check is offered", r.offers().y == 3); await tap.call(2); check("hip check", is_.call("Hip"))
+		await calm.call(Vector2(24.6, 0.4), PI, Vector2.ZERO, false); q_ = pick.call(); r.put(q_[0], Vector2(14, 3), 0.0, Vector2.ZERO); r.give(q_[0]); r.put(me[0], Vector2(24.6, 0.4), PI, Vector2.ZERO); await wait(1); var mine: bool = r.you() == me[0]
+		if mine: check("a tip is offered", r.offers().y == 2); finger(4, s[2][0], true); await wait(4); check("blade ready", is_.call("Tip")); finger(4, Vector2.ZERO, false)
+		# a goal, his celebration, and past it with a button
+		for k in 11:
+			await until(func(): return not r.paused() and not r.drawing() and r.act(r.you()) == "Free", 900); r.cheer(0, k); await wait(100); check("celebration %d is running" % k, r.hero() >= 0 and r.cheering() in [k, 2]); await tap.call(0); await wait(60); check("a button ends it", r.hero() < 0)
+		RenderingServer.render_loop_enabled = true; var row := func(n: String) -> Vector2: return Vector2(z.x / 2, hud.panel().position.y + 88 + 48 * (hud.rows.map(func(w_): return w_[0]).find(n) + 0.5))
+		await until(func(): return not r.paused(), 900); await wait(1); finger(4, hud.corner().get_center(), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); for w_ in ["controls", "tricks"]: finger(4, row.call(w_), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2)
+		check("how to do the moves", hud.page == "tricks" and hud.rows.size() == 12); check("it fits", hud.panel().position.y >= 0.0 and hud.panel().end.y <= z.y); await pic("tricks"); finger(4, Vector2(z.x / 2, hud.panel().position.y + 130), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); check("nothing to choose there", hud.page == "tricks"); finger(4, row.call("back"), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); check("and back", hud.page == "controls")
 	if part == "p":
 		# falling by himself: the button in the debug mode, over the boards at the bench, the switch, and a match with many falls
 		var l: RefCounted = hud.lab; var t: Node = main.tune; var tap := func(at: Vector2) -> void: finger(4, at, true); await wait(1); finger(4, at, false); await wait(2)
@@ -249,7 +277,7 @@ func _initialize() -> void:
 		r.news(); await tap.call(hud.corner().get_center()); check("the menu", hud.menu); var men0 := []; for i in r.count(): men0.append(r.place(i).origin)
 		var clock0: float = r.clock(); await tap.call(row.call("make")); await tap.call(row.call("moves" if part == "q" else "scenes")); check("open", hud.studio == g and not hud.menu)
 		if part == "q":
-			r.moves_clear(); await fits.call("moves"); await pic("moves"); check("71 moves", g.list_.size() == 71 and g.man == 0); await tap.call(spot.call("next", 1)); check("the next one", g.n == 1); await tap.call(spot.call("next", -1)); await tap.call(spot.call("list")); check("all of them", g.over == "list"); await fits.call("the list"); await tap.call(spot.call("pick", 6)); check("the shot", g.n == 6 and g.over == "" and g.length() == 22)
+			r.moves_clear(); await fits.call("moves"); await pic("moves"); check("92 moves", g.list_.size() == 92 and g.man == 0); await tap.call(spot.call("next", 1)); check("the next one", g.n == 1); await tap.call(spot.call("next", -1)); await tap.call(spot.call("list")); check("all of them", g.over == "list"); await fits.call("the list"); await pic("list"); await tap.call(spot.call("pick", 6)); check("the shot", g.n == 6 and g.over == "" and g.length() == 22)
 			await time.call(11); check("frame 11", g.frame() == 11); await tap.call(spot.call("step", 1)); await tap.call(spot.call("step", -10)); check("frame 2", g.frame() == 2); await time.call(11)
 			# every point is pulled by a finger and follows it
 			for k in 8:
@@ -262,7 +290,7 @@ func _initialize() -> void:
 			check("the slider", r.move_at(6, 11)[0] > 0.7); await tap.call(spot.call("undo")); await time.call(5); await tap.call(spot.call("key")); check("a second key", Array(g.keys()) == [5, 11]); await tap.call(spot.call("copy")); await tap.call(spot.call("mark", 1)); check("to the next key", g.frame() == 11); await tap.call(spot.call("paste")); check("pasted", r.move_at(6, 5) == r.move_at(6, 11)); await tap.call(spot.call("unkey")); check("deleted", Array(g.keys()) == [5]); r.moves_take(all); g.fresh = true
 			await time.call(11); var here: Vector2 = g.points()[2]; await tap.call(spot.call("plain")); check("as it was", g.points()[2].distance_to(here) > 8.0); await tap.call(spot.call("plain")); check("as it is", g.points()[2].distance_to(here) < 1.0); await tap.call(spot.call("slow")); await tap.call(spot.call("play")); var f0: float = g.f; await wait(20); check("half as fast %.1f" % (g.f - f0), g.playing and absf(g.f - f0 - 10.0) < 2.0); await tap.call(spot.call("play")); check("stopped", not g.playing)
 			var yaw0: float = g.yaw; await pullit.call(Vector2(80, 160), Vector2(260, 200)); check("the camera goes round", absf(g.yaw - yaw0) > 0.5)
-			for i in 71: g.pick(i); g.f = g.length() / 2; await wait(1); var ok: bool = g.man == (5 if i > 42 and i < 63 else (12 if i > 62 else 0)); if not ok: check("move %d is shown" % i, false)
+			for i in 92: g.pick(i); g.f = g.length() / 2; await wait(1); var ok: bool = g.man == (5 if i > 42 and i < 63 else (12 if i > 62 and i < 71 else 0)); if not ok: check("move %d is shown" % i, false)
 			g.pick(6); await tap.call(spot.call("files")); await fits.call("files"); await tap.call(spot.call("export")); var d := DirAccess.get_files_at(main.tune.folders[0]); check("a file: " + str(d), d.size() == 1 and d[0].begins_with("rink3d-moves")); var t: String = FileAccess.get_file_as_string(main.tune.folders[0].path_join(d[0])); check("with what was changed", "move = SHOT" in t and "key = 11" in t and "lefthand" in t)
 			await tap.call(spot.call("files")); await tap.call(spot.call("first")); await tap.call(spot.call("first")); check("everything back", r.moves_text() == ""); g.bring(t, "nothing"); check("and in again out of the file", r.moves_text() == all); g.bring("view = 3", "nothing"); check("another file does no harm", r.moves_text() == all)
 			await tap.call(spot.call("reset")); check("asks first", r.moves_text() != ""); await tap.call(spot.call("reset")); check("reset", r.moves_text() == ""); await tap.call(spot.call("undo")); check("and undone", r.moves_text() == all); g.keep(); r.moves_clear(); g.load_all(); check("kept for the next start", r.moves_text() == all); r.moves_clear(); DirAccess.remove_absolute(ProjectSettings.globalize_path(g.OWN)); await tap.call(spot.call("done"))
@@ -302,7 +330,8 @@ func _initialize() -> void:
 			if r.dare() < 0 and not r.paused() and not r.drawing(): break
 			for i in 45: r.run(1.0 / 60.0, Vector2.ZERO, 0)
 		r.news()
-		var p: Vector3 = r.place(y).origin; p.x = clampf(p.x, -15, 15); p.z = clampf(p.z, -6, 6); r.put(y, Vector2(p.x, p.z), 0.0, Vector2.ZERO); r.put(foe, Vector2(p.x + 2.2, p.z), PI, Vector2.ZERO); await wait(1); check("nobody to fight without a reason", r.dare() < 0); await tap.call(s[3][0]); check("and the button does nothing", r.fight().is_empty())
+		var p: Vector3 = r.place(y).origin; p.x = clampf(p.x, -15, 15); p.z = clampf(p.z, -6, 6); r.put(y, Vector2(p.x, p.z), 0.0, Vector2.ZERO); r.put(foe, Vector2(p.x + 2.2, p.z), PI, Vector2.ZERO); await wait(1); check("nobody to fight without a reason", r.dare() < 0); await tap.call(s[3][0]); check("and the button only makes him block", r.fight().is_empty()); await until(func(): return r.act(y) == "Free", 200)
+		p = r.place(y).origin; p.x = clampf(p.x, -15, 15); p.z = clampf(p.z, -6, 6); r.put(y, Vector2(p.x, p.z), 0.0, Vector2.ZERO); r.put(foe, Vector2(p.x + 2.2, p.z), PI, Vector2.ZERO); r.throw_puck(Vector3(-22.0 if p.x > 0.0 else 22.0, 0, 9), Vector3.ZERO, Vector3.ZERO, 0.0)
 		r.rile(y, foe); await wait(1); check("now one can be challenged", r.dare() >= 0); finger(4, s[3][0], true); await wait(3); finger(4, Vector2.ZERO, false); check("gloves off", play.boxing.size() == 13); await until(func(): return r.kit(play.both[0]) == 7 and r.kit(play.both[1]) == 7, 90); check("everything thrown down", r.kit(y) == 7 and r.gear_count() == 6 and play.scrap.fists.size() == 2)
 		await wait(20); await pic("guard"); var hits := 0; var seen := {}; var thrown := {}; var worst := 0.0; var deep := 0.0; var t := 0
 		RenderingServer.render_loop_enabled = false

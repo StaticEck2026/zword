@@ -22,6 +22,7 @@ func _initialize() -> void:
 			"hats":
 				play.hats_now(); hud.banner = "HAT TRICK!"; hud.show_ = 3.0; await wait(int(q[5]))
 			"menu": hud.open(true)
+			"tricks": hud.open(true); hud.page = "tricks"; hud.line = 11; hud.list()
 			"moves": # move, frame, what is changed: number=value
 				hud.moves.fill(); hud.open(true); hud.menu = false; hud.moves.open(); hud.moves.pick(int(q[5])); hud.moves.f = float(q[6])
 				if q.size() > 7:
@@ -55,6 +56,14 @@ func _initialize() -> void:
 				for i in int(q[5]): r.run(1.0 / 60.0, Vector2.ZERO, 0); play.r.news()
 				await wait(4); print(do_, " ", q[5], " ", r.act(who), " ", r.place(who).origin, " puck ", r.puck().origin, " drawing ", r.drawing(), " paused ", r.paused()); var o_: Vector3 = r.place(who).origin; main.looking = true; main.tour = false; main.pos = o_ + (Vector3(-3.6 * signf(o_.x), 2.3, -3.6 * signf(o_.z)) if do_ == "ref" else Vector3(3.2, 2.6, -4.2)); var d_: Vector3 = (o_ + Vector3(0, 0.8, 0) - main.pos).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = 48.0; await wait(6)
 			"skate": await wait(int(q[5])); play.paused = true
+			"party": # a goal by team q6 celebrated as q5, after q7 ticks; q8 the lens, q9 from where
+				var t_ := int(q[6]); var tries := 0
+				while tries < 90000 and not (r.hero() >= 0 and (t_ < 0 or r.team(r.hero()) == t_)): r.run(1.0 / 60.0, Vector2.ZERO, 0); tries += 1
+				r.cheer(-1, int(q[5])); for i in int(q[7]): r.run(1.0 / 60.0, Vector2.ZERO, 0); if i > int(q[7]) - 14: await wait(1)
+				r.news(); var h_: int = r.hero(); print("party ", q[5], " ", h_, " ", r.act(h_) if h_ >= 0 else "over", " ", r.place(maxi(h_, 0)).origin)
+				if q.size() > 8 and h_ >= 0:
+					var o_: Vector3 = r.place(h_).origin; var k_ := deg_to_rad(float(q[9])); main.looking = true; main.tour = false; main.pos = o_ + Vector3(sin(k_) * 5.0, 2.1, cos(k_) * 5.0); var d_: Vector3 = (o_ + Vector3(0, 0.9, 0) - main.pos).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = float(q[8])
+				await wait(6)
 			"near": # man number n from the front
 				var u: Transform3D = r.place(int(q[5])); var e_ := u * Vector3(0.5, 1.5, 3.4); main.looking = true; main.tour = false; main.pos = e_; var d_: Vector3 = (u * Vector3(0, 0.75, 0.5) - e_).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = float(q[6]) if q.size() > 6 else 42.0
 				if q.size() > 7: var k_ := float(q[7]); e_ = u * (Basis(Vector3.UP, deg_to_rad(k_)) * Vector3(0.0, 1.45, 3.3)); main.pos = e_; d_ = (u * Vector3(0, float(q[8]), 0.1) - e_).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y)

@@ -13,4 +13,6 @@ pub mod extra;
 pub mod law;
 pub mod fight;
 pub mod game;
+pub mod tricks;
+pub mod party;
 pub mod roster;

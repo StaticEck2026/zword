@@ -67,6 +67,13 @@ pub fn think(g: &Game, i: usize) -> Pad {
                 let shut = g.men.iter().any(|e| foe(e) && { let w = e.p - m.p; let far = w.len(); far < l + 0.5 && (wrap(w.angle() - q.angle()).abs() < 0.36 || { let u = q.unit(); let t = w.dot(u); t > 0.5 && (w - u * t).len() < 1.0 }) });
                 if fine && !shut { p.stick = q.unit(); p.held = B; return p; } }
         }
+        // behind the goal, the goalkeeper still at the other post: round and in
+        if now && m.act == Act::Free && up > GOAL + 0.1 && g.law.solo.is_none() && let Some(e) = g.round(i) && m.v.y * e > 1.5 { let there = g.men.iter().find(|o| o.role == 0 && o.team != m.team).map_or(0.0, |o| o.p.y * e); if chance(g, i, 1, 56) < if there < 0.2 { 0.06 } else { 0.02 } { p.held = C; p.stick = v2(0.0, e); return p; } }
+        // two against one: left behind for the one who follows
+        if now && blocked && m.act == Act::Free && up > 0.0 && g.law.solo.is_none() && chance(g, i, 1, 54) < 0.12 && let Some(k) = g.follower(i) && g.men[k].v.x * s > 2.5 && gap(m.p - m.v.unit() * 2.0) > 2.2 { p.stick = -m.v.unit(); p.held = B; return p; }
+        // round the one before him: the toe of the blade, now and then right round with it
+        if g.law.solo.is_none() && up < GOAL - 6.0 && matches!(m.act, Act::Free | Act::Shield | Act::Drag) && m.v.len() > 3.0 && m.breath > 0.3 && let Some(o) = g.men.iter().filter(|o| foe(o)).min_by(|a, b| (a.p - m.p).len().total_cmp(&(b.p - m.p).len())) {
+            let q = o.p - m.p; let a = wrap(q.angle() - m.face).abs(); let beat = g.tick % 50; let c = chance(g, i, 50, 51); let spin = c < 0.045 * m.card.hands + 0.005; if q.len() < 3.0 && a < 1.1 && beat < 12 && c < 0.02 + 0.13 * m.card.hands { p.stick = m.v.unit(); if beat < 3 && m.act != Act::Drag || spin && (7..10).contains(&beat) { p.held = F; } return p; } }
         // nowhere to go with it for the moment: his body between the man and the puck, and away from him
         if g.law.solo.is_none() && !clear && m.breath > 0.25 && let Some(o) = g.men.iter().filter(|o| foe(o)).min_by(|a, b| (a.p - m.p).len().total_cmp(&(b.p - m.p).len())) {
             let w = m.p - o.p; let l = w.len(); let on = m.act == Act::Shield; if l < if on { 2.9 } else { 2.1 } && (on || m.act == Act::Free) && chance(g, i, 55, 41) < 0.40 + 0.35 * m.card.hands { p.held = F; to = to.mix(m.p + w.unit() * 5.0, 0.45); }
@@ -75,6 +82,13 @@ pub fn think(g: &Game, i: usize) -> Pad {
     } else if had == Some(true) { to = place(g, i, true); near = 1.4; hurry = 0.9; }
     else if let Some(h) = g.holder {
         let h = &g.men[h]; let home = v2(-s * GOAL, 0.0);
+        if h.role != 0 && g.law.solo.is_none() && i != g.you || g.watch && h.role != 0 {
+            // he draws back, and somebody stands in the way of it already: down
+            if m.act == Act::Free && h.act == Act::Wind && h.wind > 6 && (h.p.x * -s) > BLUE - 2.0 { let w = home - puck; let l = w.len(); let u = w * (1.0 / l.max(0.1)); let q = m.p - puck; let t = q.dot(u); if (1.7..7.0).contains(&t) && t < l - 2.5 && (q - u * t).len() < 0.95 && chance(g, i, 70, 61) < 0.30 * m.card.def { p.held = F; return p; } }
+            // nobody but the goalkeeper behind him any more: whatever he has
+            let gone = h.p.x * -s > 3.0 && !g.men.iter().any(|o| o.team == m.team && o.role != 0 && o.standing() && o.p.x * s < h.p.x * s - 0.6); let q = puck + h.v * 0.12 - m.p; let l = q.len(); let before = wrap(q.angle() - m.face).abs() < 0.6;
+            if gone && before && (1.5..3.1).contains(&l) { if m.act == Act::Poke && (4..13).contains(&m.t) && m.before & B == 0 && chance(g, i, 1, 62) < 0.18 { p.held = B; return p; } if m.act == Act::Free && chance(g, i, 1, 63) < 0.030 * m.card.def { p.held = B; return p; } }
+        }
         if h.role == 0 { to = place(g, i, false); to.x = if s > 0.0 { to.x.min(GOAL - 7.0) } else { to.x.max(-GOAL + 7.0) }; near = 1.5; hurry = 0.8; }
         else {
             // who goes to him: the nearest, but one between him and the goal counts for more

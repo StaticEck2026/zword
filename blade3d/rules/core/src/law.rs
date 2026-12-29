@@ -56,7 +56,7 @@ impl Game {
     }
     /// after a check: was it a fair one?
     pub(crate) fn fair(&mut self, by: usize, on: usize, hard: f32, had: bool) {
-        let r = self.dice.next(); let (what, often) = if !had { (INTERFERENCE, 0.10) } else if self.men[on].act == Act::Boards && hard > 7.5 { (BOARDING, 0.22) } else if hard > 14.0 { (CHARGING, 0.07) } else { match self.men[by].act { Act::Hit(0) => if r < 0.6 { (CROSS, 0.13) } else { (HIGH, 0.13) }, Act::Hit(1) => (ROUGHING, 0.08), Act::Hit(_) => (ELBOW, 0.08), _ => return } }; self.foul(by, on, what, often);
+        let r = self.dice.next(); let (what, often) = if !had { (INTERFERENCE, 0.10) } else if self.men[on].act == Act::Boards && hard > 7.5 { (BOARDING, 0.22) } else if hard > 14.0 && self.men[by].act != Act::Hip { (CHARGING, 0.07) } else { match self.men[by].act { Act::Hit(0) => if r < 0.6 { (CROSS, 0.13) } else { (HIGH, 0.13) }, Act::Hit(1) => (ROUGHING, 0.08), Act::Hit(_) => (ELBOW, 0.08), _ => return } }; self.foul(by, on, what, often);
     }
     /// the stick between his feet
     pub(crate) fn trip(&mut self, by: usize, on: usize) { if !self.law.fouls || self.dice.next() > 0.14 { return; } if self.holder == Some(on) { self.loose(on, v2(0.0, 0.0)); } let m = &mut self.men[on]; m.blow = v2(0.0, 0.0); m.low = true; m.go(Act::Down { back: false }); m.push = 0.0; self.say(Tell::Fall, 5.0, on); self.last = on; self.temper(by, on, 6.0); self.foul(by, on, TRIPPING, 1.0); }
@@ -142,10 +142,12 @@ impl Game {
             if self.carry { let h = o.p + V2::turned(o.face) * 0.42; self.puck.v = v3(0.0, 0.0, 0.0); self.puck.p = v3(h.x, 1.05, h.y); self.puck.netted = 0; } if o.t > 4000 { o.t = 0; } self.official = o; return;
         }
         for m in self.men.iter().filter(|m| !m.outside() && !m.banned) { let d = o.p - m.p; let l = d.len(); if l < 2.2 && l > 0.01 { to += d * ((2.2 - l) * 1.6 / l); } if l < 0.95 && l > 0.01 { o.p += d * ((0.95 - l) * 0.5 / l); } }
+        // nobody celebrates into the referee's arms
+        let away = self.party.filter(|q| q.t > 5).map(|q| o.p - self.men[q.by].p).filter(|d| d.len() < 4.2).map(|d| { let u = d.unit(); let mut a = u.left(); if a.dot(o.p) > 0.0 { a = a * -1.0; } u + a * 0.5 }); if let Some(d) = away { to = d * 3.5; }
         { let d = o.p - puck; let l = d.len(); if l < 2.6 && l > 0.01 && self.pause == 0 { to += d * ((2.6 - l) * 1.5 / l); } } let l = to.len(); if l > if o.v.len() > 1.0 { 0.7 } else { 2.2 } { o.pad.stick = to * ((l / 4.0).clamp(0.35, 0.9) / l); }
         let act = o.act; let t = o.t; if sign { o.act = Act::Free; } let n = self.told.len(); self.men.push(o); let k = self.men.len() - 1; self.skate(k); let mut o = self.men.pop().unwrap(); self.told.truncate(n);
         if sign { o.act = act; o.t = t.saturating_add(1); let over = match act { Act::Sign(ARM) => self.law.wait.is_none() && !self.law.iced, Act::Sign(WASH) => o.t > 75, _ => self.pause == 0 }; if over { o.go(Act::Free); } }
-        if stay || self.pause > 0 { o.v = o.v * 0.93; } let turn = if let Act::Sign(GOAL_) = act { Some((v2(GOAL * puck.x.signum(), 0.0) - o.p).angle()) } else if stay { None } else if o.v.len() < 1.6 { Some((puck - o.p).angle()) } else { None }; if let Some(a) = turn { o.face = wrap(o.face + wrap(a - o.face).clamp(-0.07, 0.07)); o.drive = o.face; } self.official = o;
+        if (stay || self.pause > 0) && away.is_none() { o.v = o.v * 0.93; } let turn = if let Act::Sign(GOAL_) = act { Some((v2(GOAL * puck.x.signum(), 0.0) - o.p).angle()) } else if stay { None } else if o.v.len() < 1.6 { Some((puck - o.p).angle()) } else { None }; if let Some(a) = turn { o.face = wrap(o.face + wrap(a - o.face).clamp(-0.07, 0.07)); o.drive = o.face; } self.official = o;
     }
 }
 pub const REFEREE: Card = Card { speed: 0.45, agile: 0.55, aim: 0.0, hands: 0.0, weight: 80.0, ..Card::PLAIN };

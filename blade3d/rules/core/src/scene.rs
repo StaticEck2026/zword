@@ -1,7 +1,7 @@
 //! Scenes made by hand in the game: who is where at which frame, what he does there, and where the puck begins.
 //! The men skate along their paths; as soon as somebody shoots, falls or goes over the boards the rules of the game and the
 //! falling bodies (doll.rs) take over, and afterwards he skates back to his path.
-use crate::{extra::bench, game::*, keeper::{self, Kind}, math::*, puck::{Puck, Touch}, rink::{net_between, wall, GOAL, WIDE}};
+use crate::{extra::bench, game::*, keeper::{self, Kind}, math::*, puck::{Puck, Touch, GRAVITY}, rink::{net_between, wall, GOAL, WIDE}};
 use std::f32::consts::PI;
 
 pub const MEN: usize = 12; // as in Game::teams: centre, both wings, both defenders, goalkeeper; blue, then red
@@ -9,16 +9,17 @@ pub const NAMES: [&str; MEN] = ["BLUE 1", "BLUE 2", "BLUE 3", "BLUE 4", "BLUE 5"
 pub const LONGEST: u16 = 1800;
 /// what somebody can be told to do; the number says how: where to, how hard, which one
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum What { Take, Shoot, Slap, Quick, Pass, Lift, Poke, Hook, Burst, Stop, Check, Spin, Stagger, Fall, Trip, Heels, Boards, Over, Hurt, Joy, Save, Lose }
+pub enum What { Take, Shoot, Slap, Quick, Pass, Lift, Poke, Hook, Burst, Stop, Check, Spin, Stagger, Fall, Trip, Heels, Boards, Over, Hurt, Joy, Save, Lose, Drag, Twirl, Saucer, Block, Dive, Hip }
 use What::*;
-pub const WHATS: [(What, &str, u8); 22] = [(Take, "TAKES THE PUCK", 1), (Shoot, "SHOOTS", 9), (Slap, "SLAP SHOT", 9), (Quick, "SHOOTS AT ONCE", 9), (Pass, "PASSES TO", 13), (Lift, "LIFTS THE PUCK", 1), (Lose, "LOSES THE PUCK", 1), (Poke, "POKE CHECK", 1), (Hook, "HOOKS", 1), (Burst, "BURST OF SPEED", 1), (Stop, "HOCKEY STOP", 1),
-    (Check, "CHECKS HIM", 5), (Spin, "IS SPUN ROUND", 2), (Stagger, "STAGGERS", 1), (Fall, "IS KNOCKED DOWN", 5), (Trip, "IS TRIPPED", 5), (Heels, "HEAD OVER HEELS", 5), (Boards, "INTO THE BOARDS", 5), (Over, "OVER THE BOARDS", 5), (Hurt, "STAYS DOWN HURT", 5), (Joy, "CELEBRATES", 3), (Save, "SAVES", 20)];
+pub const WHATS: [(What, &str, u8); 28] = [(Take, "TAKES THE PUCK", 1), (Shoot, "SHOOTS", 9), (Slap, "SLAP SHOT", 9), (Quick, "SHOOTS AT ONCE", 9), (Pass, "PASSES TO", 13), (Lift, "LIFTS THE PUCK", 1), (Lose, "LOSES THE PUCK", 1), (Poke, "POKE CHECK", 1), (Hook, "HOOKS", 1), (Burst, "BURST OF SPEED", 1), (Stop, "HOCKEY STOP", 1),
+    (Check, "CHECKS HIM", 5), (Spin, "IS SPUN ROUND", 2), (Stagger, "STAGGERS", 1), (Fall, "IS KNOCKED DOWN", 5), (Trip, "IS TRIPPED", 5), (Heels, "HEAD OVER HEELS", 5), (Boards, "INTO THE BOARDS", 5), (Over, "OVER THE BOARDS", 5), (Hurt, "STAYS DOWN HURT", 5), (Joy, "CELEBRATES", 13), (Save, "SAVES", 20),
+    (Drag, "TOE DRAG", 2), (Twirl, "SPIN-O-RAMA", 2), (Saucer, "SAUCER PASS TO", 13), (Block, "BLOCKS THE SHOT", 3), (Dive, "DIVES AT THE PUCK", 1), (Hip, "HIP CHECK", 5)];
 pub const SAVES: [(Kind, &str, f32, f32); 20] = [(Kind::Fly, "BUTTERFLY", 0.3, 0.1), (Kind::Kick(1), "KICK LEFT", 0.8, 0.2), (Kind::Kick(-1), "KICK RIGHT", -0.8, 0.2), (Kind::Stack(1), "PADS LEFT", 1.2, 0.2), (Kind::Stack(-1), "PADS RIGHT", -1.2, 0.2), (Kind::Glove, "GLOVE", 0.95, 1.2), (Kind::Block, "BLOCKER", -0.9, 1.15), (Kind::Body, "CHEST", 0.0, 1.0), (Kind::Stick(1), "STICK LEFT", 0.6, 0.0), (Kind::Stick(-1), "STICK RIGHT", -0.6, 0.0),
     (Kind::Dive, "DIVE", 0.0, 0.0), (Kind::Spread, "SPREAD OUT", 0.0, 0.0), (Kind::Split(1), "SPLITS LEFT", 1.1, 0.4), (Kind::Split(-1), "SPLITS RIGHT", -1.1, 0.4), (Kind::Slide(1), "SLIDES LEFT", 0.0, 0.0), (Kind::Slide(-1), "SLIDES RIGHT", 0.0, 0.0), (Kind::Lunge(1), "LUNGES LEFT", 1.4, 0.7), (Kind::Lunge(-1), "LUNGES RIGHT", -1.4, 0.7), (Kind::Paddle, "PADDLE DOWN", 0.0, 0.0), (Kind::Post(1), "AT THE POST", 0.0, 0.0)];
 const PLACES: [&str; 9] = ["LOW LEFT", "LOW", "LOW RIGHT", "LEFT", "MIDDLE", "RIGHT", "HIGH LEFT", "HIGH", "HIGH RIGHT"];
 const FORCE: [&str; 5] = ["GENTLY", "NORMAL", "HARD", "VERY HARD", "BRUTALLY"];
 /// how something with this number is called
-pub fn how(w: What, n: u8) -> &'static str { let n = n as usize; match w { Shoot | Slap | Quick => PLACES[n.min(8)], Pass => if n < MEN { NAMES[n] } else { "STRAIGHT ON" }, Check | Fall | Trip | Heels | Boards | Over | Hurt => FORCE[n.min(4)], Spin => ["LEFT", "RIGHT"][n.min(1)], Joy => ["BOTH ARMS", "ONE ARM", "WAVES HIS STICK"][n.min(2)], Save => SAVES[n.min(19)].1, _ => "" } }
+pub fn how(w: What, n: u8) -> &'static str { let n = n as usize; match w { Shoot | Slap | Quick => PLACES[n.min(8)], Pass | Saucer => if n < MEN { NAMES[n] } else { "STRAIGHT ON" }, Check | Fall | Trip | Heels | Boards | Over | Hurt | Hip => FORCE[n.min(4)], Spin | Drag | Twirl => ["LEFT", "RIGHT"][n.min(1)], Block => ["ON ONE KNEE", "SLIDES LEFT", "SLIDES RIGHT"][n.min(2)], Joy => ["BOTH ARMS", "ONE ARM", "WAVES HIS STICK", "ON ONE KNEE", "HUG", "GLOVE BUMP", "INTO THE GLASS", "RIDES HIS STICK", "STICK IN SHEATH", "BOW AND ARROW", "HAND TO THE EAR", "POINTS AT HIM", "BELLY SLIDE"][n.min(12)], Save => SAVES[n.min(19)].1, _ => "" } }
 
 /// at this frame he is here; where he looks, if it was said
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -63,7 +64,7 @@ pub fn differs(a: &Scene, b: &Scene) -> u16 {
         if x.deeds != y.deeds { let n = x.deeds.iter().zip(&y.deeds).take_while(|(p, q)| p == q).count(); from = from.min(x.deeds.get(n).map_or(u16::MAX, |d| d.f)).min(y.deeds.get(n).map_or(u16::MAX, |d| d.f)); } }
     if a.puck != b.puck { let n = a.puck.iter().zip(&b.puck).take_while(|(p, q)| p == q).count(); let f = |p: &[(u16, V3)]| p.iter().map(|s| s.0).collect::<Vec<_>>(); from = from.min(if n < 2 || a.puck.len() < 3 || b.puck.len() < 3 { 0 } else { early(&f(&a.puck), &f(&b.puck), n).saturating_sub(2) }); }
     // a pass looks ahead to where the other one will be
-    for s in [a, b] { for m in &s.men { for d in &m.deeds { if d.what == Pass && (d.how as usize) < MEN && touched[d.how as usize] && d.f < from && d.f + 400 > from { from = from.min(d.f); } } } } from
+    for s in [a, b] { for m in &s.men { for d in &m.deeds { if matches!(d.what, Pass | Saucer) && (d.how as usize) < MEN && touched[d.how as usize] && d.f < from && d.f + 400 > from { from = from.min(d.f); } } } } from
 }
 fn clean(s: &str) -> String { let t: String = s.to_uppercase().chars().filter(|c| c.is_ascii_graphic() && !matches!(c, '#' | ';' | '=') || *c == ' ').take(28).collect(); let t = t.trim(); if t.is_empty() { "SCENE".into() } else { t.into() } }
 
@@ -87,9 +88,12 @@ impl Game {
         match d.what {
             Take => { let p = self.on_stick(i); self.holder = Some(i); self.last = i; self.to = None; self.puck.settle(1.0); self.puck.v = v3(0.0, 0.0, 0.0); if (p - self.puck.flat()).len() > 1.5 { self.puck.p = v3(p.x, 0.0, p.y); self.puck_was = self.puck.p; } }
             Shoot | Slap | Quick => { let s = self.men[i].attack(); let spot = v2(s * ((d.how / 3) as f32 - 1.0), ((d.how % 3) as f32 - 1.0) * s); let m = &mut self.men[i]; m.spot = spot; if d.what == Quick { m.armed = 60; if has { m.wind = 6; m.armed = 0; m.hand = false; self.shoot(i); } } else { m.go(Act::Wind); m.wind = 1; m.letgo = false; m.hand = false; } }
-            Pass => { if !has { return; } if d.how as usize >= MEN || self.men[d.how as usize].p.y < -50.0 { let v = V2::turned(self.men[i].face); self.send(i, None, v); return; }
+            Pass | Saucer => { if !has { return; } if d.how as usize >= MEN || self.men[d.how as usize].p.y < -50.0 { let v = V2::turned(self.men[i].face); self.send(i, None, v); return; }
                 // to where his path has him when the puck gets there
-                let k = d.how as usize; let (scene, f) = { let q = self.play.as_ref().unwrap(); (q.scene.clone(), q.f as f32) }; let from = self.puck.flat(); let mut to = self.men[k].p; for _ in 0..6 { let t = (to - from).len() / 23.7; let a = scene.at(k, f + t * 60.0).unwrap_or(to); let b = scene.at(k, f + t * 60.0 + 3.0).unwrap_or(a); let way = if (b - a).len() > 0.05 { (b - a).unit() } else { V2::turned(self.men[k].face) }; to = a + way * 1.1; } let v = (to - from).unit() * 23.7; self.puck.send(v3(v.x, 0.0, v.y), 16.0); self.gone(i); self.to = Some(k); self.men[i].go(Act::Pass); self.say(Tell::Pass, 1.0, i); }
+                let k = d.how as usize; let (scene, f) = { let q = self.play.as_ref().unwrap(); (q.scene.clone(), q.f as f32) }; let from = self.puck.flat(); let mut to = self.men[k].p; for _ in 0..6 { let t = (to - from).len() / 23.7; let a = scene.at(k, f + t * 60.0).unwrap_or(to); let b = scene.at(k, f + t * 60.0 + 3.0).unwrap_or(a); let way = if (b - a).len() > 0.05 { (b - a).unit() } else { V2::turned(self.men[k].face) }; to = a + way * 1.1; } let v = (to - from).unit() * 23.7; let over = d.what == Saucer; let up = if over { (0.5 * GRAVITY * 0.84 * (to - from).len() / 23.7).clamp(2.1, 4.4) } else { 0.0 }; self.puck.send(v3(v.x, up, v.y), if over { 38.0 } else { 16.0 }); self.gone(i); self.to = Some(k); self.men[i].go(if over { Act::Saucer } else { Act::Pass }); self.say(Tell::Pass, 1.0, i); }
+            Drag => { let m = &mut self.men[i]; m.kind = d.how & 1; m.go(Act::Drag); } Twirl => { let m = &mut self.men[i]; m.kind = d.how & 1; m.go(Act::Reverse); self.say(Tell::Spray, 6.0, i); }
+            Block => { let m = &mut self.men[i]; m.kind = [0, 1, 3][d.how.min(2) as usize]; m.go(Act::Block); self.say(Tell::Spray, 6.0, i); } Dive => self.dive(i),
+            Hip => { let p = self.men[i].p; let team = self.men[i].team; let on = (0..MEN).filter(|k| self.men[*k].team != team && self.men[*k].standing() && (self.men[*k].p - p).len() < 2.4).min_by(|a, b| (self.men[*a].p - p).len().total_cmp(&(self.men[*b].p - p).len())); let l = V2::turned(self.men[i].face).left(); let dir = d.way.map(V2::turned).unwrap_or(on.map_or(l, |k| (self.men[k].p - p).unit())); let m = &mut self.men[i]; m.kind = if dir.dot(l) > 0.0 { 0 } else { 1 }; m.wind = 0; m.go(Act::Hip); if let Some(on) = on { self.hipped(i, on, dir, [0.0, 4.0, 7.0, 9.0, 12.0][d.how.min(4) as usize]); } }
             Lift => { if has { self.men[i].go(Act::Flip); } } Lose => { if has { self.loose(i, v2(0.0, 0.0)); } }
             Poke => { self.men[i].go(Act::Poke); self.say(Tell::Poke, 1.0, i); let at = reach(&self.men[i]); if let Some(h) = self.holder && self.men[h].team != self.men[i].team && (self.puck.flat() - at).len() < 1.3 { let dir = (self.puck.flat() - self.men[i].p).unit(); self.loose(h, dir * 3.5); } }
             Hook => self.men[i].go(Act::Hook), Burst => { self.men[i].go(Act::Burst); self.say(Tell::Push, 2.0, i); } Stop => { let v = self.men[i].v.len(); self.men[i].go(Act::Stop); self.say(Tell::Spray, v, i); }
@@ -114,14 +118,14 @@ impl Game {
         for i in 0..MEN {
             if s.men[i].path.is_empty() { continue; } if s.himself(i) { keeper::tend(self, i); continue; } let (now, then) = (s.at(i, f as f32).unwrap(), s.at(i, f as f32 + 1.0).unwrap());
             if self.men[i].act == Act::Wind { let hard = s.men[i].deeds.iter().rev().find(|d| d.f <= f).is_some_and(|d| d.what == Slap); let m = &mut self.men[i]; if m.wind < if hard { 20 } else { 9 } { m.wind += 1; } else { m.letgo = true; } if m.letgo && m.t >= m.release() { if self.holder == Some(i) { self.shoot(i); } else { m.go(Act::Shot); } } }
-            let m = &mut self.men[i]; let on = m.standing() && !m.limp && !matches!(m.act, Act::Spin | Act::Reel) && !m.outside(); if !on { q.off[i] = true; self.skate(i); continue; }
+            let m = &mut self.men[i]; let on = m.standing() && !m.limp && !matches!(m.act, Act::Spin | Act::Reel | Act::Block) && !m.outside(); if !on { q.off[i] = true; self.skate(i); continue; }
             // on his path exactly; from beside it he skates there as fast as one can
             let to = then - m.p; let want = to * (1.0 / TICK); let along = (then - now) * (1.0 / TICK); let mut v = want; if q.off[i] { let gap = (now - m.p).len(); v = along + (now - m.p).unit() * (gap * 2.4).min(7.5); if v.len() > 12.0 { v = v.unit() * 12.0; } let d = v - m.v; let most = 16.0 * TICK; if d.len() > most { v = m.v + d.unit() * most; } if gap < 0.10 && (m.v - along).len() < 0.8 { q.off[i] = false; } }
             let was = m.v; let old = m.face; let stop = m.act == Act::Stop; let t = m.t; m.v = v * (1.0 / (1.0 - FADE * TICK)); if m.v.len() < 0.25 { m.p += v * TICK; } self.skate(i); let m = &mut self.men[i]; if !m.standing() { continue; } if !q.off[i] { m.p = then; } let pace = v.len(); m.v = v; if stop && m.act == Act::Free && t < 24 { m.act = Act::Stop; m.t = t + 1; } if let Act::Save(k) = m.act && m.t >= keeper::lasts(k) { m.go(Act::Free); }
             let sharp = (v - was) * (1.0 / TICK); let lead = s.at(i, f as f32 + 7.0).unwrap() - now; let told = s.told(i, f as f32 + 1.0).filter(|_| !q.off[i]); let to = told.unwrap_or(if pace > 0.6 { if lead.len() > 0.15 && !q.off[i] { lead.angle() } else { v.angle() } } else if i % 6 == 5 { (self.puck.flat() - m.p).angle() } else { old });
             let most = if told.is_some() && s.men[i].path.len() == 1 { PI } else { 0.13 }; let a = wrap(to - old); let mut a = a.clamp(-most, most);
             // told to look somewhere at his next place: he begins to turn in time to be there
-            if told.is_none() && !q.off[i] && let Some(n) = s.men[i].path.iter().find(|n| n.f > f) && let Some(b) = n.face && n.f - f <= 24 { a = wrap(b - old) / (n.f - f) as f32; } m.face = wrap(old + a); m.drive = m.face; m.turning = mix(m.turning, wrap(m.face - old) / TICK, 0.25); m.back = pace > 0.6 && wrap(v.angle() - m.face).abs() > 1.9;
+            if told.is_none() && !q.off[i] && let Some(n) = s.men[i].path.iter().find(|n| n.f > f) && let Some(b) = n.face && n.f - f <= 24 { a = wrap(b - old) / (n.f - f) as f32; } if m.act != Act::Reverse { m.face = wrap(old + a); } m.drive = m.face; m.turning = mix(m.turning, wrap(m.face - old) / TICK, 0.25); m.back = pace > 0.6 && wrap(v.angle() - m.face).abs() > 1.9;
             let push = if pace > 0.8 && sharp.dot(v.unit()) > -3.0 && !stop { 1.0 } else { 0.0 }; if push > 0.0 && m.role != 0 { let b = m.beat; m.push = 1.0; m.beat += (0.95 + 0.040 * pace) * TICK * if m.back { 0.8 } else { 1.0 }; if (b * 2.0) as i64 != (m.beat * 2.0) as i64 && !m.back { self.told.push((Tell::Push, 1.0, i)); } }
         }
         // the puck: carried by hand from its first place to its last, else as always
@@ -134,7 +138,7 @@ impl Game {
                 if let Some(i) = best { self.catch(i); } }
             self.high_puck();
         }
-        self.pause = 0; self.stuck = 0; self.law.call = None; self.law.wait = None; self.law.dump = None; self.law.grudge = None; self.law.fight = None; self.time.out = 0; q.f = (f + 1).min(LONGEST * 2); self.play = Some(q);
+        self.pause = 0; self.dives(); self.stuck = 0; self.law.call = None; self.law.wait = None; self.law.dump = None; self.law.grudge = None; self.law.fight = None; self.time.out = 0; q.f = (f + 1).min(LONGEST * 2); self.play = Some(q);
     }
     /// the scene is over: from here on it is a match again; whoever was not in it takes his place in the line-up
     pub fn play_on(&mut self, from: &Game) {

@@ -31,7 +31,7 @@ impl Game {
     }
     pub(crate) fn finish(&mut self) {
         let level = self.score[0] == self.score[1]; self.time.stage = if self.time.period < 3 || self.time.period == 3 && level { Stage::Break } else { Stage::Done };
-        self.aim = None; self.all_out(); self.say(Tell::Siren, 1.0, 0); let won = if self.score[0] > self.score[1] { 0 } else { 1 };
+        self.aim = None; self.party = None; self.all_out(); self.say(Tell::Siren, 1.0, 0); let won = if self.score[0] > self.score[1] { 0 } else { 1 };
         if self.time.stage == Stage::Done && !level { for m in self.men.iter_mut().filter(|m| m.team == won && m.role != 0 && m.standing()) { m.kind = (m.role + 1) % 3; m.go(Act::Joy); } }
     }
     /// while the clock stands between periods: everybody runs out, the winners cheer

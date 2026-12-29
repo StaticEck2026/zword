@@ -73,7 +73,7 @@ impl Rules {
     /// for pictures: any of the moves by name
     #[func] fn show(&mut self, i: i64, what: GString, kind: i64) {
         let k = kind as u8; let g = &mut self.g; g.draw = 0; let m = &mut g.men[i as usize]; m.kind = k; m.wind = 0; m.hand = false; m.wobble = false; m.wind = 16;
-        let a = match what.to_string().as_str() { "Hit" => Act::Hit(k), "Grab" => Act::Grab, "Tug" => Act::Tug { stick: k > 0 }, "Held" => Act::Held, "Spin" => Act::Spin, "Boards" => Act::Boards, "Over" => Act::Over, "Vault" => Act::Vault { out: k > 0 }, "Heels" => Act::Heels, "Hurt" => Act::Hurt { out: k > 0 }, "Recoil" => Act::Recoil, "Swat" => Act::Swat, "Joy" => Act::Joy, "Cup" => Act::Cup, "Limber" => Act::Limber(k), "Backhand" => { m.hand = true; Act::Shot } "Wobble" => { m.wobble = true; Act::Shot } "Reel" => Act::Reel, _ => Act::Free };
+        let a = match what.to_string().as_str() { "Hit" => Act::Hit(k), "Grab" => Act::Grab, "Tug" => Act::Tug { stick: k > 0 }, "Held" => Act::Held, "Spin" => Act::Spin, "Boards" => Act::Boards, "Over" => Act::Over, "Vault" => Act::Vault { out: k > 0 }, "Heels" => Act::Heels, "Hurt" => Act::Hurt { out: k > 0 }, "Recoil" => Act::Recoil, "Swat" => Act::Swat, "Joy" => Act::Joy, "Cup" => Act::Cup, "Limber" => Act::Limber(k), "Backhand" => { m.hand = true; Act::Shot } "Wobble" => { m.wobble = true; Act::Shot } "Reel" => Act::Reel, "Drag" => Act::Drag, "Reverse" => Act::Reverse, "Leave" => Act::Leave, "Saucer" => Act::Saucer, "Wrap" => Act::Wrap, "Tuck" => Act::Tuck, "Block" => Act::Block, "Dive" => Act::Dive, "Hip" => { m.wind = 1; Act::Hip } "Tip" => { m.wind = 9; m.spot = m.p + V2::turned(m.face) * 1.2 + V2::turned(m.face).left() * 0.5; Act::Tip } _ => Act::Free };
         if m.act != Act::Free && what.to_string() == "Boards" { m.act = Act::Free; } m.go(a); if m.outside() { m.from = m.p; m.spot = if let Act::Vault { out: true } = a { m.from.y = -14.29; m.p.y = -14.29; m.face = std::f32::consts::FRAC_PI_2; v2(m.p.x, -12.0) } else { v2(m.p.x, -14.29) }; }
     }
     /// the rules of the match
@@ -81,6 +81,13 @@ impl Rules {
     /// who sits: four numbers each: man, foul, seconds left, whether the clock of the shorter side is his
     #[func] fn serving(&self) -> PackedInt32Array { let g = &self.g; let mut o = PackedInt32Array::new(); for s in &g.law.serving { for v in [s.who as i32, s.foul as i32, s.left.div_ceil(60) as i32, g.short(g.men[s.who].team) as i32] { o.push(v); } } o }
     #[func] fn on_ice(&self, t: i64) -> i64 { self.g.on_ice(t as u8) as i64 }
+    /// who is being celebrated just now, or -1; what is on offer on B and C at this moment
+    #[func] fn hero(&self) -> i64 { self.g.party.map_or(-1, |q| q.by as i64) }
+    #[func] fn cheering(&self) -> i64 { self.g.party.map_or(-1, |q| q.what as i64) }
+    /// team t scores now and celebrates like this (-1: the goal just scored), whatever chance would have it do
+    #[func] fn cheer(&mut self, t: i64, what: i64) { if t >= 0 { self.g.goal_now(t as usize); } if let Some(q) = self.g.party { self.g.revel_as(what as u8, q.by, q.help); } }
+    #[func] fn revel_as(&mut self, what: i64, by: i64, help: i64) { self.g.revel_as(what as u8, by as usize, (help >= 0).then_some(help as usize)); }
+    #[func] fn offers(&self) -> Vector2i { let q = self.g.offers(); Vector2i::new(q.0 as i32, q.1 as i32) }
     #[func] fn banned(&self, i: i64) -> bool { self.g.man(i as usize).banned }
     #[func] fn fouls(&self, t: i64) -> i64 { self.g.law.count[t as usize] as i64 }
     #[func] fn power_goals(&self, t: i64) -> i64 { self.g.law.power[t as usize] as i64 }
@@ -161,7 +168,7 @@ impl Rules {
             if let Act::Vault { out } = m.act { let t = m.t as f32; climb::walk(m, out, t); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt, &MAN, &self.joints); } }
     }
     /// `up`: how far each team has got up
-    #[func] fn bench_run(&mut self, dt: f64, blue: f64, red: f64) { let at = self.g.puck_at(); for (k, (m, b)) in self.bench.iter_mut().enumerate() { if m.act != Act::Bench { continue; } let u = if m.team == 0 { blue } else { red } as f32; m.breath = (u * 1.5 - 0.1 * (k * 3 % 5) as f32).clamp(0.0, 1.0); let d = v2(at.x, at.z) - m.p; m.turning = -wrap(d.angle() - m.face).clamp(-0.9, 0.9); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt as f32, &MAN, &self.joints); } }
+    #[func] fn bench_run(&mut self, dt: f64, blue: f64, red: f64) { let at = self.g.puck_at(); for (k, (m, b)) in self.bench.iter_mut().enumerate() { if m.act != Act::Bench { continue; } let u = if m.team == 0 { blue } else { red } as f32; m.breath = (u * 1.5 - 0.1 * (k * 3 % 5) as f32).clamp(0.0, 1.0); let glove = self.g.men.iter().any(|o| o.act == Act::Joy && o.kind == rink_core::party::K_BUMP && o.team == m.team && (o.p.x - m.p.x + o.v.x * 0.10).abs() < 0.85); m.push += (if glove { 1.0 } else { 0.0 } - m.push) * (1.0 - (-dt as f32 * if glove { 14.0 } else { 6.0 }).exp()); let d = v2(at.x, at.z) - m.p; m.turning = -wrap(d.angle() - m.face).clamp(-0.9, 0.9); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt as f32, &MAN, &self.joints); } }
     #[func] fn bench_place(&self, k: i64) -> Transform3D { let m = &self.bench[k as usize].0; let (f, l) = (V2::turned(m.face), V2::turned(m.face).left()); Transform3D::new(Basis::from_cols(Vector3::new(l.x, 0.0, l.y), Vector3::UP, Vector3::new(f.x, 0.0, f.y)), Vector3::new(m.p.x, 0.0, m.p.y)) }
     #[func] fn bench_bend(&self, k: i64, skeleton: Rid) { self.bones_of(&self.bench[k as usize].1, skeleton); }
     /// the man on the ice machine: how far he turns the wheel, where he looks, how far he waves

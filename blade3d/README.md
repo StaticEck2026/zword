@@ -14,13 +14,32 @@ How it plays: movement, turning, stopping, passing and shooting are tuned to tim
 | A | flip; held down: shield the puck | hook |
 | B | pass | switch player (poke if you are the nearest) |
 | C | shoot – hold for a slap shot, aim with the stick, B fakes | burst / check, one-timer while a pass is coming |
-| D | shield the puck | fight, when there is a reason to |
+| D | held: shield the puck; a tap: toe drag, a second tap: spin-o-rama | block a shot; fight, when there is a reason to |
 
 Face-off: point the stick and press any button as the puck drops. Nobody steers the goalkeepers.
 
 **Shielding:** he turns his hip or his back to the nearest opponent and keeps the puck on the far side, on the backhand with one hand on the stick and
 the other arm out. Sticks hardly get through his body and an ordinary check only pushes him, a hard one still knocks him down, and he can be hooked or held.
 He is slower meanwhile, and it costs breath. Pass and shot go straight out of it. The computer does the same when it is pressed and has nowhere to go.
+
+**Moves** (menu, CONTROLS, HOW TO DO THE MOVES; `rules/core/src/tricks.rs`, how they look: `feats.rs`):
+
+| | | |
+|---|---|---|
+| toe drag | tap D | the puck is pulled across; whoever has just poked or lunged is left standing |
+| spin-o-rama | tap D twice | a whole turn round a man, and away with a push |
+| drop pass | stick back, B | the puck stays for the mate behind |
+| saucer pass | B, or A held and B | over a stick or a leg in the lane; by itself when the lane is barred |
+| wraparound | C behind the goal | round the post and tucked in, if the goalkeeper is late |
+| tip-in | shoot, and C again while it flies | the mate before the goal gets his blade to it |
+| shot block | D without the puck | on a knee or flat on his side |
+| diving poke check | B twice | long reach, but he lies there afterwards, and it may trip |
+| hip check | C near the man with the puck at the boards | the biggest hit there is; a miss leaves him beaten |
+
+The buttons say so when one is on offer (DROP, WRAP, TIP, DIVE, HIP). The computer does all of them too.
+
+**After a goal** (`rules/core/src/party.rs`): hug at the glass, gloves along the bench, point to the passer and hug, both arms up, on one knee, into the glass, hand to the ear;
+rarely, or for a hat-trick or a late winner, riding the stick, the stick in its sheath, bow and arrow; the belly slide only wins overtime. Any button ends it.
 
 **Fights** (menu, THE MATCH: on or off, or start one at once): sticks and gloves are thrown down and stay on the ice. A button appears when there is a reason to fight.
 
@@ -74,9 +93,9 @@ like all others. `rules/core/tests/dolls.rs` throws a man about in 140 ways and 
 ## The two editors
 PAUSE, EDITORS. The match is put aside meanwhile and stands as it was afterwards.
 
-**ANIMATION EDITOR** (`app/moves.gd`, `rules/core/src/edit.rs`): 71 moves of players, goalkeepers and the referee, frame by frame. Eight dots on the figure (head, chest, hips, hands, blade, skates) are pulled with a finger, sliders do it finely. Each change is a key at its frame; between keys it goes over smoothly. Keys are copied, pasted and deleted; AS IT WAS shows the move without the changes, UNDO takes steps back. Changes are at once in the match too.
+**ANIMATION EDITOR** (`app/moves.gd`, `rules/core/src/edit.rs`): 92 moves of players, goalkeepers and the referee, frame by frame. Eight dots on the figure (head, chest, hips, hands, blade, skates) are pulled with a finger, sliders do it finely. Each change is a key at its frame; between keys it goes over smoothly. Keys are copied, pasted and deleted; AS IT WAS shows the move without the changes, UNDO takes steps back. Changes are at once in the match too.
 
-**SCENARIO EDITOR** (`app/scenes.gd`, `rules/core/src/scene.rs`): puts twelve men and the puck on the ice, gives them paths, looks and 22 actions (pass, shot, check, save, is knocked down ...) at any frame, and plays the scene with the game's own physics: puck, checks and falls come out as they would in a match. The same scene always runs the same. FROM THE MATCH NOW makes a scene of the moment the match stands in, MATCH FROM HERE plays on out of a scene.
+**SCENARIO EDITOR** (`app/scenes.gd`, `rules/core/src/scene.rs`): puts twelve men and the puck on the ice, gives them paths, looks and 28 actions (pass, shot, check, save, is knocked down ...) at any frame, and plays the scene with the game's own physics: puck, checks and falls come out as they would in a match. The same scene always runs the same. FROM THE MATCH NOW makes a scene of the moment the match stands in, MATCH FROM HERE plays on out of a scene.
 
 Both save by themselves. FILES writes a text file (EXPORT) and takes one in (OPEN, PASTE). Put into the game for good, the files are `app/moves.txt` and `app/scenes.txt`:
 

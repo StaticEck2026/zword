@@ -10,12 +10,14 @@ pub enum Way { /// from nought back to nought
     Stay }
 use Way::*;
 /// group, name, how many frames, how it goes on, what he does, which way; for a goalkeeper where the puck comes
-pub struct Slot { pub group: &'static str, pub name: &'static str, pub len: u16, pub way: Way, pub act: Act, pub at: (f32, f32) }
-const fn s(group: &'static str, name: &'static str, len: u16, way: Way, act: Act) -> Slot { Slot { group, name, len, way, act, at: (0.0, 0.5) } }
-const fn k(name: &'static str, len: u16, kind: Kind, x: f32, h: f32) -> Slot { Slot { group: "GOALKEEPER", name, len, way: Once, act: Act::Save(kind), at: (x, h) } }
+pub struct Slot { pub group: &'static str, pub name: &'static str, pub len: u16, pub way: Way, pub act: Act, pub at: (f32, f32), pub kind: u8 }
+const fn s(group: &'static str, name: &'static str, len: u16, way: Way, act: Act) -> Slot { Slot { group, name, len, way, act, at: (0.0, 0.5), kind: 0 } }
+/// one of several ways to do the same thing
+const fn w(group: &'static str, name: &'static str, len: u16, act: Act, kind: u8) -> Slot { Slot { group, name, len, way: Once, act, at: (0.0, 0.5), kind } }
+const fn k(name: &'static str, len: u16, kind: Kind, x: f32, h: f32) -> Slot { Slot { group: "GOALKEEPER", name, len, way: Once, act: Act::Save(kind), at: (x, h), kind: 0 } }
 const fn f(name: &'static str, b: Blow) -> Slot { s("FIGHTING", name, 30, Stay, Act::Fight(b)) }
 const fn r(name: &'static str, n: u8) -> Slot { s("REFEREE", name, 60, Stay, Act::Sign(n)) }
-pub static SLOTS: [Slot; 71] = [
+pub static SLOTS: [Slot; 92] = [
     s("SKATING", "SKATING FORWARDS", 48, Round, Act::Free), s("SKATING", "SKATING BACKWARDS", 48, Round, Act::Free), s("SKATING", "GLIDING AND STANDING", 30, Stay, Act::Free), s("SKATING", "HOCKEY STOP", 24, Stay, Act::Stop), s("SKATING", "BURST OF SPEED", 26, Once, Act::Burst),
     s("SHOTS AND PASSES", "WINDING UP", 37, Stay, Act::Wind), s("SHOTS AND PASSES", "SHOT", 22, Once, Act::Shot), s("SHOTS AND PASSES", "BACKHAND", 22, Once, Act::Shot), s("SHOTS AND PASSES", "SHOT OFF BALANCE", 40, Once, Act::Shot), s("SHOTS AND PASSES", "PASS", 24, Once, Act::Pass), s("SHOTS AND PASSES", "LIFTING THE PUCK", 26, Once, Act::Flip), s("SHOTS AND PASSES", "SWATTING IT DOWN", 18, Once, Act::Swat), s("SHOTS AND PASSES", "FACE-OFF", 60, Stay, Act::Draw),
     s("CHECKS", "BODY CHECK", 24, Once, Act::Hit(0)), s("CHECKS", "POKE CHECK", 22, Once, Act::Poke), s("CHECKS", "HOOKING", 30, Once, Act::Hook), s("CHECKS", "GRABBING", 30, Once, Act::Grab), s("CHECKS", "HOLDING HIM", 40, Once, Act::Tug { stick: false }), s("CHECKS", "BEING HELD", 40, Once, Act::Held), s("CHECKS", "SHIELDING THE PUCK", 30, Stay, Act::Shield), s("CHECKS", "BOUNCING OFF", 24, Once, Act::Recoil), s("CHECKS", "STAGGERING", 24, Once, Act::Reel), s("CHECKS", "SPUN ROUND", 32, Once, Act::Spin),
@@ -24,7 +26,9 @@ pub static SLOTS: [Slot; 71] = [
     f("SQUARING UP", Blow::Square), f("ON HIS GUARD", Blow::Guard), f("JAB", Blow::Jab), f("CROSS", Blow::Cross), f("HOOK", Blow::Hook), f("UPPERCUT", Blow::Upper), f("TO THE BODY", Blow::Low), f("BLOCKING", Blow::Block), f("DUCKING", Blow::Duck), f("REACHING", Blow::Reach), f("HOLDING ON", Blow::Hold), f("POUNDING", Blow::Pound), f("PULLING THE JERSEY", Blow::Pull), f("SHOVING", Blow::Shove), f("PROUD WINNER", Blow::Proud),
     s("GOALKEEPER", "READY", 30, Stay, Act::Free), k("BUTTERFLY", 34, Kind::Fly, 0.3, 0.1), k("KICK LEFT", 34, Kind::Kick(1), 0.8, 0.2), k("KICK RIGHT", 34, Kind::Kick(-1), -0.8, 0.2), k("STACKED PADS LEFT", 46, Kind::Stack(1), 1.2, 0.2), k("STACKED PADS RIGHT", 46, Kind::Stack(-1), -1.2, 0.2), k("GLOVE SAVE", 26, Kind::Glove, 0.95, 1.2), k("BLOCKER SAVE", 30, Kind::Block, -0.9, 1.15), k("AGAINST THE CHEST", 26, Kind::Body, 0.0, 1.0), k("STICK LEFT", 34, Kind::Stick(1), 0.6, 0.0), k("STICK RIGHT", 34, Kind::Stick(-1), -0.6, 0.0),
     k("DIVE ON THE PUCK", 64, Kind::Dive, 0.0, 0.0), k("SPREAD OUT", 44, Kind::Spread, 0.0, 0.0), k("SPLITS LEFT", 46, Kind::Split(1), 1.1, 0.4), k("SPLITS RIGHT", 46, Kind::Split(-1), -1.1, 0.4), k("SLIDING LEFT", 40, Kind::Slide(1), 0.0, 0.0), k("SLIDING RIGHT", 40, Kind::Slide(-1), 0.0, 0.0), k("LUNGE LEFT", 58, Kind::Lunge(1), 1.4, 0.7), k("LUNGE RIGHT", 58, Kind::Lunge(-1), -1.4, 0.7), k("PADDLE DOWN", 42, Kind::Paddle, 0.0, 0.0),
-    s("REFEREE", "HOLDING THE PUCK", 60, Stay, Act::Give), r("SIGN: OFFSIDE", 0), r("SIGN: ICING", 1), r("SIGN: HOOKING", 5), r("SIGN: HOLDING", 6), r("SIGN: TRIPPING", 7), r("SIGN: SLASHING", 8), r("SIGN: ROUGHING", 15) ];
+    s("REFEREE", "HOLDING THE PUCK", 60, Stay, Act::Give), r("SIGN: OFFSIDE", 0), r("SIGN: ICING", 1), r("SIGN: HOOKING", 5), r("SIGN: HOLDING", 6), r("SIGN: TRIPPING", 7), r("SIGN: SLASHING", 8), r("SIGN: ROUGHING", 15),
+    w("MOVES", "TOE DRAG", 26, Act::Drag, 0), w("MOVES", "SPIN-O-RAMA", 34, Act::Reverse, 0), w("MOVES", "DROP PASS", 22, Act::Leave, 0), w("MOVES", "SAUCER PASS", 26, Act::Saucer, 0), s("MOVES", "WRAPAROUND", 40, Stay, Act::Wrap), w("MOVES", "TUCKING IT IN", 26, Act::Tuck, 0), w("MOVES", "BLOCKING ON ONE KNEE", 56, Act::Block, 0), w("MOVES", "BLOCKING ON HIS SIDE", 86, Act::Block, 1), w("MOVES", "DIVING POKE CHECK", 74, Act::Dive, 0), w("MOVES", "HIP CHECK", 36, Act::Hip, 0), w("MOVES", "TIPPING A SHOT IN", 20, Act::Tip, 0),
+    w("CELEBRATIONS", "ON ONE KNEE", 150, Act::Joy, 3), w("CELEBRATIONS", "HUG", 170, Act::Joy, 4), w("CELEBRATIONS", "GLOVES ALONG THE BENCH", 150, Act::Joy, 5), w("CELEBRATIONS", "INTO THE GLASS", 44, Act::Joy, 6), w("CELEBRATIONS", "RIDING THE STICK", 170, Act::Joy, 7), w("CELEBRATIONS", "STICK IN THE SHEATH", 130, Act::Joy, 8), w("CELEBRATIONS", "BOW AND ARROW", 130, Act::Joy, 9), w("CELEBRATIONS", "HAND TO THE EAR", 170, Act::Joy, 10), w("CELEBRATIONS", "POINTING AT THE PASSER", 70, Act::Joy, 11), w("CELEBRATIONS", "BELLY SLIDE", 170, Act::Joy, 12) ];
 /// the numbers of a pose by name; angles are written in degrees
 pub const PARTS: [&str; N] = ["hips.side", "hips.back", "hips.up", "hips.lean", "hips.tilt", "hips.turn", "chest.lean", "chest.tilt", "chest.turn", "head.nod", "head.tilt", "head.turn",
     "leftskate.side", "leftskate.back", "leftskate.up", "leftskate.toes", "leftskate.edge", "leftskate.turn", "rightskate.side", "rightskate.back", "rightskate.up", "rightskate.toes", "rightskate.edge", "rightskate.turn",
@@ -63,7 +67,8 @@ fn which(m: &Skater, drive: f32, back: f32) -> [(usize, f32); 3] {
     match m.act {
         Act::Free if m.team > 1 => [no; 3], Act::Free if m.role == 0 => one(43),
         Act::Free => [(0, drive * (1.0 - back)), (1, back), (2, (1.0 - drive) * (1.0 - back))],
-        Act::Shot => one(if m.hand { 7 } else if m.wobble { 8 } else { 6 }), Act::Hit(_) => one(13), Act::Tug { .. } => one(17), _ => find(m.act) }
+        Act::Shot => one(if m.hand { 7 } else if m.wobble { 8 } else { 6 }), Act::Hit(_) => one(13), Act::Tug { .. } => one(17),
+        Act::Joy | Act::Block => { let k = if m.act == Act::Block { m.kind & 1 } else if m.kind < 3 { 0 } else { m.kind }; SLOTS.iter().position(|s| s.act == m.act && s.kind == k).map_or([no; 3], one) } _ => find(m.act) }
 }
 /// what is added to his pose; the first number tells one move from another
 pub fn of(m: &Skater, t: f32, beat: f32, drive: f32, back: f32) -> (usize, Pose) {
@@ -97,9 +102,9 @@ impl Stage {
     fn tick(&mut self, j: &Joints) {
         let s = &SLOTS[self.slot]; let m = &mut self.m; let f = self.frame; m.before = 0; m.push = 0.0; m.back = false;
         if f < 0 { m.act = if s.group == "FIGHTING" { Act::Fight(Blow::Guard) } else if matches!(s.act, Act::Bench | Act::Cup | Act::Sign(_) | Act::Give) { s.act } else if let Act::Rise { back } = s.act { Act::Down { back } } else { Act::Free }; m.t = (f + 200) as u16; if let Act::Down { .. } = m.act { m.t = (112 + f).max(0) as u16; } }
-        else { m.act = s.act; m.t = f as u16; }
+        else { m.act = s.act; m.t = f as u16; } m.kind = s.kind;
         m.v = v2(0.0, 0.0); match self.slot { 0 => { m.push = 1.0; m.v = v2(7.0, 0.0); } 1 => { m.push = 1.0; m.back = true; m.v = v2(-5.0, 0.0); } 3 => m.v = v2((8.0 - f.max(0) as f32 * 0.45).max(0.0), 0.0), 4 => { m.v = v2(9.0, 0.0); m.push = 1.0; } _ => {} }
-        if SLOTS[self.slot].way == Round { m.beat = 3.0 + f as f32 / s.len as f32; } m.wind = if s.act == Act::Wind { (f.max(0) as u16).min(22) } else if matches!(s.act, Act::Shot) { 22 } else { 0 }; m.letgo = s.act == Act::Wind && f >= 22; m.hand = self.slot == 7; m.wobble = self.slot == 8;
+        if SLOTS[self.slot].way == Round { m.beat = 3.0 + f as f32 / s.len as f32; } m.wind = if s.act == Act::Wind { (f.max(0) as u16).min(22) } else if matches!(s.act, Act::Shot) { 22 } else if s.act == Act::Tip { 9 } else { 0 }; m.letgo = s.act == Act::Wind && f >= 22; m.hand = self.slot == 7; m.spot = v2(1.2, 0.5); m.wobble = self.slot == 8;
         self.body.beat = m.beat; self.body.step(m, v2(0.0, 0.0), 0.0, None, 0.0, 1.0 / 60.0, &MAN, j);
     }
     /// as he is at this frame; `fresh`: something was changed

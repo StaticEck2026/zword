@@ -12,7 +12,7 @@ fn watch(seed: u32, ticks: usize) -> Habits {
         if let Some(i) = g.holder.filter(|i| live && g.men[*i].role != 0) { h.held += TICK; since += TICK; let me = &g.men[i]; if g.men.iter().any(|o| o.team != me.team && o.role != 0 && (o.p - me.p).len() < 1.5) { h.near += TICK; } }
         if let Some(i) = had && g.holder != Some(i) { let m = &g.men[i]; if live { h.lens.push(since); }
             let by = |f: &dyn Fn(&Skater) -> bool| g.men.iter().any(|o| o.team != m.team && o.role != 0 && (o.p - m.p).len() < 2.6 && f(o));
-            match m.act { _ if !live => h.other += 1, Act::Pass => { h.passes += 1; pass = Some((i, m.p)); } Act::Shot => h.shots.push((v2(m.attack() * GOAL, 0.0) - m.p).len()),
+            match m.act { _ if !live => h.other += 1, Act::Pass | Act::Saucer | Act::Leave => { h.passes += 1; pass = Some((i, m.p)); } Act::Shot | Act::Tuck => h.shots.push((v2(m.attack() * GOAL, 0.0) - m.p).len()),
                 Act::Down { .. } | Act::Boards | Act::Over | Act::Heels | Act::Hurt { .. } => h.lost[0] += 1, Act::Spin | Act::Reel => h.lost[1] += 1, Act::Held => h.lost[3] += 1,
                 _ if by(&|o| o.act == Act::Poke) => h.lost[2] += 1, _ if by(&|o| o.act == Act::Hook) => h.lost[3] += 1,
                 _ if g.men.iter().any(|o| o.role == 0 && o.team != m.team && (o.p - m.p).len() < 2.6) => h.lost[5] += 1, _ => h.lost[4] += 1 } }

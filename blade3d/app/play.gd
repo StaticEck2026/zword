@@ -261,7 +261,7 @@ func draw_all(dt: float) -> void:
 	var p: Transform3D = r.puck(); var high := p.origin.y; var at := p.origin; puck.transform = Transform3D(p.basis, at + Vector3(0, 0.024, 0)); netting(0.0 if paused else dt * tune.v.time); below.transform = Transform3D(Basis.from_scale(Vector3(1, -1, 1)) * p.basis, Vector3(at.x, -high - 0.030, at.z)); spot.position = Vector3(at.x + high * 0.10, 0.007, at.z - high * 0.12); var u_ := p.basis.y; var thin := lerpf(0.42, 1.0, absf(u_.y)); spot.rotation.y = atan2(-u_.z, u_.x) if absf(u_.y) < 0.98 else 0.0; spot.scale = Vector3(thin, 1.0, 1.0) * (1.0 + high * 0.45); spot.material_override.set_shader_parameter("high", high)
 	var v: Vector3 = r.puck_speed(); swift = maxf(v.length(), swift - 60.0 * dt); var fast: float = v.length() if r.holder() < 0 else 0.0; trail.visible = fast > 13.0
 	if trail.visible: var back := -v.normalized(); trail.position = Vector3(at.x, maxf(0.012, high + 0.02), at.z); trail.look_at(trail.position - back, Vector3.UP); trail.scale = Vector3(1, 1, clampf(fast * 0.045, 0.3, 1.6)); trail.material_override.set_shader_parameter("strong", clampf((fast - 13.0) / 18.0, 0.0, 0.6))
-	var y: int = r.you(); var w: Transform3D = r.place(y); ring.position = Vector3(w.origin.x, 0.009, w.origin.z); ring.material_override.set_shader_parameter("t", turn); ring.material_override.set_shader_parameter("power", r.power()); ring.material_override.set_shader_parameter("hit", r.flash(y)); ring.scale = Vector3.ONE * (1.0 + 0.7 * r.flash(y)); var a: Vector3 = r.aim(); cross.visible = a != Vector3.ZERO; cross.position = a - Vector3(signf(a.x) * 0.25, 0, 0)
+	var y: int = r.you(); var w: Transform3D = r.place(y); ring.position = Vector3(w.origin.x, 0.009, w.origin.z); ring.visible = r.hero() < 0; ring.material_override.set_shader_parameter("t", turn); ring.material_override.set_shader_parameter("power", r.power()); ring.material_override.set_shader_parameter("hit", r.flash(y)); ring.scale = Vector3.ONE * (1.0 + 0.7 * r.flash(y)); var a: Vector3 = r.aim(); cross.visible = a != Vector3.ZERO; cross.position = a - Vector3(signf(a.x) * 0.25, 0, 0)
 	for i in r.count() + (0 if men.official.is_empty() else 1):
 		var act: String = r.act(i); var vel: Vector3 = r.velocity(i); var pace := vel.length(); var hard: bool = not paused and pace > 2.2 and (act == "Stop" or act.begins_with("Down")); var s: CPUParticles3D = snow[i]; s.emitting = hard and tune.v.snow > 0.0; if hard: s.scale_amount_max = 1.5 * tune.v.snow; s.scale_amount_min = 0.5 * tune.v.snow
 		var pl: Transform3D = r.place(i)
@@ -289,7 +289,8 @@ func camera(dt: float) -> void:
 	if not boxing.is_empty() and boxing[2] > 0.0 and view != 4 and view != 6: ringside(dt); men.clear = 2.2; r.eye(get_parent().cam.position, true); return
 	men.clear = 0.0; r.eye(Vector3.ZERO, false)
 	if not from_.is_empty() and closed < 0.6 and r.paused(): return # until the referee shows it, stay there
-	from_ = []; lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
+	var hero: int = r.hero(); if hero >= 0 and view != 4 and view != 6: at = r.place(hero).origin; v = Vector3.ZERO; ahead = 0.0 # after a goal it is he one wants to see
+	joy = move_toward(joy, 1.0 if hero >= 0 else 0.0, dt * 0.9); from_ = []; lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
 	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt * tune.v.quick)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake * tune.v.shake; # the arena always lies the same way: only the sides change ends
 	var pos: Vector3; var see: Vector3; var fov: float
 	match view:
@@ -314,9 +315,11 @@ func camera(dt: float) -> void:
 			fly[0] = fly[0].lerp(pos, 1.0 - exp(-dt * 12.0)); fly[1] = fly[1].lerp(see, 1.0 - exp(-dt * 6.0)); var d_: Vector3 = (fly[1] - fly[0]); d_.y = 0.0; pos = fly[0] + d_.normalized() * 0.50; see = fly[1]; fov = 64.0
 	if view in [0, 1, 3, 5]: fly = []
 	if view != 3: cable = []
+	if joy > 0.0 and view in [0, 1, 3]: var k := smoothstep(0.0, 1.0, joy); see = see.lerp(at + Vector3(0, 0.9, 0), k * 0.94); fov = lerpf(fov, fov * 0.58, k)
 	place(c, pos, see, fov, j)
 
 # at a fight every camera comes down to them and goes round them slowly, on the side where there is room
+var joy := 0.0
 var boxing := []
 var both := [0, 0]
 var scrap: Node3D
