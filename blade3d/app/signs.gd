@@ -32,7 +32,7 @@ func open() -> void:
 	at = 0; top = 0; line = 0; said_t = 0.0; ask_ = 0.0; which = ""; leds().try_ = 0; leds().try_t = 0.0
 	if show_ == null: show_ = ColorRect.new(); show_.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = Shader.new(); m.shader.code = "shader_type canvas_item;\n#include \"res://led.gdshaderinc\"\nuniform sampler2D pic : filter_linear; uniform int kind; uniform float p; void fragment(){ vec2 d = UV * LED; vec4 q = led_at(d, kind, p); float row = q.z > 0.5 ? 9.0 : 8.0; vec3 c = texture(pic, vec2(q.x / LED.x, (row * LED.y + clamp(q.y, 0.5, 47.5)) / (LED.y * 10.0))).rgb; COLOR = vec4(mix(c, vec3(1.0), q.w * 0.85), 1.0); }"; m.set_shader_parameter("pic", leds().box.get_texture()); show_.material = m; h.add_child(show_)
 	show_.visible = true
-func shut() -> void: write_down(); leds().try_ = -1; show_.visible = false; leds().keep(); leds().restart(); h.page = ""; h.list(); h.line = 0; for i in h.rows.size(): if h.rows[i][0] == "signs": h.line = i
+func shut() -> void: write_down(); leds().try_ = -1; show_.visible = false; leds().keep(); leds().restart(); h.page = "make"; h.list(); h.line = 0; for i in h.rows.size(): if h.rows[i][0] == "signs": h.line = i
 func change() -> void: leds().keep()
 func pick(i: int) -> void: write_down(); at = clampi(i, 0, leds().ads.size() - 1); top = clampi(top, maxi(0, at - SEEN + 1), at); leds().try_ = at; leds().try_t = 0.0; ask_ = 0.0
 # ---------------------------------------------------------------- writing

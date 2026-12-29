@@ -83,7 +83,7 @@ func _ready() -> void:
 	hall = AudioStreamPlayer.new(); var h: AudioStreamWAV = snd["hall"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); hall.stream = h; hall.volume_db = -22.0; add_child(hall); hall.play()
 	murmur = AudioStreamPlayer.new(); h = snd["crowd"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); murmur.stream = h; murmur.volume_db = -20.0; add_child(murmur); murmur.play()
 	cup = load("res://cup.glb").instantiate(); add_child(cup); get_parent().dress(cup, false); cup.visible = false
-	leds = Node3D.new(); leds.set_script(load("res://leds.gd")); add_child(leds); leds.start(get_parent(), hud); tune.leds = leds; if not tune.early.is_empty(): leds.take(tune.early)
+	leds = Node3D.new(); leds.set_script(load("res://leds.gd")); add_child(leds); leds.start(get_parent(), hud); tune.leds = leds; hud.moves.load_all(); hud.scenes.load_all(); if not tune.early.is_empty(): leds.take(tune.early)
 	if FileAccess.file_exists(leds.OWN): leds.take(FileAccess.get_file_as_string(leds.OWN).split("\n"))
 	beacon = Node3D.new(); beacon.set_script(load("res://beacon.gd")); add_child(beacon); crowd = Node3D.new(); crowd.set_script(load("res://crowd.gd")); add_child(crowd); house(); begin(); get_parent().shine(hud.set_.shine); interval = Node3D.new(); interval.set_script(load("res://interval.gd")); interval.play = self; add_child(interval)
 # the boards after a goal: who it was, his how manieth, who helped, how it stands
@@ -130,13 +130,9 @@ func aftermath(dt: float) -> void:
 		scene_t += dt; crowd.snaps = 30.0
 		if scene_t > 9.0 and not hud.sheet: hud.summary(true)
 
-func begin() -> void:
-	recess(false); leds.restart(); leds.say("BLUE", "AGAINST RED - HERE WE GO!", "BLUE", 4.0, 12, "STICKS"); flying = []; beacon.off(); show_t = minf(show_t, 0.01)
-	if own.size() == 2: r.start(own[0], own[1])
-	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
-	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); tune.limp(); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
-	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
-	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); scrap.clear(); boxing = []; men.fill(r); if scrap.men == null: scrap.start(men)
+# figures, snow and lines for everybody who is there now
+func fit() -> void:
+	scrap.clear(); boxing = []; men.fill(r); if scrap.men == null: scrap.start(men)
 	feet = []
 	if men.bench.is_empty() or own.is_empty(): men.sit()
 	for s in snow: s.queue_free()
@@ -144,6 +140,13 @@ func begin() -> void:
 	for i in r.count() + 1:
 		feet.append([Vector3.INF, Vector3.INF]); var s := CPUParticles3D.new(); s.amount = 70; s.lifetime = 0.55; s.emitting = false; s.local_coords = false; s.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; s.emission_box_extents = Vector3(0.35, 0.02, 0.35); s.gravity = Vector3(0, -7, 0); s.spread = 24.0; s.scale_amount_min = 0.5; s.scale_amount_max = 1.5; s.randomness = 0.6
 		var b := QuadMesh.new(); b.size = Vector2(0.10, 0.10); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo = true; m.render_priority = 4; var gt := GradientTexture2D.new(); gt.gradient = Gradient.new(); gt.gradient.set_color(0, Color.WHITE); gt.gradient.set_color(1, Color(1, 1, 1, 0)); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(1.0, 0.5); gt.width = 32; gt.height = 32; m.albedo_texture = gt; b.material = m; s.mesh = b; var g := Gradient.new(); g.set_color(0, Color(0.97, 0.99, 1.0, 0.95)); g.set_color(1, Color(0.90, 0.95, 1.0, 0.0)); s.color_ramp = g; add_child(s); snow.append(s)
+func begin() -> void:
+	recess(false); leds.restart(); leds.say("BLUE", "AGAINST RED - HERE WE GO!", "BLUE", 4.0, 12, "STICKS"); flying = []; beacon.off(); show_t = minf(show_t, 0.01)
+	if own.size() == 2: r.start(own[0], own[1])
+	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
+	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); tune.limp(); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
+	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
+	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); boxing = []; fit()
 	focus = Vector2(-2, 0); lead = 0.0; sound("whistle", -8.0)
 
 func sound(n: String, db := 0.0, pitch := 1.0) -> void:
@@ -162,6 +165,7 @@ func steer(s: Vector2) -> Vector2:
 func _process(dt: float) -> void:
 	if r == null: return
 	dt = minf(dt, 0.1) if step == 0.0 else step; var main := get_parent(); hall.stream_paused = not hud.set_.sound
+	if hud.studio != null: at_studio(dt); return
 	if not paused and not main.looking:
 		r.run(dt * tune.v.time, steer(hud.stick()), hud.held()); boxing = r.fight(); if not boxing.is_empty(): both = [int(boxing[0]), int(boxing[1])]
 		hear()
@@ -172,6 +176,14 @@ func _process(dt: float) -> void:
 	if main.looking: return
 	camera(dt); var c: Camera3D = main.cam; var a := -c.global_transform.basis.z; var y := Vector2(a.x, a.z).angle(); held_yaw = held_yaw + wrapf(y - held_yaw, -PI, PI) * (1.0 if hud.stick() == Vector2.ZERO or view == 4 else 1.0 - exp(-dt * 1.2)); tune.follow(c, r.puck().origin, dt)
 	for k in [["strong", "lines"], ["wide", "wide"], ["dark", "dark"]]: line_look.set_shader_parameter(k[0], tune.v[k[1]])
+
+# one of the editors is open: it says which frame is seen and from where
+func at_studio(dt: float) -> void:
+	var s: RefCounted = hud.studio; paused = not s.playing; s.run(dt); if hud.studio == null: return
+	if s.playing: var p: Vector3 = r.puck().origin; focus = Vector2(clampf(p.x, -24.0, 24.0), clampf(p.z, -7.0, 7.0)); hear()
+	else: r.news()
+	if not s.lines(): for q in feet: q[0] = Vector3.INF; q[1] = Vector3.INF
+	crowd.skin.set_shader_parameter("puck", r.puck().origin); murmur.stream_paused = not hud.set_.sound or not people(); draw_all(dt); ring.visible = false; cross.visible = false; s.look(dt); tune.follow(get_parent().cam, r.puck().origin, dt)
 
 var thud := 0.0 # till the next one can be heard
 func hear() -> void:

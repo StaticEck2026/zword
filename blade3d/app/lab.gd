@@ -48,7 +48,11 @@ func chosen(ok: bool, paths: PackedStringArray) -> void:
 	var f := FileAccess.open(paths[0], FileAccess.READ); if f == null: tell("ANDROID DOES NOT LET THE GAME READ THAT FILE. OPEN IT YOURSELF - COPY THE TEXT - THEN PRESS PASTE TEXT.", 20.0); return
 	take(f.get_as_text(), "THERE ARE NO SETTINGS IN THIS FILE.")
 func take(text: String, none: String) -> void:
-	var t := tune(); if text.length() > 60000 or t.read(text) == 0: tell(none); return
+	var t := tune(); var more := 0
+	if text.length() < 2000000 and "move =" in text: more += h.moves.take(text); h.moves.keep()
+	if text.length() < 2000000 and "scene =" in text: more += h.scenes.take(text); h.scenes.keep()
+	if text.length() > 60000 and more == 0 or t.read(text) == 0:
+		tell(none if more == 0 else "TAKEN OVER AND SAVED: MOVES OR SCENES OF THE EDITORS."); return
 	t.use(); if t.view >= 0: view(t.view)
 	tell(("TAKEN OVER AND SAVED: " if t.save(h.play.view) else "TAKEN OVER: ") + "THIS IS THE STANDARD OF THE GAME NOW.")
 func slide(k: String, x: float, i: int) -> void:

@@ -10,7 +10,7 @@ pub const C: u8 = 4;
 /// gloves off
 pub const F: u8 = 8;
 // ---- measured: metres and seconds
-const FADE: f32 = 0.9375;          // of the speed lost every second while gliding
+pub const FADE: f32 = 0.9375;          // of the speed lost every second while gliding
 const BRAKE: f32 = 14.4;           // a hockey stop, besides the fading
 const BURST: f32 = 9.6;            // what the burst adds at once
 const FAST: f32 = 8.0;             // above this pace turns are twice as wide
@@ -91,6 +91,8 @@ pub struct Game {
     pub eye: Option<V2>,
     /// whoever is knocked over falls by himself (doll.rs)
     pub dolls: bool,
+    /// a scene made by hand is played instead of a match (scene.rs)
+    pub play: Option<Box<crate::scene::Play>>,
 }
 /// faster than this nobody takes it on his stick: it comes off it
 pub const HARD: f32 = 24.0;
@@ -130,7 +132,7 @@ impl Game {
         } let both = n > 0 && m > 0; Game::with(men, both)
     }
     fn with(men: Vec<Skater>, full: bool) -> Game {
-        let mut g = Game { dolls: false, men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), turn_was: M3::default(), limbs: vec![], holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, saves: [0, 0], mood: 0, time: Time::default(), law: Law::default(), official: Skater::new(2, v2(0.0, 6.0), 0.0, REFEREE), seats: [[3, 0, 1, 2, 4, 5]; 2], walk: 0, carry: false, watch: false, eye: None };
+        let mut g = Game { play: None, dolls: false, men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), turn_was: M3::default(), limbs: vec![], holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, saves: [0, 0], mood: 0, time: Time::default(), law: Law::default(), official: Skater::new(2, v2(0.0, 6.0), 0.0, REFEREE), seats: [[3, 0, 1, 2, 4, 5]; 2], walk: 0, carry: false, watch: false, eye: None };
         for m in g.men.iter_mut() { m.own = m.role; } g.official.role = 8; g.official.own = 8; g.drop_puck(); g
     }
     /// where a side attacks: 1 or -1
@@ -187,6 +189,7 @@ impl Game {
         self.left += (dt / TICK).min(6.0); while self.left >= 1.0 { self.left -= 1.0; self.step(pad); }
     }
     pub fn step(&mut self, pad: Pad) {
+        if self.play.is_some() { self.staged(); return; }
         self.tick += 1; self.puck_was = self.puck.p; self.turn_was = self.puck.turn;
         for m in self.men.iter_mut() { m.was = (m.p, m.face); m.before = m.pad.held; m.pad = Pad::default(); }
         if self.law.fight.is_some() { self.brawl(pad, self.watch); return; } self.referee(); if self.time.stage != Stage::Play { self.between(); return; }
@@ -240,7 +243,7 @@ impl Game {
         let m = &self.men[i]; let s = m.attack(); let q = m.spot; let third = |v: f32| if v > 0.38 { 1.0 } else if v < -0.38 { -1.0 } else { 0.0 };
         v3(s * GOAL, 0.56 + 0.44 * third(q.x * s), 0.70 * third(q.y))
     }
-    fn shoot(&mut self, i: usize) {
+    pub(crate) fn shoot(&mut self, i: usize) {
         self.aim = None; self.quick = false; if self.holder != Some(i) { self.men[i].go(Act::Free); return; }
         let to = self.target(i); let m = &self.men[i]; let off = m.turning.abs() > 2.4 || self.men.iter().any(|o| o.team != m.team && o.role != 0 && o.standing() && (o.p - m.p).len() < 1.35); let pace = along(&WRIST, m.wind as f32) * (0.94 + 0.08 * m.card.aim) * m.card.power * if m.hand { 0.80 } else if off { 0.88 } else { 1.0 }; let from = self.puck.p; self.let_fly(i, from, to, pace); let slap = self.men[i].wind > 8 && !self.men[i].hand; self.men[i].wobble = off && !self.men[i].hand;
         self.men[i].go(Act::Shot); self.say(if slap { Tell::Slap } else { Tell::Shot }, pace, i);
@@ -255,7 +258,7 @@ impl Game {
         let l = flat.len().max(0.3); let k = AIR * l.min(16.0); let pace = pace * (k.exp() - 1.0) / k; let sag = GRAVITY / (2.0 * AIR * pace * pace) * (((2.0 * AIR * l).exp() - 1.0) / (2.0 * AIR) - l); let up = (high - from.y + sag) * pace / l; let low = high < 0.2 && to.y < 0.2;
         let rough = self.puck.rough(); let v = flat.unit() * pace; self.puck.send(v3(v.x, if low { 0.0 } else { up.clamp(0.0, 9.5) }, v.y), 25.0); if !low { self.puck.hop(0.0, 1.0 + 2.5 * (1.0 - aim) + 14.0 * rough); } self.gone(i);
     }
-    fn gone(&mut self, i: usize) { self.puck.luck = Dice((self.dice.0 ^ self.tick as u32).wrapping_mul(0x9e3779b1) | 1); self.holder = None; self.shot += 1; self.last = i; self.to = None; self.men[i].rest = 16; self.stuck = 0; self.sent(i); }
+    pub(crate) fn gone(&mut self, i: usize) { self.puck.luck = Dice((self.dice.0 ^ self.tick as u32).wrapping_mul(0x9e3779b1) | 1); self.holder = None; self.shot += 1; self.last = i; self.to = None; self.men[i].rest = 16; self.stuck = 0; self.sent(i); }
     fn pass(&mut self, i: usize) {
         if self.law.solo.is_some() { return; }
         let m = &self.men[i]; let want = if m.pad.stick.len() > 0.3 { m.pad.stick.unit() } else { V2::turned(m.face) }; let (team, from) = (m.team, self.puck.flat()); let mut best = None; let mut cost = f32::MAX;
@@ -351,7 +354,7 @@ impl Game {
         if m.act == Act::Wind { return m.p + f * 1.08 + l * (m.card.hand() * if m.hand { -0.42 } else { 0.46 }); }
         let sway = (m.beat * 2.0 * PI).sin() * 0.13 * quick; m.p + f * (1.48 + 0.06 * quick) + l * (0.30 * m.side + sway)
     }
-    fn puck_moves(&mut self) {
+    pub(crate) fn puck_moves(&mut self) {
         if let Some(i) = self.holder && self.men[i].role == 0 { self.puck.p = self.in_glove(i); self.puck.v = v3(0.0, 0.0, 0.0); self.puck.settle(0.3); return; }
         if let Some(i) = self.holder {
             // carried into the goalkeeper
@@ -403,7 +406,7 @@ impl Game {
         for m in self.men.iter_mut() { if m.team == t as u8 && m.standing() && m.role != 0 { m.go(Act::Joy); } }
         self.cheer(t);
     }
-    fn catch(&mut self, i: usize) {
+    pub(crate) fn catch(&mut self, i: usize) {
         if self.men[i].armed > 0 && self.men[i].free() { // straight on into the goal
             self.had(i); self.holder = Some(i); let to = self.target(i); let from = self.puck.p; self.men[i].wind = 22; self.men[i].armed = 0; let f = v2(to.x, to.z) - self.men[i].p; self.men[i].face = f.angle(); let rough = self.puck.rough(); self.let_fly(i, from, to, 31.0 * (1.0 - 0.25 * rough)); self.quick = true; self.men[i].go(Act::Shot); self.say(Tell::Slap, 31.0, i); return;
         }

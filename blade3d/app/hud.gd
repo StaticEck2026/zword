@@ -15,6 +15,9 @@ var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0,
 var pad := false
 var lab := preload("res://lab.gd").new()
 var signs := preload("res://signs.gd").new()
+var moves := preload("res://moves.gd").new() # the animation editor
+var scenes := preload("res://scenes.gd").new() # the scenario editor
+var studio: RefCounted # whichever of the two is open
 var fingers := {}
 var home := Vector2.ZERO
 var knob := Vector2.ZERO
@@ -44,7 +47,7 @@ func _ready() -> void:
 	big = load("res://letters.fnt"); small = load("res://small.fnt"); crests = load("res://crests.png")
 	for f in [big, small]: f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
 	var c := ConfigFile.new()
-	lab.h = self; signs.h = self; if play.tune.view >= 0: set_.view = play.tune.view
+	lab.h = self; signs.h = self; moves.h = self; scenes.h = self; if play.tune.view >= 0: set_.view = play.tune.view
 	if c.load("user://settings.cfg") == OK: for k in set_: set_[k] = c.get_value("game", k, set_[k])
 	set_.view = clampi(set_.view, 0, 6)
 	play.view = set_.view; play.side = clampi(set_.side, 0, 3); play.keepers = set_.keepers; pad = not Input.get_connected_joypads().is_empty(); Input.joy_connection_changed.connect(func(_d, on): pad = on; queue_redraw())
@@ -53,10 +56,12 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if play == null or play.r == null or not is_inside_tree(): return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if play.get_parent().looking: play.get_parent().looking = false; open(true)
+		if studio != null: studio.escape()
+		elif play.get_parent().looking: play.get_parent().looking = false; open(true)
 		elif lab.on: lab.open(false)
 		elif page == "signs": signs.shut()
 		else: open(not menu)
+	elif what == NOTIFICATION_APPLICATION_PAUSED and studio != null: studio.playing = false; studio.keep()
 	elif what == NOTIFICATION_APPLICATION_PAUSED and not menu and not play.get_parent().looking: open(true)
 
 func keep() -> void:
@@ -112,6 +117,7 @@ func _input(e: InputEvent) -> void:
 	if e.device == InputEvent.DEVICE_ID_EMULATION: return
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5): pad = true
 	if e is InputEventScreenTouch and e.pressed: pad = false
+	if studio != null: studio.input(e); return
 	var main := play.get_parent(); if menu and page == "signs": signs.input(e); return
 	if main.looking:
 		if (e is InputEventScreenTouch and e.pressed and corner().grow(14).has_point(e.position)) or e.is_action_pressed("ui_cancel") or (e is InputEventJoypadButton and e.pressed): main.looking = false; open(true); get_viewport().set_input_as_handled()
@@ -156,15 +162,18 @@ func open(on: bool) -> void:
 func list() -> void:
 	match page:
 		"match": rows = [["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["fouls", "PENALTIES", "ON" if set_.fouls else "OFF"], ["offside", "OFFSIDE", "ON" if set_.offside else "OFF"], ["icing", "ICING", "ON" if set_.icing else "OFF"], ["fights", "FIGHTS", "ON" if set_.fights else "OFF"], ["scrap", "START A FIGHT NOW", ""], ["back", "BACK", ""]]
+		"make": rows = [["moves", "ANIMATION EDITOR", ">"], ["scenes", "SCENARIO EDITOR", ">"], ["signs", "LED BOARDS", ">"], ["back", "BACK", ""]]
 		"controls": rows = [["touch", "TOUCH BUTTONS", ["A B C", "B C ONLY", "OFF"][set_.touch]], ["swap", "B AND C", "SWAPPED" if set_.swap else "NORMAL"], ["eight", "STICK", "8 WAYS" if set_.eight else "FREE"], ["buzz", "SHAKING", "ON" if set_.buzz else "OFF"], ["back", "BACK", ""]]
-		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["shine", "REFLECTIONS", "ON" if set_.shine else "OFF"], ["look", "LOOK ROUND THE ARENA", ""], ["teams", "TEAMS AND PLAYERS", ">"], ["signs", "LED BOARDS", ">"], ["lab", "DEBUG MODE", ">"]]
+		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["shine", "REFLECTIONS", "ON" if set_.shine else "OFF"], ["look", "LOOK ROUND THE ARENA", ""], ["teams", "TEAMS AND PLAYERS", ">"], ["make", "EDITORS", ">"], ["lab", "DEBUG MODE", ">"]]
 func choose(i: int, step: int) -> void:
 	play.sound("click", -10.0); var again := false
 	match rows[i][0]:
 		"on": open(false); return
 		"new": play.begin(); open(false); return
-		"match", "controls": page = rows[i][0]; line = 0
-		"back": line = 2 if page == "match" else 3; page = ""
+		"match", "controls", "make": page = rows[i][0]; line = 0
+		"moves": menu = false; moves.open(); return
+		"scenes": menu = false; scenes.open(); return
+		"back": line = {"match": 2, "controls": 3, "make": 9}[page]; page = ""
 		"teams": page = "teams"; line = 0; rows = [["back", "", ""]]; return
 		"signs": page = "signs"; signs.open(); return
 		"view": look(step)
@@ -229,6 +238,9 @@ func _draw() -> void:
 	var main := play.get_parent(); var c := corner()
 	if main.looking: board(c, 6); say("X", c.get_center(), 34, NAVY); return
 	var r: Object = play.r; if r == null: return
+	if studio != null:
+		studio.draw(); if show_ > 0.0: say(banner, Vector2(size.x / 2 - 150, 150), 84, RED, 0, 4.0)
+		return
 	# the score, and the clock between
 	var timed: bool = r.clock() >= 0.0; var wide := 270.0 if timed else 205.0; var off := 98.0 if timed else 34.0
 	if not sheet:

@@ -4,6 +4,7 @@ use rink_core::{doll::{self, Feel}, bot, rink, roster, body::*, extra::*, law, g
 
 mod gear;
 mod hood;
+mod editors;
 
 struct Rink;
 #[gdextension]
@@ -11,14 +12,23 @@ unsafe impl ExtensionLibrary for Rink {}
 
 #[derive(GodotClass)]
 #[class(base=RefCounted)]
-struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]> }
+struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]>, kept: Option<(Game, Vec<Body>)>, reel: editors::Reel, stand: rink_core::edit::Stage }
 fn vec(v: V3) -> Vector3 { Vector3::new(v.x, v.y, v.z) }
 /// from the figure's axes (z up, looking along -y) to Godot's
 fn turned_over(v: V3) -> Vector3 { Vector3::new(v.x, v.z, -v.y) }
 
+/// the picture of everybody after the game went on by `dt`; what each of them has in the way of the puck next time
+fn follow(g: &mut Game, bodies: &mut [Body], joints: &Joints, feel: &Feel, dt: f32, thuds: &mut Vec<[f32; 6]>) {
+    for i in 0..=g.men.len() { let (p, f) = g.place(i); let puck = (g.holder == Some(i)).then(|| g.puck_at()); bodies[i].step(g.man(i), p, f, puck, g.left, dt, &MAN, joints); if i < g.men.len() {
+        let mut bars = vec![]; if bodies[i].doll().is_some() { for k in 0..g.limbs.len().min(g.men.len()) { let (q, a) = g.place(k); if k != i && (q - p).len() < 2.4 { doll::bars(&g.limbs[k], q, a, g.men[k].v, &mut bars); } } doll::goals(v3(p.x, -p.y, 0.0), &mut bars); }
+        bodies[i].limp(g.man(i), p, f, dt, joints, feel, &bars);
+        // how he lands: the hardest of what met the ice or the boards in this frame
+        if let Some(d) = bodies[i].doll() && let Some(h) = d.hits.iter().max_by(|a, b| a.0.total_cmp(&b.0)) && thuds.len() < 16 { thuds.push([44.0, h.0, i as f32, h.1.x, h.1.z, -h.1.y]); } } }
+    let n = g.men.len(); let was = std::mem::take(&mut g.limbs); g.limbs = (0..n).map(|i| bodies[i].limbs(was.get(i).map(|w| (w, dt)))).collect();
+}
 #[godot_api]
 impl IRefCounted for Rules {
-    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], driver: None, gear: vec![], feel: Feel::default(), thuds: vec![] } }
+    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], driver: None, gear: vec![], feel: Feel::default(), thuds: vec![], kept: None, reel: Default::default(), stand: Default::default() } }
 }
 #[godot_api]
 impl Rules {
@@ -118,12 +128,7 @@ impl Rules {
     /// time passes. stick: x along the rink, y across; held: 1 A, 2 B, 4 C
     #[func] fn run(&mut self, dt: f64, stick: Vector2, held: i64) {
         let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; let was: Vec<_> = self.g.men.iter().map(|m| (m.line, m.act, m.t)).collect(); let kit: Vec<_> = (0..self.g.men.len()).map(|i| self.kit(i as i64)).collect(); self.g.dolls = self.feel.on; for (m, b) in self.g.men.iter_mut().zip(self.bodies.iter_mut()) { b.lead(m); } self.g.run(dt as f32, pad); self.changing(&was, dt as f32); self.throw(&kit, dt as f32);
-        for i in 0..=self.g.men.len() { let (p, f) = self.g.place(i); let puck = (self.g.holder == Some(i)).then(|| self.g.puck_at()); self.bodies[i].step(self.g.man(i), p, f, puck, self.g.left, dt as f32, &MAN, &self.joints); if i < self.g.men.len() {
-            let mut bars = vec![]; if self.bodies[i].doll().is_some() { for k in 0..self.g.limbs.len().min(self.g.men.len()) { let (q, a) = self.g.place(k); if k != i && (q - p).len() < 2.4 { doll::bars(&self.g.limbs[k], q, a, self.g.men[k].v, &mut bars); } } doll::goals(v3(p.x, -p.y, 0.0), &mut bars); }
-            self.bodies[i].limp(self.g.man(i), p, f, dt as f32, &self.joints, &self.feel, &bars);
-            // how he lands: the hardest of what met the ice or the boards in this frame
-            if let Some(d) = self.bodies[i].doll() && let Some(h) = d.hits.iter().max_by(|a, b| a.0.total_cmp(&b.0)) && self.thuds.len() < 16 { self.thuds.push([44.0, h.0, i as f32, h.1.x, h.1.z, -h.1.y]); } } }
-        let n = self.g.men.len(); let was = std::mem::take(&mut self.g.limbs); self.g.limbs = (0..n).map(|i| self.bodies[i].limbs(was.get(i).map(|w| (w, dt as f32)))).collect();
+        follow(&mut self.g, &mut self.bodies, &self.joints, &self.feel, dt as f32, &mut self.thuds);
     }
     /// falling by themselves: on or off, how strong the muscles are, how hard blows throw, how well they slide, how heavy, how stiff
     #[func] fn limp(&mut self, on: bool, tone: f64, blow: f64, slide: f64, pull: f64, stiff: f64) { self.feel = Feel { on, tone: tone as f32, blow: blow as f32, slide: slide as f32, pull: pull as f32, stiff: stiff as f32 }; }

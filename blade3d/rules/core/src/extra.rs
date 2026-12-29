@@ -12,7 +12,7 @@ pub struct Scored { pub team: u8, pub period: u8, pub clock: u32, pub more: bool
 #[derive(Clone, Debug)]
 pub struct Time { pub len: u32, pub clock: u32, pub period: u8, pub stage: Stage, pub sudden: bool, pub goals: Vec<Scored>, pub stats: [Stats; 2], pub chain: Vec<usize>, pub changes: bool,
     /// the sides change ends after every period
-    pub ends: bool, hurt: u8, out: u16, pub broken: bool }
+    pub ends: bool, hurt: u8, pub out: u16, pub broken: bool }
 impl Default for Time { fn default() -> Time { Time { len: 0, clock: 0, period: 1, stage: Stage::Play, sudden: false, goals: vec![], stats: Default::default(), chain: vec![], changes: true, ends: true, hurt: 0, out: 0, broken: false } } }
 pub const OVERTIME: u32 = 5 * 3600;
 const SHIFT: u32 = 60 * 60;

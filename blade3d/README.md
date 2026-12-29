@@ -56,7 +56,7 @@ They were tuned to habits measured in the classic, two computers against each ot
 ## The LED boards
 The boards round the rink are one long LED wall (`app/leds.gd`, `led.gdshader`): eight sections, 1328 x 48 lamps each, reflected in the ice and lighting it. Twenty animations bring the texts in, each with its own way of changing over: SLIDE, ROLL, ICE MACHINE, PUCK, SKATER, SLAPSHOT, TYPE, SCRAMBLE, FLIP, DROP, WAVE, ZOOM, GATES, BLINDS, CHEQUER, SNOW, CRACKED ICE, STRIPES, SPIN and RUN. All sponsors are made up. A goal takes the wall over: GOAL! all the way round, then the scorer's number and name, how many he has tonight, who helped, and the score, over stripes, flames, fireworks, confetti, pucks or lamps.
 
-PAUSE, LED BOARDS is the editor: write, copy, move, delete or switch off texts and choose animation, colour, picture and seconds, with a live picture of the wall on top. EXPORT FILE writes a text file that OPEN FILE takes in again; the lines (`board = ON ; BIG / SMALL ; ANIMATION ; COLOUR ; PICTURE ; SECONDS`) also travel in the debug mode's file, so that they can be made the default.
+PAUSE, EDITORS, LED BOARDS is the editor: write, copy, move, delete or switch off texts and choose animation, colour, picture and seconds, with a live picture of the wall on top. EXPORT FILE writes a text file that OPEN FILE takes in again; the lines (`board = ON ; BIG / SMALL ; ANIMATION ; COLOUR ; PICTURE ; SECONDS`) also travel in the debug mode's file, so that they can be made the default.
 
 ## The icy fog
 Off unless switched on in the debug mode, page FOG (`app/fog.gd`): thin sheets of drifting mist over the ice, lit by the house lights, the goal beams, the alarm lamp and the LED wall, with sliders for how thick, high, patchy, fast, bright, blue and fine it is.
@@ -70,6 +70,24 @@ him over the boards, on to the bench or the floor behind it, and he climbs back 
 over from however he lies. In the debug mode there is a page RAGDOLL: on or off, limp or tense, how hard hits throw him,
 how far he slides, gravity, stiff joints, and a button that knocks one over to try it. The settings go into the text file
 like all others. `rules/core/tests/dolls.rs` throws a man about in 140 ways and with every slider at its ends.
+
+## The two editors
+PAUSE, EDITORS. The match is put aside meanwhile and stands as it was afterwards.
+
+**ANIMATION EDITOR** (`app/moves.gd`, `rules/core/src/edit.rs`): 71 moves of players, goalkeepers and the referee, frame by frame. Eight dots on the figure (head, chest, hips, hands, blade, skates) are pulled with a finger, sliders do it finely. Each change is a key at its frame; between keys it goes over smoothly. Keys are copied, pasted and deleted; AS IT WAS shows the move without the changes, UNDO takes steps back. Changes are at once in the match too.
+
+**SCENARIO EDITOR** (`app/scenes.gd`, `rules/core/src/scene.rs`): puts twelve men and the puck on the ice, gives them paths, looks and 22 actions (pass, shot, check, save, is knocked down ...) at any frame, and plays the scene with the game's own physics: puck, checks and falls come out as they would in a match. The same scene always runs the same. FROM THE MATCH NOW makes a scene of the moment the match stands in, MATCH FROM HERE plays on out of a scene.
+
+Both save by themselves. FILES writes a text file (EXPORT) and takes one in (OPEN, PASTE). Put into the game for good, the files are `app/moves.txt` and `app/scenes.txt`:
+
+    move = SHOT                          scene = OVER THE BOARDS
+    key = 11 ; hips.up -0.125            length = 420
+                                         puck = RED 1
+                                         man = BLUE 2
+                                         at = 45 ; 5.80 ; -6.00          (frame ; x ; y ; looks to)
+                                         do = 78 ; CHECKS HIM ; VERY HARD ; -90.0
+
+Sixty frames are a second, places are metres from the centre spot.
 
 ## The goalkeepers
 

@@ -49,13 +49,13 @@ fn stride(p: f32) -> [f32; 6] {
     o[2] = o[2].max(0.0); o
 }
 #[derive(Clone)]
-pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2], knee: [V3; 2], shaft: f32, guard: bool, slide: f32, whole: (f32, f32, f32), bare: bool, free: bool, sat: bool, right: bool, rest: (f32, f32), seat: f32, held: bool, doll: Option<Box<Doll>>, seen: Option<Seen>, fade: Option<(Stand, f32)> }
+pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2], knee: [V3; 2], shaft: f32, guard: bool, slide: f32, whole: (f32, f32, f32), bare: bool, free: bool, sat: bool, right: bool, rest: (f32, f32), seat: f32, held: bool, doll: Option<Box<Doll>>, seen: Option<Seen>, fade: Option<(Stand, f32)>, own: (usize, Pose, Pose) }
 /// how he was last seen: every bone, how fast each moved, what he did
 #[derive(Clone)]
 struct Seen { s: Stand, v: [V3; 18], act: Act, p: V2 }
 impl Default for Body { fn default() -> Self { Self::new() } }
 impl Body {
-    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], knee: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0, whole: (0.0, 0.0, 0.0), bare: false, free: false, sat: false, right: false, rest: (0.0, 0.0), seat: 0.0, held: false, doll: None, seen: None, fade: None }; b.solve(&MAN, &Joints::new(&MAN)); b }
+    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], knee: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0, whole: (0.0, 0.0, 0.0), bare: false, free: false, sat: false, right: false, rest: (0.0, 0.0), seat: 0.0, held: false, doll: None, seen: None, fade: None, own: (0, [0.0; N], [0.0; N]) }; b.solve(&MAN, &Joints::new(&MAN)); b }
     /// `k`: part of a tick already gone; puck: where it is, if he has it
     /// Whoever has his blade on the right is worked out as seen in a mirror, and what comes out is turned over again
     /// what the puck can run into, seen from him: to his left, up, ahead; `was`: a moment ago, for how fast the blade moves
@@ -107,6 +107,8 @@ impl Body {
         if m.act == Act::Over && m.kind & 8 != 0 && self.doll.is_none() && self.bones[17].0.2.len() > 0.5 { let q = behind(now[17].0, now[17].1); now[17].0 = q; self.bones[17] = doll::unstand(&now, place, face)[17]; }
         let _ = shown; let v = match &self.seen { Some(o) if dt > 1e-4 => std::array::from_fn(|k| { let v = (now[k].1 - o.s[k].1) * (1.0 / dt); if v.len() > 14.0 { v * (14.0 / v.len()) } else { v } }), _ => [v3(m.v.x, -m.v.y, 0.0); 18] }; self.seen = Some(Seen { s: now, v, act: m.act, p: place });
     }
+    /// the bones if the pose were changed by this, without doing it
+    pub fn probe(&self, more: &Pose, z: &Size, j: &Joints) -> [(M3, V3); 18] { let mut b = self.clone(); for i in 0..N { b.pose[i] += more[i]; } b.quick = 1.0; b.grow(j); b.solve(z, j); b.bones }
     pub fn doll(&self) -> Option<&Doll> { self.doll.as_deref() }
     fn half(&mut self, m: &Skater, place: V2, face: f32, puck: Option<V3>, k: f32, dt: f32, z: &Size, j: &Joints) {
         if !self.right { self.work(m, place, face, puck, k, dt, z, j); return; }
@@ -138,7 +140,10 @@ impl Body {
         // when the arms are too short for it, the shoulders turn and bend towards the puck
         self.bend = if on { (self.bend + (self.miss * 14.0 - self.bend * 0.9) * dt).clamp(0.0, 1.0) } else { slow(self.bend, 0.0, 0.12) };
         self.seat = slow(self.seat, if matches!(m.act, Act::Bench | Act::Boxed | Act::Drive) { 1.0 } else { 0.0 }, 0.10); self.held = matches!(m.act, Act::Vault { .. });
-        self.quick = 1.0 - (-dt / 0.026).exp(); let told = self.pose; self.grow(j); self.solve(z, j); self.pose = told;
+        self.quick = 1.0 - (-dt / 0.026).exp(); // what was changed by hand comes on top; one move's changes go over into the next one's
+        let (n, mut own) = crate::edit::of(m, t, self.beat, self.drive, self.back); if n != self.own.0 { for i in 0..N { self.own.2[i] = self.own.1[i] - own[i]; } self.own.0 = n; }
+        let out = (-dt / 0.07).exp(); for i in 0..N { self.own.2[i] *= out; own[i] += self.own.2[i]; } self.own.1 = own; if self.hold > 0.0 { for i in [BX, BY, BZ] { own[i] *= 1.0 - self.hold; } }
+        let told = self.pose; if own != [0.0; N] { for i in 0..N { self.pose[i] += own[i]; } } self.grow(j); self.solve(z, j); self.pose = told;
     }
     /// what he is after just now
     fn aim(&self, m: &Skater, t: f32, side: f32, ahead: f32, pace: f32) -> Pose {

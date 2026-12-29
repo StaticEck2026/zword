@@ -22,6 +22,19 @@ func _initialize() -> void:
 			"hats":
 				play.hats_now(); hud.banner = "HAT TRICK!"; hud.show_ = 3.0; await wait(int(q[5]))
 			"menu": hud.open(true)
+			"moves": # move, frame, what is changed: number=value
+				hud.moves.fill(); hud.open(true); hud.menu = false; hud.moves.open(); hud.moves.pick(int(q[5])); hud.moves.f = float(q[6])
+				if q.size() > 7:
+					var p_: PackedFloat32Array = r.move_at(int(q[5]), int(q[6]))
+					for w_ in q[7].split(","): if "=" in w_: p_[int(w_.get_slice("=", 0))] = float(w_.get_slice("=", 1))
+					r.move_key(int(q[5]), int(q[6]), p_)
+				if q.size() > 8: hud.moves.over = q[8]
+				await wait(12)
+			"scenes": # scene, frame, who, camera, sheet
+				hud.open(true); hud.menu = false; hud.scenes.open(); hud.scenes.pick(int(q[5])); hud.scenes.f = float(q[6]); hud.scenes.who = int(q[7]); hud.scenes.view = int(q[8]); if q[8] != "0": hud.scenes.home()
+				if q[8] == "2": hud.scenes.pitch = 0.35; hud.scenes.dist = 7.0
+				if q.size() > 9: hud.scenes.over = q[9]
+				await wait(12)
 			"signs": hud.open(true); hud.page = "signs"; hud.signs.open(); hud.signs.pick(int(q[5])); await dark(int(q[6]))
 			"wall": # the boards after so many frames, or a goal; k=v for the debug sliders
 				for w_ in q[6].split(","): if "=" in w_: main.tune.read(w_)

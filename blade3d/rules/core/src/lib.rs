@@ -4,6 +4,8 @@ pub mod math;
 pub mod rink;
 pub mod body;
 pub mod doll;
+pub mod edit;
+pub mod scene;
 pub mod puck;
 pub mod bot;
 pub mod keeper;
