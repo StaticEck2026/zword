@@ -74,11 +74,11 @@ impl Game {
         if slammed && r < 0.5 { m.v = m.v * 0.3; } m.go(if slammed && r < 0.5 { Act::Recoil } else if a.abs() < 0.30 { Act::Hit(if r < 0.5 { 0 } else { 1 }) } else { Act::Hit(if a < 0.0 { 2 } else { 3 }) });
     }
     /// not enough to put him down: it turns him round
-    pub(crate) fn stagger(&mut self, i: usize, dir: V2) { let r = self.dice.next(); if self.holder == Some(i) && r < 0.5 { self.loose(i, dir * 2.0); } let m = &mut self.men[i]; let side = dir.dot(V2::turned(m.face).left()); m.kind = if side > 0.0 { 0 } else { 1 }; m.go(Act::Spin); m.wobble = false; }
+    pub(crate) fn stagger(&mut self, i: usize, dir: V2) { let r = self.dice.next(); if self.holder == Some(i) && r < 0.2 { self.loose(i, dir * 2.0); } let m = &mut self.men[i]; let side = dir.dot(V2::turned(m.face).left()); m.kind = if side > 0.0 { 0 } else { 1 }; m.go(Act::Spin); m.wobble = false; }
     pub(crate) fn how_he_falls(&mut self, i: usize, dir: V2, hard: f32) {
         let (r, side) = (self.dice.next(), self.dice.next()); let hurt = self.time.hurt; let m = &mut self.men[i]; let (d, inw) = wall(m.p); let into = -dir.dot(inw); let f = V2::turned(m.face); let mid = bench(if m.p.x > 0.0 { 0 } else { 1 }); let mid = (mid.0 + mid.1) * 0.5;
         let by_bench = m.p.y < 0.0 && inw.y > 0.9 && (m.p.x - mid).abs() < 3.3;
-        if by_bench && d < 3.2 && into > 0.25 && hard > 4.0 && r < 0.95 { m.kind = if f.dot(inw) < 0.0 { 0 } else { 2 }; m.from = m.p; m.spot = v2((m.p.x + dir.x * 0.8 - mid).clamp(-0.8, 0.8) + mid, -(WIDE + 1.05)); m.v = v2(0.0, 0.0); m.go(Act::Over); self.say(Tell::Over, hard, i); return; }
+        if by_bench && d < 3.6 && into > 0.12 && hard > 3.0 && r < 0.95 { m.kind = if f.dot(inw) < 0.0 { 0 } else { 2 }; m.from = m.p; m.spot = v2((m.p.x + dir.x * 0.8 - mid).clamp(-0.8, 0.8) + mid, -(WIDE + 1.05)); m.v = v2(0.0, 0.0); m.go(Act::Over); self.say(Tell::Over, hard, i); return; }
         if d < 1.6 && into > 0.45 { m.kind = if side < 0.5 { 0 } else { 1 } + if f.dot(inw) > 0.0 { 2 } else { 0 }; m.v = m.v * 0.3; m.go(Act::Boards); self.say(Tell::Puck(crate::puck::Touch::Board), hard * 1.6, i); if hard > 10.0 && r < 0.12 && !by_bench { self.break_glass(i); } return; }
         if hard > 9.0 && f.dot(dir).abs() > 0.80 && r < 0.35 { m.go(Act::Heels); return; }
         if m.act == (Act::Down { back: true }) && hurt < 2 && side < 0.015 + 0.06 * (1.0 - m.breath) { let out = r < 0.4; m.go(Act::Hurt { out }); self.time.hurt += 1; self.time.out = if out { 420 } else { 0 }; }

@@ -16,6 +16,11 @@ fn place(g: &Game, i: usize, ours: bool) -> V2 {
         if puck.x * s < BLUE + 0.3 && kind != 0 { x = x.min(BLUE - 0.7); } }
     v2(x * s, y)
 }
+/// where he shoots: the corner the goalkeeper leaves open if he sees it, or the other one, or simply at the goal. The better he aims, the less often that
+fn corner(g: &Game, i: usize) -> V2 {
+    let m = &g.men[i]; let s = m.attack(); let (a, b, c) = (chance(g, i, 90, 3), chance(g, i, 90, 4), chance(g, i, 90, 5)); let open = g.men.iter().find(|o| o.role == 0 && o.team != m.team).map_or(0.0, |o| -(o.p.y - m.p.y * 0.1));
+    let sure = 0.30 + 0.45 * m.card.aim; let y = if a > sure { 0.0 } else if open.abs() > 0.35 && c < 0.65 { open.signum() } else if c < 0.5 { 1.0 } else { -1.0 }; let high = if a > sure { [0.0, -1.0, 1.0][(b * 3.0) as usize % 3] } else if b < 0.5 { 1.0 } else { -1.0 }; v2(high * s, y * 0.9)
+}
 pub fn think(g: &Game, i: usize) -> Pad {
     let m = &g.men[i]; let s = m.attack(); let puck = g.puck.flat(); let mut p = Pad::default(); if g.draw > 0 && i == g.you && m.role == 4 && g.draw as f32 > g.drop as f32 + 6.0 + 22.0 * chance(g, i, 400, 21) && g.draw % 2 == 0 { p.stick = v2(-s, 0.8); p.held = B; return p; } if g.pause > 0 || g.draw > 0 || m.outside() { return p; }
     let had = g.holder.map(|h| g.men[h].team == m.team); let mate = |k: usize, o: &Skater| k != i && o.team == m.team && o.role != 0 && o.standing(); let foe = |o: &Skater| o.team != m.team && o.role != 0 && o.standing(); let gap = |q: V2| g.men.iter().filter(|o| foe(o)).map(|o| (o.p - q).len()).fold(99.0, f32::min);
@@ -31,29 +36,36 @@ pub fn think(g: &Game, i: usize) -> Pad {
             p.stick = (to - m.p).unit() * if depth < 14.0 && depth > turn - 1.0 && m.v.len() > if deke { 10.8 } else { 10.6 } { 0.0 } else { 1.0 }; return p;
         }
         if m.act == Act::Wind {
-            // a corner, mostly the one the goalkeeper leaves open
-            let k = chance(g, i, 90, 3); let open = g.men.iter().find(|o| o.role == 0 && o.team != m.team).map_or(0.0, |o| -(o.p.y - m.p.y * 0.1)); let y = if open.abs() > 0.35 && k < 0.7 { open.signum() } else if k < 0.5 { 1.0 } else { -1.0 }; let high = if chance(g, i, 90, 4) < 0.5 { 1.0 } else { -1.0 };
-            p.stick = v2(high * s, y * 0.9); let hold = if l > 9.0 && gap(m.p) > 3.5 { 13 } else { 4 + (6.0 * chance(g, i, 90, 5)) as u16 }; if m.wind < hold { p.held = C; } return p;
+            p.stick = corner(g, i); let hold = ((l / 0.82).min(20.0) * if gap(m.p) < 2.5 { 0.6 } else { 1.0 }) as u16; if m.wind < hold { p.held = C; } return p;
         }
         // come in from his own side, then across the front of the goal
         let lane = if m.lane() != 0.0 { m.lane() } else if chance(g, i, 240, 1) < 0.5 { 1.0 } else { -1.0 }; let up = m.p.x * s;
-        to = if up < BLUE { v2(s * (BLUE + 4.0), lane * 6.0) } else if up < GOAL - 7.0 { v2(s * (GOAL - 4.5), lane * 3.2) } else { v2(s * (GOAL - 2.6), -m.p.y.signum() * 2.4) }; if up > GOAL - 0.8 { to = v2(s * (GOAL + 1.6 - 3.5 * (m.p.y.abs() / 6.0).min(1.0)), if m.p.y.abs() > 3.5 { m.p.y.signum() * 2.6 } else { -m.p.y.signum() * 4.5 }); }
+        to = if up < BLUE { v2(s * (BLUE + 4.0), lane * 6.0) } else if up < GOAL - 7.0 { v2(s * (GOAL - 4.5), lane * 3.2) } else { v2(s * (GOAL - 3.4), -m.p.y.signum() * 2.4) }; if up > GOAL - 0.8 { to = v2(s * (GOAL + 1.6 - 3.5 * (m.p.y.abs() / 6.0).min(1.0)), if m.p.y.abs() > 3.5 { m.p.y.signum() * 2.6 } else { -m.p.y.signum() * 4.5 }); }
         for o in g.men.iter().filter(|o| foe(o)) { let q = o.p - m.p; if q.len() < 5.5 && q.dot(to - m.p) > 0.0 { let l = (to - m.p).unit().left(); let k = 1.0 - q.len() / 7.0; to += l * (if q.dot(l) > 0.0 { -7.5 } else { 7.5 } * k); } }
+        // he makes up his mind six times a second, not all the time
+        let late = g.time.len > 0 && g.time.period == 3 && g.time.clock < 60 * 60 && (1..3).contains(&(g.score[1 - m.team as usize] as i32 - g.score[m.team as usize] as i32)); // behind in the last minute: faster
+        let now = (g.tick + i as u64 * 3) % (12.0 - 2.0 * m.card.off.clamp(0.5, 1.5) - if late { 3.0 } else { 0.0 }) as u64 == 0; let soon = m.p + m.v * 0.25; let blocked = g.men.iter().any(|o| foe(o) && { let q = o.p + o.v * 0.25 - soon; q.x.abs() < 2.05 && q.y.abs() < 2.05 });
+        // nobody but the goalkeeper before him: no pass any more, and the shot from a distance he has in mind
+        let clear = up > BLUE && !g.men.iter().any(|o| foe(o) && o.p.x * s > up - 0.5); let alone = if chance(g, i, 600, 23) < 0.75 { 10.0 + 3.8 * chance(g, i, 600, 24) } else { 4.5 };
         let depth = GOAL - m.p.x * s; if depth > 1.4 && l < 15.0 && m.p.y.abs() < depth * 1.5 + 1.0 && wrap(d.angle() - m.face).abs() < 1.5 {
-            let eager = if l < 5.0 { 0.10 } else if l < 9.0 { 0.035 } else { 0.012 } * if pressed < 2.5 { 1.8 } else { 1.0 } * m.card.off; if chance(g, i, 1, 7) < eager { p.held = C; p.stick = d.unit(); return p; }
+            // near: often, half as often through somebody, and at once when the goalkeeper has thrown himself down; from far hardly ever
+            let through = g.men.iter().any(|o| foe(o) && (o.p.x - m.p.x) * s > 0.0 && wrap((o.p - m.p).angle() - d.angle()).abs() < 0.35); let beaten = g.men.iter().any(|o| o.role == 0 && o.team != m.team && matches!(o.act, Act::Save(k) if matches!(k, crate::keeper::Kind::Stack(_) | crate::keeper::Kind::Dive)));
+            let odds = 0.22 * m.card.off * if late { 1.4 } else { 1.0 }; let odds = if clear { if l < alone { 1.0 } else { 0.0 } } else if l > 10.3 { odds / 16.0 } else if beaten { 0.45 } else if through { odds * 0.5 } else { odds };
+            if now && chance(g, i, 1, 7) < odds { p.held = C; p.stick = d.unit(); return p; }
         }
         // not over the blue line while one of his own is still behind it
         let early = g.law.offside && g.law.solo.is_none() && puck.x * s < BLUE + 0.1 && g.men.iter().enumerate().any(|(k, o)| mate(k, o) && { let t = ((BLUE - puck.x * s) / (m.v.x * s).max(3.0)).min(1.5); (o.p.x + o.v.x.clamp(-7.0, 7.0) * t * 0.8) * s > BLUE + 0.1 }); if early { let go = m.v.x * s; let soon = up + 1.2 + if go > 0.0 { go * go / 15.0 } else { 0.0 }; to.x = s * (to.x * s).min(BLUE - 2.5); if soon > BLUE - 0.3 { let w = if m.v.y.abs() > 1.5 { m.v.y.signum() } else { -m.p.y.signum() }; let w = if (m.p.y + 4.0 * w).abs() > WIDE - 1.5 { -w } else { w }; to = v2(m.p.x - s * (soon - BLUE + 0.3).min(4.0), m.p.y + 4.0 * w); } }
         // a man short, he just gets it out
         if g.short(m.team) && up < -4.0 && wrap(ahead.angle() - if s > 0.0 { 0.0 } else { std::f32::consts::PI }).abs() < 0.8 && m.act == Act::Free && chance(g, i, 1, 15) < if pressed < 4.5 { 0.08 } else { 0.015 } { p.held = A; return p; }
-        // a pass, when somebody is in the way or somebody else is much better placed
-        let want = if g.law.solo.is_some() { 0.0 } else if early { 0.05 } else if pressed < 3.2 { 0.07 } else if pressed < 5.0 { 0.025 } else { 0.008 }; if chance(g, i, 1, 9) < want {
-            let mut best = None; let mut most = if pressed < 3.2 { -1.0 } else { 2.5 };
-            for (k, o) in g.men.iter().enumerate() { if !mate(k, o) { continue; } let q = o.p + o.v * 0.4 - m.p; let l = q.len(); if !(3.0..23.0).contains(&l) || wrap(q.angle() - m.face).abs() > 2.0 { continue; } let u = q.unit();
-                let lane = g.men.iter().filter(|e| foe(e)).map(|e| { let w = e.p - m.p; let t = w.dot(u); if t < 0.6 || t > l { 9.0 } else { (w - u * t).len() } }).fold(4.0, f32::min); if lane < 1.1 { continue; }
-                if o.p.x * s > BLUE + 0.4 && puck.x * s < BLUE { continue; } // he would be offside
-                let v = q.x * s * 0.22 + gap(o.p).min(6.0) * 0.6 + lane * 0.5 - l * 0.06 - 2.0; if v > most { most = v; best = Some(u); } }
-            if let Some(u) = best { p.stick = u; p.held = B; return p; }
+        // hemmed in before his own goal he sometimes just gets rid of it, icing or not
+        if g.law.solo.is_none() && up < -BLUE - 3.0 && blocked && m.act == Act::Free && wrap(ahead.angle() - if s > 0.0 { 0.0 } else { std::f32::consts::PI }).abs() < 0.8 && chance(g, i, 1, 16) < 0.008 { p.held = A; return p; }
+        // a pass: always looked for when somebody is in his way, else every other time. One of his mates by chance, and he gets it if he is
+        // further up or in the zone, and nobody stands in that direction
+        if now && !clear && g.law.solo.is_none() && chance(g, i, 1, 9) < (if blocked || early { 0.55 } else if puck.x * s > BLUE { 0.42 } else { 0.22 } * if m.fresh > 0 { 0.3 } else { 1.0 }) && !(up > GOAL - 6.2 && m.p.y.abs() < 4.1) {
+            let k = g.men.iter().enumerate().filter(|(k, o)| mate(*k, o)).nth((chance(g, i, 1, 25) * 6.0) as usize);
+            if let Some((_, o)) = k { let q = o.p + o.v * 0.3 - m.p; let l = q.len(); let there = o.p.x * s > BLUE; let here = puck.x * s > BLUE; let fine = !o.leaving && l > 2.0 && l < 26.0 && (!g.law.offside || there == here) && (there || q.x * s > -1.5) && wrap(q.angle() - m.face).abs() < 2.3;
+                let shut = g.men.iter().any(|e| foe(e) && { let w = e.p - m.p; let far = w.len(); far < l + 0.5 && (wrap(w.angle() - q.angle()).abs() < 0.36 || { let u = q.unit(); let t = w.dot(u); t > 0.5 && (w - u * t).len() < 1.0 }) });
+                if fine && !shut { p.stick = q.unit(); p.held = B; return p; } }
         }
         near = 0.3;
     } else if had == Some(true) { to = place(g, i, true); near = 1.4; hurry = 0.9; }
@@ -68,10 +80,11 @@ pub fn think(g: &Game, i: usize) -> Pad {
                 // close: to the puck itself, round the one who shields it
                 let q = puck + h.v * 0.12; let w = q - m.p; let l = w.len().max(0.01); let u = w * (1.0 / l); let c = h.p - m.p; let t = c.dot(u); let off = c - u * t; to = q - u * 0.75; near = 0.15;
                 if t > 0.0 && t < l + 0.3 && off.len() < 1.0 { let side = if off.dot(u.left()) > 0.0 { -1.0 } else { 1.0 }; to = h.p + u.left() * (side * 1.75) + h.v * 0.12; }
-                let front = wrap((puck - m.p).angle() - m.face).abs() < 1.1; if !front && (to - m.p).len() < 0.3 { to = puck; } if m.act == Act::Free && front && (puck - m.p).len() < 2.3 && chance(g, i, 1, 11) < 0.05 * m.card.def { p.held = B; }
-                if m.act == Act::Free && d < 1.7 && h.v.len() > 3.0 && h.safe == 0 && chance(g, i, 1, 13) < 0.009 * m.card.rough { p.held = A; }
-                if d > 1.3 && d < 3.2 && wrap((h.p - m.p).angle() - m.face).abs() < 0.45 && chance(g, i, 1, 12) < m.card.aggr * if idle { 0.03 } else if wall(h.p).0 < 2.0 { 0.06 } else { 0.028 } { p.held = C; }
+                let front = wrap((puck - m.p).angle() - m.face).abs() < 1.1; if !front && (to - m.p).len() < 0.3 { to = puck; } if m.act == Act::Free && front && (puck - m.p).len() < 2.3 && chance(g, i, 1, 11) < if idle { 0.05 } else { 0.017 } * m.card.def { p.held = B; }
+                if m.act == Act::Free && d < 1.7 && h.v.len() > 3.0 && h.safe == 0 && chance(g, i, 1, 13) < 0.007 * m.card.rough { p.held = A; }
+                if d > 1.3 && d < 3.2 && wrap((h.p - m.p).angle() - m.face).abs() < 0.45 && chance(g, i, 1, 12) < m.card.aggr * if h.p.y < 3.4 - WIDE && (h.p.x.abs() - 6.1).abs() < 3.3 { 0.16 } else if wall(h.p).0 < 2.6 { 0.055 } else { 0.024 } { p.held = C; }
             }
+            else if ahead == 0 && chance(g, i, 240, 31) < 0.42 - 0.12 * m.card.aggr && (h.p.x - m.p.x) * s < 6.0 { to = (puck + h.v * 0.3).mix(v2(-s * (GOAL - 2.0), 0.0), 0.5); near = 0.5; }
             else if ahead == 0 { let lead = h.p + h.v * (d / 16.0).min(0.6); let back = (home - lead).unit(); to = lead + back * (d * 0.35).min(2.6); near = 0.3;
             }
             else if ahead == 1 && matches!(m.role, 1 | 2 | 4) { to = h.p.mix(home, 0.5) + v2(0.0, m.lane() * 0.8); near = 0.5; }
@@ -81,6 +94,8 @@ pub fn think(g: &Game, i: usize) -> Pad {
         }
     } else {
         let v = g.puck.pace(); let when = |o: &Skater| { let d = (puck - o.p).len(); let t = (d / 12.0).min(1.2); (puck + v * (t * 0.85) - o.p).len() }; let mine = g.to == Some(i); let d = when(m); let first = !g.men.iter().enumerate().any(|(k, o)| mate(k, o) && when(o) < d); let taken = g.to.is_some_and(|k| g.men[k].team == m.team);
+        // it comes to him in front of the goal: he hits it as it comes
+        if mine && m.armed == 0 && m.act == Act::Free && m.p.x * s < GOAL - 1.0 && (m.p.x * s > BLUE || m.p.x * s > 0.0 && chance(g, i, 60, 27) < 0.12) && (puck - m.p).len() < 14.0 && g.tick % 2 == 0 && chance(g, i, 120, 28) < 0.45 + 0.35 * m.card.hands { p.held = C; p.stick = corner(g, i); return p; }
         if mine || first && !taken { let t = ((puck - m.p).len() / 13.0).min(1.2); to = puck + v * (t * 0.85); near = 0.1; let (d, inw) = wall(to); if d < 0.8 { to += inw * (0.8 - d); } } else { to = place(g, i, g.men[g.last.min(g.men.len() - 1)].team == m.team); near = 1.2; }
     }
     if m.leaving && g.holder != Some(i) { to = g.gate(i); near = 0.05; hurry = 1.0; }

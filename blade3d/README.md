@@ -27,6 +27,15 @@ Face-off: point the stick and press any button as the puck drops. Nobody steers 
 
 The referee parts them when one is down; both sit two and a half times as long as for a small penalty, and the teams go on with a man less each.
 
+## The computer's men
+
+They were tuned to habits measured in the classic, two computers against each other (`rules/core/tests/habits.rs` prints both):
+
+* The man with the puck makes up his mind about six times a second. He heads for a spot before the goal, shoots often from within ten metres, half as often through somebody, hardly ever from far, and winds up the longer the further away he is. With nobody but the goalkeeper before him he shoots from a distance and passes no more.
+* He passes when somebody is in his way, else now and then, to a mate further up or in the zone whom nobody covers, and never across the front of the goal. A pass that comes to a man in the zone is often hit straight on.
+* Without the puck one man goes to it: straight, or giving ground between the puck and his goal. The others keep their places. A team behind by one or two goals in the last minute decides faster.
+* Running into the man with the puck does not take it off him. That needs a check, a poke, a hook or a stick right on the puck, and for a third of a second after he has got it hardly any stick helps. One who stands still is robbed easily.
+
 Cameras: classic, side on, close up, a camera on cables that flies after the play; in the debug mode also through the eyes of the player, from behind the
 goalkeeper and from the referee. In the last four the stick is meant as seen by the camera.
 
