@@ -23,8 +23,8 @@ func pic(n: String) -> void:
 	await wait(1); await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s_%s.png" % [out, n])
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o"] else [1, 1]; play.begin(); await wait(2)
-	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o"] else 3)); await pic("start")
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p"] else [1, 1]; play.begin(); await wait(2)
+	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p"] else 3)); await pic("start")
 	if part == "a":
 		# up the ice with the thumb
 		finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); var x0: float = r.place(0).origin.x; await wait(30); check("up is up the ice", r.place(r.you()).origin.x > x0 + 1.0); await until(func(): return r.holder() == r.you(), 60)
@@ -132,7 +132,7 @@ func _initialize() -> void:
 		for p in lab.last():
 			await tap.call(lab.tab(p).get_center()); check("page %d" % p, lab.page == p); var n: Array = lab.names()
 			for i in n.size():
-				if n[i] == "view": continue
+				if n[i] == "view" or n[i] == "knock": continue
 				var q: Array = tune.LIST[n[i]]; var g: Rect2 = lab.track(lab.row(i)); finger(3, Vector2(g.position.x + g.size.x * 0.5, g.get_center().y), true); await wait(1); slide(3, Vector2(g.end.x + 300, g.get_center().y)); await wait(1); var most: bool = is_equal_approx(tune.v[n[i]], q[3]); slide(3, Vector2(g.position.x - 200, g.get_center().y)); await wait(1); var least: bool = is_equal_approx(tune.v[n[i]], q[2]); finger(3, Vector2.ZERO, false); await wait(1)
 				await tap.call(Vector2(lab.row(i).end.x - 24, g.get_center().y)); var up_: bool = tune.v[n[i]] > q[2]; await tap.call(Vector2(lab.row(i).end.x - 30, lab.row(i).position.y + 6)); check("slider %s %s %s %s" % [n[i], most, least, up_], most and least and up_ and is_equal_approx(tune.v[n[i]], q[4]))
 			check("no knob outside the board", lab.row(n.size() - 1).end.y < lab.foot(0).position.y)
@@ -181,6 +181,26 @@ func _initialize() -> void:
 		await set_up.call(); finger(4, s[3][0], true); await wait(12); finger(5, s[1][0], true); await wait(12); check("a pass straight out of it", r.holder() != r.you() or r.act(r.you()) == "Pass"); finger(4, Vector2.ZERO, false); finger(5, Vector2.ZERO, false)
 		await set_up.call(); finger(4, s[0][0], true); await wait(4); finger(4, Vector2.ZERO, false); var up := 0.0; for i in 30: await wait(1); up = maxf(up, r.puck().origin.y)
 		check("a short press lifts it as ever", up > 0.3); await wait(5); r.give(-1); await wait(2); check("without the puck no shield button", not hud.shields()); finger(4, s[3][0], true); await wait(5); check("and it does nothing", r.act(r.you()) != "Shield" and r.fight().is_empty()); finger(4, Vector2.ZERO, false); RenderingServer.render_loop_enabled = true
+	if part == "p":
+		# falling by himself: the button in the debug mode, over the boards at the bench, the switch, and a match with many falls
+		var l: RefCounted = hud.lab; var t: Node = main.tune; var tap := func(at: Vector2) -> void: finger(4, at, true); await wait(1); finger(4, at, false); await wait(2)
+		while r.drawing() or r.paused(): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+		var fell := func() -> int: var q := range(r.count()).filter(func(i): return r.limp_now(i)); return -1 if q.is_empty() else q[0]
+		l.open(true); l.page = t.PAGES.find("RAGDOLL"); await wait(3); check("the page", l.names().size() == 7 and l.names()[6] == "knock"); await pic("ragdoll"); check("nobody falls", fell.call() < 0)
+		await tap.call(l.row(6).get_center()); var who: int = fell.call(); check("knocked over", who >= 0); await wait(12); await pic("fallen"); await until(func(): return who < 0 or r.act(who) == "Free", 400); check("up again", who >= 0 and r.act(who) == "Free")
+		t.v.doll = 0.0; t.use(); await wait(2); await tap.call(l.row(6).get_center()); check("switched off: the old falls", fell.call() < 0); t.v.doll = 1.0; t.use(); l.open(false); await wait(400)
+		while r.drawing() or r.paused(): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+		var y: int = r.you(); r.put(y, Vector2(6.1, -11.7), -1.5, Vector2(0, -3)); await wait(2); r.knock(y, Vector2(0, -1), 14.0); var most := 0.0; var heard := false; var how: String = r.act(y)
+		for i in 130: await wait(1); most = maxf(most, -r.place(y).origin.z); heard = heard or play.thud > 0.0
+		check("over the boards %.1f %s" % [most, how], most > 13.4); check("it can be heard", heard); await until(func(): return -r.place(y).origin.z < 12.6 and r.act(y) == "Free", 600); check("back on the ice", -r.place(y).origin.z < 12.7)
+		var falls := 0; var wrong := 0; var down := {}
+		for i in 5000:
+			if i % 40 == 0: var k: int = randi() % r.count(); if r.role(k) != 0 and r.act(k) == "Free" and not r.drawing() and not r.paused(): r.knock(k, Vector2.from_angle(randf() * TAU), randf_range(0.0, 20.0)); falls += 1
+			r.run(1.0 / 60.0, Vector2.ZERO, 0)
+			for k in r.count():
+				var p: Vector3 = r.place(k).origin; if not p.is_finite() or absf(p.x) > 33.0 or absf(p.z) > 15.5: wrong += 1
+				down[k] = down.get(k, 0) + 1 if r.limp_now(k) else 0; if down[k] > 200: wrong += 1
+		check("%d falls in a match, %d wrong" % [falls, wrong], falls > 25 and wrong == 0)
 	if part == "o":
 		# the LED boards and their editor, the show after a goal, the fog
 		var l: Node3D = play.leds; var g: RefCounted = hud.signs; l.first(); var tap := func(at: Vector2) -> void: finger(4, at, true); await wait(1); finger(4, at, false); await wait(2)

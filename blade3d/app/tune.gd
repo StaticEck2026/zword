@@ -9,9 +9,10 @@ const LIST := {
 	"lines": ["LINES", "SKATE LINES", 0.0, 2.0, 1.0, 0.02], "wide": ["LINES", "WIDTH", 0.3, 3.0, 1.0, 0.02], "long": ["LINES", "HOW MANY STAY", 0.0, 1.0, 1.0, 0.01], "dark": ["LINES", "WHITE - DARK", 0.0, 1.0, 0.5, 0.01], "snow": ["LINES", "SNOW WHEN THEY STOP", 0.0, 2.0, 1.0, 0.05],
 	"bounce": ["PUCK", "HOW HIGH IT BOUNCES", 0.0, 2.0, 1.0, 0.02], "wild": ["PUCK", "HOW WILD IT IS", 0.0, 2.0, 1.0, 0.02], "rebound": ["PUCK", "REBOUNDS OFF THE GOALKEEPER", 0.0, 2.0, 1.0, 0.02],
 	"fog": ["FOG", "ICY FOG", 0.0, 1.0, 0.0, 1.0], "fogthick": ["FOG", "HOW THICK", 0.0, 3.0, 1.0, 0.02], "foghigh": ["FOG", "HOW HIGH, IN METRES", 0.2, 4.0, 1.0, 0.05], "fogpatch": ["FOG", "EVEN - IN SWATHES", 0.0, 1.0, 0.7, 0.01], "fogdrift": ["FOG", "HOW FAST IT DRIFTS", 0.0, 4.0, 1.0, 0.05], "foglight": ["FOG", "HOW MUCH LIGHT IT CATCHES", 0.0, 3.0, 1.0, 0.02], "fogcold": ["FOG", "WHITE - BLUE", 0.0, 1.0, 0.4, 0.01], "fogfine": ["FOG", "FINENESS, FEWER IS FASTER", 4.0, 24.0, 12.0, 1.0],
+	"doll": ["RAGDOLL", "RAGDOLL FALLS", 0.0, 1.0, 1.0, 1.0], "dollhold": ["RAGDOLL", "LIMP - TENSE", 0.0, 3.0, 1.0, 0.02], "dollblow": ["RAGDOLL", "HOW HARD HITS THROW HIM", 0.0, 3.0, 1.0, 0.02], "dollslide": ["RAGDOLL", "HOW FAR HE SLIDES", 0.2, 4.0, 1.0, 0.02], "dollpull": ["RAGDOLL", "GRAVITY", 0.3, 2.0, 1.0, 0.02], "dollstiff": ["RAGDOLL", "LOOSE - STIFF JOINTS", 0.0, 3.0, 1.0, 0.02],
 	"led": ["BOARDS", "LED BOARDS", 0.0, 1.0, 1.0, 1.0], "ledbright": ["BOARDS", "BRIGHTNESS", 0.3, 1.3, 1.0, 0.01], "ledspeed": ["BOARDS", "SPEED", 0.3, 3.0, 1.0, 0.05], "leddots": ["BOARDS", "SINGLE LAMPS FROM CLOSE BY", 0.0, 1.5, 1.0, 0.05], "ledlight": ["BOARDS", "THEIR LIGHT ON THE ICE", 0.0, 3.0, 1.0, 0.02],
 	"house": ["LIGHT", "HALL", 0.3, 1.3, 1.0, 0.01], "show": ["LIGHT", "COLOURED LIGHTS AT A GOAL", 0.0, 2.0, 1.0, 0.02], "lamp": ["LIGHT", "RED LAMP AT A GOAL", 0.0, 2.0, 1.0, 0.02], "time": ["LIGHT", "SPEED OF THE GAME", 0.05, 1.5, 1.0, 0.05]}
-const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "PUCK", "FOG", "BOARDS", "LIGHT", "FILE"]
+const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "PUCK", "FOG", "BOARDS", "LIGHT", "RAGDOLL", "FILE"]
 const VIEWS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE"]
 const OWN := "user://tuning.txt"
 var v := {}
@@ -71,7 +72,7 @@ func export_(which: int) -> String:
 func use() -> void:
 	if main == null: return
 	var i: ShaderMaterial = main.material("ice"); for k in ["mirror", "low", "sheen", "scratch", "bright", "only"]: i.set_shader_parameter(k, v[k])
-	if main.play and main.play.r: main.play.r.temper(v.bounce, v.wild, v.rebound)
+	if main.play and main.play.r: main.play.r.temper(v.bounce, v.wild, v.rebound); limp()
 	mist()
 	i.set_shader_parameter("damp", v.wet); RenderingServer.global_shader_parameter_set("shadow", v.shadow); RenderingServer.global_shader_parameter_set("house", v.house)
 	var on: bool = v.dof > 0.0 or v.edge > 0.0 or v.colour != 1.0 or v.contrast != 1.0
@@ -79,6 +80,7 @@ func use() -> void:
 	if lens:
 		lens.visible = on; depth.render_target_update_mode = SubViewport.UPDATE_ALWAYS if v.dof > 0.0 else SubViewport.UPDATE_DISABLED
 		for k in ["dof", "edge", "colour", "contrast"]: lens.material.set_shader_parameter(k, v[k])
+func limp() -> void: main.play.r.limp(v.doll > 0.5, v.dollhold, v.dollblow, 1.0 / v.dollslide, v.dollpull, v.dollstiff)
 func mist() -> void:
 	if v.fog < 0.5: if fog != null: fog.visible = false
 	if v.fog < 0.5: return

@@ -134,7 +134,7 @@ func begin() -> void:
 	recess(false); leds.restart(); leds.say("BLUE", "AGAINST RED - HERE WE GO!", "BLUE", 4.0, 12, "STICKS"); flying = []; beacon.off(); show_t = minf(show_t, 0.01)
 	if own.size() == 2: r.start(own[0], own[1])
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
-	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
+	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); tune.limp(); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
 	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); scrap.clear(); boxing = []; men.fill(r); if scrap.men == null: scrap.start(men)
 	feet = []
@@ -173,7 +173,9 @@ func _process(dt: float) -> void:
 	camera(dt); var c: Camera3D = main.cam; var a := -c.global_transform.basis.z; var y := Vector2(a.x, a.z).angle(); held_yaw = held_yaw + wrapf(y - held_yaw, -PI, PI) * (1.0 if hud.stick() == Vector2.ZERO or view == 4 else 1.0 - exp(-dt * 1.2)); tune.follow(c, r.puck().origin, dt)
 	for k in [["strong", "lines"], ["wide", "wide"], ["dark", "dark"]]: line_look.set_shader_parameter(k[0], tune.v[k[1]])
 
+var thud := 0.0 # till the next one can be heard
 func hear() -> void:
+	thud -= get_process_delta_time()
 	var n: PackedFloat32Array = r.news(); var cam := Vector3(focus.x, 0, focus.y)
 	for i in range(0, n.size(), 6):
 		var k := int(n[i]); var how := n[i + 1]; var who := int(n[i + 2]); var at := Vector3(n[i + 3], n[i + 4], n[i + 5]); var far := -clampf(((at - cam).length() - 9.0) * 0.8, 0.0, 16.0); var you: bool = who == r.you(); var p := randf_range(0.94, 1.07)
@@ -191,6 +193,8 @@ func hear() -> void:
 				if how > 1.6: chip(at, how)
 			5: sound("net", far); stretch(at, how)
 			42: sound("blade", far + clampf(how * 0.7 - 11.0, -11.0, -1.0), p); if how > 6.0: chip(at, how * 0.4)
+			44:
+				if how > 30.0 and thud <= 0.0: thud = 0.09; sound("fall", far + clampf(how * 0.08 - 16.0, -14.0, -2.0), p * 0.86); shake = maxf(shake, minf(how, 160.0) * 0.0004); chip(at, minf(how * 0.03, 5.0))
 			43: sound("skate", far + clampf(how * 0.6 - 10.0, -10.0, -2.0), p)
 			6: sound("shot", far - 2.0, p)
 			7: sound("slap", far, p); shake = maxf(shake, 0.04)

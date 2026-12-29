@@ -1,6 +1,6 @@
 //! Between the game (core/) and Godot: takes the stick and the buttons, gives places, bones and what happened.
 use godot::{classes::RenderingServer, prelude::*};
-use rink_core::{bot, rink, roster, body::*, extra::*, law, game::*, math::*, puck::{Puck, Temper, Touch}};
+use rink_core::{doll::{self, Feel}, bot, rink, roster, body::*, extra::*, law, game::*, math::*, puck::{Puck, Temper, Touch}};
 
 mod gear;
 mod hood;
@@ -11,14 +11,14 @@ unsafe impl ExtensionLibrary for Rink {}
 
 #[derive(GodotClass)]
 #[class(base=RefCounted)]
-struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear> }
+struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]> }
 fn vec(v: V3) -> Vector3 { Vector3::new(v.x, v.y, v.z) }
 /// from the figure's axes (z up, looking along -y) to Godot's
 fn turned_over(v: V3) -> Vector3 { Vector3::new(v.x, v.z, -v.y) }
 
 #[godot_api]
 impl IRefCounted for Rules {
-    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], driver: None, gear: vec![] } }
+    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], driver: None, gear: vec![], feel: Feel::default(), thuds: vec![] } }
 }
 #[godot_api]
 impl Rules {
@@ -117,10 +117,20 @@ impl Rules {
     #[func] fn restart(&mut self) { self.g.drop_puck(); }
     /// time passes. stick: x along the rink, y across; held: 1 A, 2 B, 4 C
     #[func] fn run(&mut self, dt: f64, stick: Vector2, held: i64) {
-        let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; let was: Vec<_> = self.g.men.iter().map(|m| (m.line, m.act, m.t)).collect(); let kit: Vec<_> = (0..self.g.men.len()).map(|i| self.kit(i as i64)).collect(); self.g.run(dt as f32, pad); self.changing(&was, dt as f32); self.throw(&kit, dt as f32);
-        for i in 0..=self.g.men.len() { let (p, f) = self.g.place(i); let puck = (self.g.holder == Some(i)).then(|| self.g.puck_at()); self.bodies[i].step(self.g.man(i), p, f, puck, self.g.left, dt as f32, &MAN, &self.joints); }
+        let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; let was: Vec<_> = self.g.men.iter().map(|m| (m.line, m.act, m.t)).collect(); let kit: Vec<_> = (0..self.g.men.len()).map(|i| self.kit(i as i64)).collect(); self.g.dolls = self.feel.on; for (m, b) in self.g.men.iter_mut().zip(self.bodies.iter_mut()) { b.lead(m); } self.g.run(dt as f32, pad); self.changing(&was, dt as f32); self.throw(&kit, dt as f32);
+        for i in 0..=self.g.men.len() { let (p, f) = self.g.place(i); let puck = (self.g.holder == Some(i)).then(|| self.g.puck_at()); self.bodies[i].step(self.g.man(i), p, f, puck, self.g.left, dt as f32, &MAN, &self.joints); if i < self.g.men.len() {
+            let mut bars = vec![]; if self.bodies[i].doll().is_some() { for k in 0..self.g.limbs.len().min(self.g.men.len()) { let (q, a) = self.g.place(k); if k != i && (q - p).len() < 2.4 { doll::bars(&self.g.limbs[k], q, a, self.g.men[k].v, &mut bars); } } doll::goals(v3(p.x, -p.y, 0.0), &mut bars); }
+            self.bodies[i].limp(self.g.man(i), p, f, dt as f32, &self.joints, &self.feel, &bars);
+            // how he lands: the hardest of what met the ice or the boards in this frame
+            if let Some(d) = self.bodies[i].doll() && let Some(h) = d.hits.iter().max_by(|a, b| a.0.total_cmp(&b.0)) && self.thuds.len() < 16 { self.thuds.push([44.0, h.0, i as f32, h.1.x, h.1.z, -h.1.y]); } } }
         let n = self.g.men.len(); let was = std::mem::take(&mut self.g.limbs); self.g.limbs = (0..n).map(|i| self.bodies[i].limbs(was.get(i).map(|w| (w, dt as f32)))).collect();
     }
+    /// falling by themselves: on or off, how strong the muscles are, how hard blows throw, how well they slide, how heavy, how stiff
+    #[func] fn limp(&mut self, on: bool, tone: f64, blow: f64, slide: f64, pull: f64, stiff: f64) { self.feel = Feel { on, tone: tone as f32, blow: blow as f32, slide: slide as f32, pull: pull as f32, stiff: stiff as f32 }; }
+    /// knocks one over, for tests and scenes; hard 0: his legs are taken away
+    #[func] fn knock(&mut self, i: i64, dir: Vector2, hard: f64) { let i = i as usize; self.g.draw = 0; if hard > 0.0 { self.g.knock(i, v2(dir.x, dir.y), hard as f32); } else { let m = &mut self.g.men[i]; m.blow = v2(0.0, 0.0); m.low = true; m.go(Act::Down { back: false }); } }
+    /// one who falls by himself just now
+    #[func] fn limp_now(&self, i: i64) -> bool { self.bodies[i as usize].doll().is_some() }
     #[func] fn count(&self) -> i64 { self.g.men.len() as i64 }
     #[func] fn team(&self, i: i64) -> i64 { self.g.man(i as usize).team as i64 }
     #[func] fn bones(&self) -> i64 { BONES.len() as i64 }
@@ -184,7 +194,7 @@ impl Rules {
             let m = &self.g.men[who.min(self.g.men.len() - 1)]; let mut at = v3(m.p.x, 0.0, m.p.y);
             let k = match t { Tell::Puck(q) => { if who == 0 || q != Touch::Board { at = puck; } match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5, Touch::Blade => 42, Touch::Skate => 43, Touch::Leg | Touch::Trunk => 25 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41 };
             for v in [k as f32, how, who as f32, at.x, at.y, at.z] { o.push(v); }
-        } o
+        } for t in self.thuds.drain(..) { for v in t { o.push(v); } } o
     }
     /// for trying things: puts a skater somewhere
     #[func] fn put(&mut self, i: i64, at: Vector2, face: f64, v: Vector2) { self.g.draw = 0; for m in self.g.men.iter_mut() { if m.act == Act::Draw { m.act = Act::Free; } } let m = &mut self.g.men[i as usize]; m.p = v2(at.x, at.y); m.face = face as f32; m.drive = m.face; m.v = v2(v.x, v.y); m.was = (m.p, m.face); }

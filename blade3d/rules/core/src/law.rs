@@ -59,7 +59,7 @@ impl Game {
         let r = self.dice.next(); let (what, often) = if !had { (INTERFERENCE, 0.10) } else if self.men[on].act == Act::Boards && hard > 7.5 { (BOARDING, 0.22) } else if hard > 14.0 { (CHARGING, 0.07) } else { match self.men[by].act { Act::Hit(0) => if r < 0.6 { (CROSS, 0.13) } else { (HIGH, 0.13) }, Act::Hit(1) => (ROUGHING, 0.08), Act::Hit(_) => (ELBOW, 0.08), _ => return } }; self.foul(by, on, what, often);
     }
     /// the stick between his feet
-    pub(crate) fn trip(&mut self, by: usize, on: usize) { if !self.law.fouls || self.dice.next() > 0.14 { return; } if self.holder == Some(on) { self.loose(on, v2(0.0, 0.0)); } let m = &mut self.men[on]; m.go(Act::Down { back: false }); m.push = 0.0; self.say(Tell::Fall, 5.0, on); self.last = on; self.temper(by, on, 6.0); self.foul(by, on, TRIPPING, 1.0); }
+    pub(crate) fn trip(&mut self, by: usize, on: usize) { if !self.law.fouls || self.dice.next() > 0.14 { return; } if self.holder == Some(on) { self.loose(on, v2(0.0, 0.0)); } let m = &mut self.men[on]; m.blow = v2(0.0, 0.0); m.low = true; m.go(Act::Down { back: false }); m.push = 0.0; self.say(Tell::Fall, 5.0, on); self.last = on; self.temper(by, on, 6.0); self.foul(by, on, TRIPPING, 1.0); }
     pub(crate) fn whistle(&mut self, sign: u8, who: usize, spot: V2, wait: u16) { self.law.call = Some((sign, who)); self.law.dump = None; self.law.iced = false; let at = self.puck.flat(); self.official.go(Act::Sign(sign)); self.official.v = self.official.v * 0.4; if sign == OFFSIDE { self.official.face = if self.official.p.y < 0.0 { 1.57 } else { -1.57 }; } let _ = at; self.again(spot, wait); }
     /// after every tick of play
     pub(crate) fn judge(&mut self) {

@@ -16,6 +16,7 @@ func box() -> Rect2: return Rect2(h.size.x - 512, 16, 496, h.size.y - 32) if not
 func names() -> Array:
 	var n := [] if page != 0 else ["view"]
 	for k in tune().LIST: if tune().LIST[k][0] == tune().PAGES[page]: n.append(k)
+	if tune().PAGES[page] == "RAGDOLL": n.append("knock")
 	return n
 func row(i: int) -> Rect2: var b := box(); var n := maxi(names().size(), 6); var q := minf(74.0, (b.size.y - 186) / n); return Rect2(b.position.x + 14, b.position.y + 110 + i * q, b.size.x - 28, q - 6)
 func last() -> int: return tune().PAGES.size() - 1 # the page with the files
@@ -52,7 +53,13 @@ func take(text: String, none: String) -> void:
 	tell(("TAKEN OVER AND SAVED: " if t.save(h.play.view) else "TAKEN OVER: ") + "THIS IS THE STANDARD OF THE GAME NOW.")
 func slide(k: String, x: float, i: int) -> void:
 	var q: Array = tune().LIST[k]; var r := track(row(i)); set_(k, lerpf(q[2], q[3], clampf((x - r.position.x - 12) / (r.size.x - 24), 0.0, 1.0)))
+# for trying it out: the one with the puck goes down, or the one you have
+func knock() -> void:
+	var r: RefCounted = h.play.r; var i: int = r.holder(); if i < 0 or r.role(i) == 0: i = r.you()
+	if h.play.paused: tell("FROZEN - PRESS GO ON FIRST.", 3.0)
+	else: r.knock(i, Vector2.from_angle(randf() * TAU), randf_range(9.0, 18.0))
 func nudge(k: String, d: float) -> void:
+	if k == "knock": knock(); return
 	if k == "view": view((h.play.view + int(d) + tune().VIEWS.size()) % tune().VIEWS.size()); return
 	var q: Array = tune().LIST[k]; set_(k, tune().v[k] + d * maxf(q[5], snappedf((q[3] - q[2]) / 60.0, q[5])))
 # true: the event was for the board
@@ -72,6 +79,7 @@ func input(e: InputEvent) -> bool:
 		for i in maxi(n.size(), 6 if page == last() else 0):
 			var r := row(i); if not r.has_point(p): continue
 			row_ = i; if page == last(): file(i); return true
+			if n[i] == "knock": knock(); return true
 			if p.x < r.position.x + 50 and p.y > r.position.y + r.size.y * 0.42: nudge(n[i], -1.0)
 			elif p.x > r.end.x - 50 and p.y > r.position.y + r.size.y * 0.42: nudge(n[i], 1.0)
 			elif n[i] == "view": nudge("view", 1.0)
@@ -114,6 +122,7 @@ func draw(dt: float) -> void:
 	for i in n.size():
 		var q := row(i); var k: String = n[i]; if i % 2 == 0: h.draw_rect(q, Color("e6edf6"))
 		if i == row_ and h.pad: h.draw_rect(Rect2(q.position, Vector2(5, q.size.y)), h.RED)
+		if k == "knock": var w := q.grow(-6); h.draw_rect(w, h.YELLOW if i == row_ and h.pad else h.RED); h.say("KNOCK ONE OVER", w.get_center(), 27, navy if i == row_ and h.pad else h.WHITE); continue
 		var y := q.position.y + q.size.y * 0.27; var t := track(q); h.say("POINT OF VIEW" if k == "view" else tune().LIST[k][1], Vector2(q.position.x + 12, y), 21, navy, -1)
 		for s in 2: var c := Rect2(q.position.x + 6 if s == 0 else q.end.x - 44, t.position.y, 38, t.size.y); h.draw_rect(c, h.BLUE); h.say(("<" if s == 0 else ">") if k == "view" else ("-" if s == 0 else "+"), c.get_center(), 26, h.WHITE)
 		if k == "view": h.draw_rect(t, navy); h.say(tune().VIEWS[h.play.view], t.get_center(), 25, h.YELLOW); continue

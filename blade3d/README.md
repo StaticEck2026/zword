@@ -61,6 +61,16 @@ PAUSE, LED BOARDS is the editor: write, copy, move, delete or switch off texts a
 ## The icy fog
 Off unless switched on in the debug mode, page FOG (`app/fog.gd`): thin sheets of drifting mist over the ice, lit by the house lights, the goal beams, the alarm lamp and the LED wall, with sliders for how thick, high, patchy, fast, bright, blue and fine it is.
 
+## Falls that nobody drew
+
+Whoever is knocked over falls by himself (`rules/core/src/doll.rs`): eighteen solid parts with their weight, joints that
+bend only as far as a body does, muscles that hold a little at first and then let go. He slides on the ice, meets the
+boards, the glass, the goal, the other players and himself. At the benches there is no glass: there a hard check sends
+him over the boards, on to the bench or the floor behind it, and he climbs back over. Then the usual getting up takes
+over from however he lies. In the debug mode there is a page RAGDOLL: on or off, limp or tense, how hard hits throw him,
+how far he slides, gravity, stiff joints, and a button that knocks one over to try it. The settings go into the text file
+like all others. `rules/core/tests/dolls.rs` throws a man about in 140 ways and with every slider at its ends.
+
 ## The goalkeepers
 
 They go down and spread out: everything wide when somebody is close, the splits, across on the knees, a dive to the side with the arm out, the stick flat

@@ -30,6 +30,8 @@ pub fn pose(m: &Skater, q: &Pose, t: f32, time: f32) -> Option<Pose> {
             } else { (feet(with(&READY, &[(HY, 0.12), (HZ, 0.68), (HL, -0.14), (CL, -0.20), (CR, 0.12 * e), (NL, -0.34), (NW, 0.2 * e), (GR, 0.0), (FX, 0.66), (FY, 0.02), (FZ, 1.16), (TX, -0.66), (TY, 0.0), (TZ, 1.18), (BX, -1.75), (BY, -0.55), (BZ, 0.95)]), [0.24, -0.34, 0.06, -0.4, 0.0, 0.2], [-0.22, -0.26, 0.0, -0.2, 0.0, -0.2]), with(&against(), &[(CR, 0.14 * e), (NR, 0.22 * e), (NW, 0.30 * e)]), with(&kneeling(), &[(BX, -0.9), (BY, -0.95)])) };
             let shaken = with(&low, &[(NL, low[NL] + 0.10 * (time * 5.0).sin()), (NW, low[NW] + 0.16 * (time * 7.0).sin())]);
             keys(t, &[(0.0, *q), (5.0, smack), (9.0, smack), (22.0, low), (60.0, shaken), (72.0, low), (84.0, up), (94.0, *q)]) }
+        // fallen by himself, he gets to his knees from however he lies
+        Act::Over if m.kind & 8 != 0 => keys(t, &[(92.0, if m.kind & 4 == 0 { sitting() } else { propped() }), (104.0, if m.kind & 4 == 0 { sitting() } else { propped() }), (122.0, kneeling()), (134.0, kneeling())]),
         Act::Over => keys(t, &[(0.0, *q), (10.0, tucked()), (30.0, tucked()), (44.0, spread()), (120.0, spread()), (134.0, sitting())]),
         // over the boards with hands and legs
         Act::Vault { out } => climb::pose(m, q, &{ let mut m = m.clone(); m.breath = 0.0; seated(&m, time) }, out, t),

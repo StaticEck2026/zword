@@ -78,7 +78,7 @@ impl Game {
     pub(crate) fn how_he_falls(&mut self, i: usize, dir: V2, hard: f32) {
         let (r, side) = (self.dice.next(), self.dice.next()); let hurt = self.time.hurt; let m = &mut self.men[i]; let (d, inw) = wall(m.p); let into = -dir.dot(inw); let f = V2::turned(m.face); let mid = bench(if m.p.x > 0.0 { 0 } else { 1 }); let mid = (mid.0 + mid.1) * 0.5;
         let by_bench = m.p.y < 0.0 && inw.y > 0.9 && (m.p.x - mid).abs() < 3.3;
-        if by_bench && d < 3.6 && into > 0.12 && hard > 3.0 && r < 0.95 { m.kind = if f.dot(inw) < 0.0 { 0 } else { 2 }; m.from = m.p; m.spot = v2((m.p.x + dir.x * 0.8 - mid).clamp(-0.8, 0.8) + mid, -(WIDE + 1.05)); m.v = v2(0.0, 0.0); m.go(Act::Over); self.say(Tell::Over, hard, i); return; }
+        if by_bench && d < if self.dolls { 2.4 } else { 3.6 } && into > 0.12 && hard > 3.0 && r < 0.95 { m.kind = if f.dot(inw) < 0.0 { 0 } else { 2 }; m.from = m.p; m.spot = v2((m.p.x + dir.x * 0.8 - mid).clamp(-0.8, 0.8) + mid, -(WIDE + 1.05)); m.v = v2(0.0, 0.0); m.go(Act::Over); self.say(Tell::Over, hard, i); return; }
         if d < 1.6 && into > 0.45 { m.kind = if side < 0.5 { 0 } else { 1 } + if f.dot(inw) > 0.0 { 2 } else { 0 }; m.v = m.v * 0.3; m.go(Act::Boards); self.say(Tell::Puck(crate::puck::Touch::Board), hard * 1.6, i); if hard > 10.0 && r < 0.12 && !by_bench { self.break_glass(i); } return; }
         if hard > 9.0 && f.dot(dir).abs() > 0.80 && r < 0.35 { m.go(Act::Heels); return; }
         if m.act == (Act::Down { back: true }) && hurt < 2 && side < 0.015 + 0.06 * (1.0 - m.breath) { let out = r < 0.4; m.go(Act::Hurt { out }); self.time.hurt += 1; self.time.out = if out { 420 } else { 0 }; }
@@ -116,7 +116,7 @@ impl Game {
     pub(crate) fn across(&mut self, i: usize) {
         let m = &mut self.men[i]; m.t = m.t.saturating_add(1); m.v = v2(0.0, 0.0); m.push = 0.0; if m.act == Act::Boxed { self.seat(i); return; } let side = if m.p.y < 0.0 { 1.0 } else { -1.0 }; m.turning = 0.0; let t = m.t as f32;
         match m.act {
-            Act::Over => { m.p = m.from.mix(m.spot, ease((t / 40.0).min(1.0))); if m.t >= 134 { m.from = m.p; m.spot = v2(m.p.x, -(WIDE - 0.95)); m.go(Act::Vault { out: true }); } }
+            Act::Over => { if m.kind & 8 != 0 && !m.limp { m.face = wrap(m.face + wrap(1.5708 - m.face).clamp(-0.085, 0.085)); } if !m.limp { m.p = m.from.mix(m.spot, ease((t / 40.0).min(1.0))); } if m.t >= 134 { m.from = m.p; m.spot = v2(m.p.x, -(WIDE - 0.95)); m.go(Act::Vault { out: true }); } }
             Act::Vault { out } => { climb::walk(m, out, t);
                 if out { if m.t >= climb::OUT { m.v = v2(0.0, 2.5 * side); m.drive = m.face; m.go(Act::Free); } }
                 else if m.banned && m.spot.y > 0.0 { if m.t >= climb::IN { m.go(Act::Boxed); } }

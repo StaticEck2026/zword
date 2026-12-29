@@ -1,6 +1,6 @@
 //! How a body moves: from what a skater does to where every bone is. Nothing is recorded; feet, hands and stick are led to
 //! their places and the limbs follow. In here x is the skater's left, y behind him, z up; he looks along -y. Metres.
-use crate::{fight::Blow::{Cross, Hook, Hurt, Jab, Low, Pin, Pound, Proud, Shove, Upper, Floor, Duck}, game::*, keeper::{self, Kind::*}, math::*};
+use crate::{extra, doll::{self, Bar, Doll, Feel, Stand}, fight::Blow::{Cross, Hook, Hurt, Jab, Low, Pin, Pound, Proud, Shove, Upper, Floor, Duck}, game::*, keeper::{self, Kind::*}, math::*};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 #[path = "moves.rs"]
 pub mod moves;
@@ -12,6 +12,11 @@ pub mod punch;
 pub struct Size { pub at: [[f32; 3]; 11], pub arm: (f32, f32), pub glove: f32 }
 pub const MAN: Size = Size { at: [[0.0000, 0.0000, 1.0299], [0.0000, 0.0214, 1.0923], [0.0000, 0.0317, 1.2852], [0.0000, -0.0191, 1.5625], [0.0000, -0.0530, 1.6492], [0.1997, -0.0254, 1.4585], [0.3896, -0.0254, 1.2427], [0.5191, -0.2080, 1.0955], [0.1096, 0.0000, 0.9999], [0.1450, -0.0832, 0.5839], [0.1603, 0.0043, 0.1462]], arm: (0.2875, 0.2679), glove: 1.06 };
 pub const SHAFT: f32 = 1.41;
+/// getting up behind the boards: the stick stays on his side of them
+fn behind(q: doll::Q, top: V3) -> doll::Q {
+    let mut q = q; let line = crate::rink::WIDE + 0.12; let blade = v3(0.0, -0.19, -SHAFT); let end = top + q.on(blade); if end.y > line || end.z > crate::rink::BOARDS + 0.12 { return q; }
+    let e = end - top; let y = (line - top.y).clamp(-0.9 * e.len(), 0.9 * e.len()); let flat = v3(e.x, 0.0, e.z); let flat = if flat.len() < 0.1 { v3(0.0, 0.0, -1.0) } else { flat.unit() }; let to = top + flat * (e.dot(e) - y * y).max(0.0).sqrt() + v3(0.0, y, 0.0); let (a, b) = ((end - top).unit(), (to - top).unit()); let n = a.cross(b); let s = n.len(); if s > 1e-4 { q = doll::Q::about(n * (s.atan2(a.dot(b)) / s)).by(q).tidy(); } q
+}
 pub const BONES: [&str; 18] = ["hips", "spine", "chest", "neck", "head", "arm.L", "fore.L", "hand.L", "arm.R", "fore.R", "hand.R", "thigh.L", "shin.L", "foot.L", "thigh.R", "shin.R", "foot.R", "stick"];
 const LEFT: f32 = 1.0;
 pub struct Joints { pub at: [V3; 18] }
@@ -44,10 +49,13 @@ fn stride(p: f32) -> [f32; 6] {
     o[2] = o[2].max(0.0); o
 }
 #[derive(Clone)]
-pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2], knee: [V3; 2], shaft: f32, guard: bool, slide: f32, whole: (f32, f32, f32), bare: bool, free: bool, sat: bool, right: bool, rest: (f32, f32), seat: f32, held: bool }
+pub struct Body { pub pose: Pose, speed: Pose, pub bones: [(M3, V3); 18], pub beat: f32, drive: f32, acc: V2, v: V2, hold: f32, side: f32, cross: f32, drift: f32, act: Act, stop: f32, back: f32, time: f32, pub short: f32, bend: f32, miss: f32, quick: f32, stick: (V3, V3, V3, f32), elbow: [V3; 2], knee: [V3; 2], shaft: f32, guard: bool, slide: f32, whole: (f32, f32, f32), bare: bool, free: bool, sat: bool, right: bool, rest: (f32, f32), seat: f32, held: bool, doll: Option<Box<Doll>>, seen: Option<Seen>, fade: Option<(Stand, f32)> }
+/// how he was last seen: every bone, how fast each moved, what he did
+#[derive(Clone)]
+struct Seen { s: Stand, v: [V3; 18], act: Act, p: V2 }
 impl Default for Body { fn default() -> Self { Self::new() } }
 impl Body {
-    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], knee: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0, whole: (0.0, 0.0, 0.0), bare: false, free: false, sat: false, right: false, rest: (0.0, 0.0), seat: 0.0, held: false }; b.solve(&MAN, &Joints::new(&MAN)); b }
+    pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], knee: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0, whole: (0.0, 0.0, 0.0), bare: false, free: false, sat: false, right: false, rest: (0.0, 0.0), seat: 0.0, held: false, doll: None, seen: None, fade: None }; b.solve(&MAN, &Joints::new(&MAN)); b }
     /// `k`: part of a tick already gone; puck: where it is, if he has it
     /// Whoever has his blade on the right is worked out as seen in a mirror, and what comes out is turned over again
     /// what the puck can run into, seen from him: to his left, up, ahead; `was`: a moment ago, for how fast the blade moves
@@ -60,6 +68,46 @@ impl Body {
         let right = m.card.right && m.role != 0; if right != self.right { *self = Body { right, ..Body::new() }; for _ in 0..8 { self.half(m, place, face, None, 0.0, 0.1, z, j); } }
         self.half(m, place, face, puck, k, dt, z, j);
     }
+    /// The body falls by itself (doll.rs) and takes the player along: before the game goes on. At the end he gets up from how he lies.
+    pub fn lead(&mut self, m: &mut Skater) {
+        let Some(d) = &self.doll else { m.limp = false; return; }; if !falls(m.act) { return; } m.limp = true; let (p, v) = d.hips(); let (p, v) = (v2(p.x, -p.y), v2(v.x, -v.y));
+        let (end, to) = match m.act { Act::Boards => (52, 82), Act::Hurt { .. } => (70, 0), Act::Over => (92, 0), _ => (74, 74) }; let done = m.t >= end && v.len() < 1.6 || m.t >= end + 16;
+        let was = m.p; m.p = p; m.v = v; m.was.0 += p - was; if !done { return; }
+        let (back, a) = d.lies(); m.limp = false; m.v = if v.len() < 0.8 { v2(0.0, 0.0) } else { v };
+        match m.act {
+            Act::Over => { let mid = extra::bench(if m.p.x > 0.0 { 0 } else { 1 }); let u = crate::rink::WIDE; m.p = v2(m.p.x.clamp(mid.0 + 0.5, mid.1 - 0.5), -m.p.y.abs().clamp(u + 0.72, u + 1.05)); m.from = m.p; m.spot = m.p; m.v = v2(0.0, 0.0); m.kind = if back { 8 } else { 12 }; }
+            Act::Hurt { .. } => {} _ => { m.go(Act::Down { back }); m.t = to; }
+        }
+        // hurt, he rolls on to his back
+        m.face = if matches!(m.act, Act::Hurt { .. }) && !back { wrap(a + PI) } else { a }; m.drive = m.face; m.was = (m.p, m.face); self.fade = Some((d.pose(), 0.0)); self.doll = None; self.seen = None;
+    }
+    /// after `step`: starts the fall, lets him fall, or brings him out of it
+    pub fn limp(&mut self, m: &Skater, place: V2, face: f32, dt: f32, j: &Joints, feel: &Feel, bars: &[Bar]) {
+        if matches!(self.fade, Some((_, k)) if k == 0.0) { for _ in 0..8 { self.half(m, place, face, None, 0.0, 0.1, &MAN, j); } }
+        let mut now = doll::stand(&self.bones, place, face); if self.bones[17].0.2.len() < 0.5 { now[17].0 = now[10].0; now[17].1 = now[10].1; } let hand = if self.right { 7 } else { 10 }; let mut shown = false;
+        if self.doll.is_none() && feel.on && falls(m.act) && m.t < 6 && m.team < 2 && let Some(o) = &self.seen && o.act != m.act && (o.p - place).len() < 1.2 {
+            let mut d = Doll::new(j, &o.s, &o.v, self.bones[17].0.2.len() > 0.5, self.right); let n = m.blow * (feel.blow * (16.0 / m.blow.len().max(16.0))); let b = v3(n.x, -n.y, 0.0); let up = v3(0.0, 0.0, 1.0); let f = V2::turned(m.face); let side = v3(f.x, -f.y, 0.0); let hard = b.len();
+            if m.low { let v = v3(m.v.x, -m.v.y, 0.0) * feel.blow.min(1.5); d.blow(v * 0.10 + up * 0.35, up * 0.45, v * -0.75 + up * 0.3, up.cross(side) * 1.6); }
+            else { match m.act {
+                // the hips go over the top, the rest of him turns round them
+                Act::Over => { d.over = true; let w = crate::rink::wall(place).0; let t = 0.34 + 0.05 * w; let go = v3(((m.spot.x - place.x) * 1.5).clamp(-1.8, 1.8), ((w + 0.12) / t).clamp(2.2, 6.0), 0.5 * 9.81 * feel.pull * t + 0.24 / t); let was = d.hips().1; d.slow(0.25); let spin = up.cross(v3(0.0, 1.0, 0.0)) * (3.2 * feel.blow); d.blow(go + v3(was.x * 0.2, 0.0, 0.0), go, go, spin); }
+                Act::Heels => { let k = if b.dot(side) > 0.0 { 1.0 } else { -1.0 }; d.blow(b * 0.16 + up * 2.3, b * 0.16 + up * 2.9, b * 0.16 + up * 3.0, up.cross(side) * (6.6 * k * feel.blow.min(1.4))); }
+                Act::Boards => d.blow(b * 0.42 + up * (0.05 * hard), b * 0.36, b * 0.22, v3(0.0, 0.0, 0.0)),
+                _ => d.blow(b * 0.40 + up * (0.06 * hard), b * 0.24 + up * (0.05 * hard), b * -0.04, v3(0.0, 0.0, 0.0)),
+            } }
+            self.doll = Some(Box::new(d)); self.fade = None;
+        }
+        if !falls(m.act) && let Some(d) = self.doll.take() { self.fade = Some((d.pose(), 0.0)); }
+        if let Some(d) = &mut self.doll {
+            let t = d.t; let tone = mix(0.75, 0.16, ease((t - 0.10) / 0.55)); d.step(dt, &now, tone, feel, bars); let s = d.pose(); let gone = self.bones[17].0; self.bones = doll::unstand(&s, place, face); if !d.stick { self.bones[17].0 = gone; } now = s; shown = true;
+        } else if let Some((s, k)) = &mut self.fade {
+            let was = ease(*k); *k += dt / 0.45; if *k >= 1.0 || (s[0].1 - now[0].1).len() > 2.2 { self.fade = None; } else { let mut o = doll::between(j, s, &now, (ease(*k) - was) / (1.0 - was).max(1e-4), hand); let low = [13usize, 16, 12, 15, 7, 10, 4].iter().map(|i| (o[*i].1 + o[*i].0.on(if *i == 13 || *i == 16 { v3(0.0, -0.05, -0.14) } else { v3(0.0, 0.0, 0.0) })).z - if *i == 13 || *i == 16 { 0.0 } else { 0.05 }).fold(0.0f32, f32::min); for q in o.iter_mut() { q.1.z -= low; }
+                let gone = self.bones[17].0; let bare = gone.2.len() < 0.5; self.bones = doll::unstand(&o, place, face); if bare { self.bones[17].0 = gone; } *s = o; now = o; shown = true; }
+        }
+        if m.act == Act::Over && m.kind & 8 != 0 && self.doll.is_none() && self.bones[17].0.2.len() > 0.5 { let q = behind(now[17].0, now[17].1); now[17].0 = q; self.bones[17] = doll::unstand(&now, place, face)[17]; }
+        let _ = shown; let v = match &self.seen { Some(o) if dt > 1e-4 => std::array::from_fn(|k| { let v = (now[k].1 - o.s[k].1) * (1.0 / dt); if v.len() > 14.0 { v * (14.0 / v.len()) } else { v } }), _ => [v3(m.v.x, -m.v.y, 0.0); 18] }; self.seen = Some(Seen { s: now, v, act: m.act, p: place });
+    }
+    pub fn doll(&self) -> Option<&Doll> { self.doll.as_deref() }
     fn half(&mut self, m: &Skater, place: V2, face: f32, puck: Option<V3>, k: f32, dt: f32, z: &Size, j: &Joints) {
         if !self.right { self.work(m, place, face, puck, k, dt, z, j); return; }
         let over = |v: V2| v2(v.x, -v.y); let mut q = m.clone(); q.p = over(m.p); q.v = over(m.v); q.from = over(m.from); q.spot = over(m.spot); q.face = -m.face; q.drive = -m.drive; q.turning = -m.turning; q.side = -m.side; q.screen = -m.screen;
@@ -75,7 +123,7 @@ impl Body {
         // the beat of the game, seen between its ticks
         let gap = m.beat - self.beat; self.beat = if gap.abs() > 0.4 { m.beat } else { slow(self.beat, m.beat, 0.03) };
         if m.act != self.act { if m.act == Act::Stop { self.stop = if m.turning.abs() > 0.4 { -m.turning.signum() } else if self.side < 0.0 { -1.0 } else { 1.0 }; } self.act = m.act; }
-        let t = m.t as f32 + k; self.slide = slow(self.slide, m.v.dot(l), 0.06); if (m.role == 0) != self.guard { self.guard = m.role == 0; self.shaft = if self.guard { 0.80 } else { SHAFT }; } let aim = if self.guard { self.tend(m, t, m.v.dot(f)) } else { self.aim(m, t, self.acc.dot(l), self.acc.dot(f), pace) }; let aim = if m.team < 2 && m.role != 0 && puck.is_none() && matches!(m.act, Act::Bench | Act::Vault { out: false }) { climb::beside(aim, &self.pose, place, f, l) } else { aim }; let lift = self.whole.2; let (was, mut now) = (self.whole, moves::whole(m, t));
+        let t = m.t as f32 + k; self.slide = slow(self.slide, m.v.dot(l), 0.06); if (m.role == 0) != self.guard { self.guard = m.role == 0; self.shaft = if self.guard { 0.80 } else { SHAFT }; } let aim = if self.guard { self.tend(m, t, m.v.dot(f)) } else { self.aim(m, t, self.acc.dot(l), self.acc.dot(f), pace) }; let aim = if m.team < 2 && m.role != 0 && puck.is_none() && (matches!(m.act, Act::Bench | Act::Vault { out: false }) || m.act == Act::Over && m.kind & 8 != 0) { climb::beside(aim, &self.pose, place, f, l) } else { aim }; let lift = self.whole.2; let (was, mut now) = (self.whole, moves::whole(m, t));
         // a turn that was cut short is brought to its end quickly, not all at once
         let fade = (-dt / 0.09).exp(); self.rest = (self.rest.0 * fade, self.rest.1 * fade); if wrap(now.0 + self.rest.0 - was.0).abs() > 0.7 { self.rest.0 = wrap(was.0 - now.0) * fade; } if wrap(now.1 + self.rest.1 - was.1).abs() > 0.7 { self.rest.1 = wrap(was.1 - now.1) * fade; } now.0 += self.rest.0; now.1 += self.rest.1; self.whole = now; if matches!(m.act, Act::Boxed | Act::Bench | Act::Vault { .. } | Act::Over) && self.sat != matches!(m.act, Act::Boxed | Act::Bench | Act::Over) { climb::lift(&mut self.pose, lift - self.whole.2); } self.sat = matches!(m.act, Act::Boxed | Act::Bench | Act::Over); let off = m.kit & 1 != 0; self.bare = m.act == Act::Cup || m.team > 1 || off; if (m.team > 1 || off) != self.free { self.free = !self.free; if off || !self.free { for i in [BX, BY, BZ] { self.pose[i] = if self.free { 0.0 } else { READY[i] }; self.speed[i] = 0.0; } } }
         let w = match m.act { Act::Shot | Act::Pass => 42.0, Act::Wind | Act::Burst | Act::Poke | Act::Flip => 30.0, Act::Down { .. } | Act::Hurt { .. } => 26.0, Act::Reel | Act::Boards | Act::Heels | Act::Over | Act::Hit(_) | Act::Recoil => 32.0, Act::Vault { out } => 22.0 + 36.0 * if out && t >= climb::UP as f32 { 1.0 } else { ease(t / 14.0) }, Act::Swat | Act::Draw => 40.0, Act::Sign(_) | Act::Give => 17.0, Act::Fight(b) => match b { Jab | Hook | Cross | Upper | Low | Pound | Hurt(_) => 44.0, crate::fight::Blow::Block | Duck | Shove => 38.0, Floor | Pin => 26.0, Proud => 16.0, _ => 26.0 }, Act::Save(Dive | Stack(_)) => 26.0, Act::Save(_) => 36.0, _ => 24.0 };
@@ -305,4 +353,5 @@ fn sitting() -> Pose { let mut p = with(&lying(true), &[(HZ, 0.21), (HL, -0.35),
 fn propped() -> Pose { let mut p = with(&lying(false), &[(HZ, 0.34), (HY, 0.10), (HL, 1.1), (CL, 1.05), (NL, 0.30), (TX, -0.36), (TY, -0.62), (TZ, 0.30), (BX, -0.4), (BY, -1.95), (FX, 0.36), (FY, -0.55), (FZ, 0.13)]); foot(&mut p, LF, [0.24, 0.55, 0.10, 1.2, 0.0, 0.1]); foot(&mut p, RF, [-0.24, 0.55, 0.10, 1.2, 0.0, -0.1]); p }
 fn kneeling() -> Pose { let mut p = with(&READY, &[(HY, 0.10), (HZ, 0.42), (HL, 0.42), (CL, 0.70), (NL, 0.12), (TX, -0.26), (TY, -0.42), (TZ, 0.72), (BX, 0.2), (BY, -1.35), (GR, 0.0), (FX, 0.34), (FY, -0.42), (FZ, 0.50)]); foot(&mut p, LF, [0.23, -0.22, 0.0, 0.0, 0.0, 0.1]); foot(&mut p, RF, [-0.20, 0.40, 0.08, 1.1, 0.0, -0.1]); p }
 fn half_up() -> Pose { let mut p = with(&kneeling(), &[(HZ, 0.52), (CL, 0.86), (GR, 1.0)]); foot(&mut p, RF, [-0.24, 0.20, 0.02, 0.4, 0.0, -0.1]); p }
+fn falls(a: Act) -> bool { matches!(a, Act::Down { .. } | Act::Boards | Act::Heels | Act::Over | Act::Hurt { .. }) }
 pub fn turned(face: f32) -> f32 { FRAC_PI_2 - face }

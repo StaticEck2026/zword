@@ -63,6 +63,8 @@ pub struct Skater {
     pub fresh: u16,
     /// where he keeps the puck, turned away from straight ahead; how long the button is down that lifts it or, held, puts his body before it
     pub screen: f32, pub press: u8,
+    /// knocked over: how the blow went, whether it took his legs away, whether the body falls by itself (doll.rs)
+    pub blow: V2, pub low: bool, pub limp: bool,
     /// what he has thrown away: 1 the stick, 2 and 4 the gloves; how far the jersey is over his head; how badly off he is
     pub kit: u8, pub hood: f32, pub gone: f32,
 }
@@ -87,6 +89,8 @@ pub struct Game {
     pub watch: bool,
     /// where the picture is taken from during a fight: nobody gets in its way
     pub eye: Option<V2>,
+    /// whoever is knocked over falls by himself (doll.rs)
+    pub dolls: bool,
 }
 /// faster than this nobody takes it on his stick: it comes off it
 pub const HARD: f32 = 24.0;
@@ -96,7 +100,7 @@ fn stance() -> &'static Limbs { static S: std::sync::OnceLock<Limbs> = std::sync
 pub fn reach(s: &Skater) -> V2 { s.p + V2::turned(s.face) * 1.34 + V2::turned(s.face).left() * (0.26 * s.side) }
 impl Skater {
     pub fn new(team: u8, p: V2, face: f32, card: Card) -> Skater {
-        Skater { team, way: if team == 0 { 1.0 } else { -1.0 }, card, p, v: v2(0.0, 0.0), face, was: (p, face), act: Act::Free, t: 0, back: false, push: 0.0, turning: 0.0, wind: 0, letgo: false, spot: v2(0.0, 0.0), breath: 1.0, rest: 0, armed: 0, pad: Pad::default(), before: 0, beat: 0.0, side: card.hand(), flash: 0.0, drive: face, role: 4, own: 4, banned: false, guard: Guard::default(), kind: 0, line: 0, known: false, shift: 0, leaving: false, hand: false, wobble: false, safe: 0, fresh: 0, screen: 0.0, press: 0, from: p, kit: 0, hood: 0.0, gone: 0.0 }
+        Skater { blow: v2(0.0, 0.0), low: false, limp: false, team, way: if team == 0 { 1.0 } else { -1.0 }, card, p, v: v2(0.0, 0.0), face, was: (p, face), act: Act::Free, t: 0, back: false, push: 0.0, turning: 0.0, wind: 0, letgo: false, spot: v2(0.0, 0.0), breath: 1.0, rest: 0, armed: 0, pad: Pad::default(), before: 0, beat: 0.0, side: card.hand(), flash: 0.0, drive: face, role: 4, own: 4, banned: false, guard: Guard::default(), kind: 0, line: 0, known: false, shift: 0, leaving: false, hand: false, wobble: false, safe: 0, fresh: 0, screen: 0.0, press: 0, from: p, kit: 0, hood: 0.0, gone: 0.0 }
     }
     /// the next one of this place comes on
     pub fn relieve(&mut self) { self.line ^= 1; self.shift = 0; self.breath = 1.0; if self.known { self.card = player(self.team, self.own, self.line).card(self.own == 0); self.side = self.card.hand(); } }
@@ -126,7 +130,7 @@ impl Game {
         } let both = n > 0 && m > 0; Game::with(men, both)
     }
     fn with(men: Vec<Skater>, full: bool) -> Game {
-        let mut g = Game { men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), turn_was: M3::default(), limbs: vec![], holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, saves: [0, 0], mood: 0, time: Time::default(), law: Law::default(), official: Skater::new(2, v2(0.0, 6.0), 0.0, REFEREE), seats: [[3, 0, 1, 2, 4, 5]; 2], walk: 0, carry: false, watch: false, eye: None };
+        let mut g = Game { dolls: false, men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), turn_was: M3::default(), limbs: vec![], holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, saves: [0, 0], mood: 0, time: Time::default(), law: Law::default(), official: Skater::new(2, v2(0.0, 6.0), 0.0, REFEREE), seats: [[3, 0, 1, 2, 4, 5]; 2], walk: 0, carry: false, watch: false, eye: None };
         for m in g.men.iter_mut() { m.own = m.role; } g.official.role = 8; g.official.own = 8; g.drop_puck(); g
     }
     /// where a side attacks: 1 or -1
@@ -298,6 +302,7 @@ impl Game {
                 }
             }
             Act::Down { .. } | Act::Heels | Act::Hurt { .. } => { brake = 5.0; }
+            Act::Boards if m.limp => { brake = 5.0; }
             Act::Boards => { brake = 30.0; let (d, inw) = wall(m.p); if d > 0.60 { m.p += inw * -((d - 0.60) * 0.3); } let to = if m.kind & 2 == 0 { (-inw).angle() } else { inw.angle() }; m.face += wrap(to - m.face) * 0.35; }
             _ => { if m.act == Act::Reel { brake = 2.0; } }
         }
@@ -335,9 +340,9 @@ impl Game {
         } }
         for m in self.men.iter_mut().filter(|m| !m.outside()) { let (d, inw) = wall(m.p); if d < 0.52 { m.p += inw * (0.52 - d); } } // nobody is squeezed through the boards
     }
-    fn knock(&mut self, i: usize, dir: V2, hard: f32) {
+    pub fn knock(&mut self, i: usize, dir: V2, hard: f32) {
         if self.holder == Some(i) { self.loose(i, dir * 3.0); }
-        let m = &mut self.men[i]; let back = dir.dot(V2::turned(m.face)) < 0.0; m.v += dir * (hard * 0.25); m.go(Act::Down { back }); m.push = 0.0; self.how_he_falls(i, dir, hard); if i == self.you { self.aim = None; } self.say(Tell::Fall, hard, i);
+        let m = &mut self.men[i]; let back = dir.dot(V2::turned(m.face)) < 0.0; m.blow = dir * hard; m.low = false; m.v += dir * (hard * 0.25); m.go(Act::Down { back }); m.push = 0.0; self.how_he_falls(i, dir, hard); if i == self.you { self.aim = None; } self.say(Tell::Fall, hard, i);
     }
     pub fn loose(&mut self, i: usize, push: V2) { let v = self.men[i].v * 0.6 + push + v2(self.dice.both(), self.dice.both()) * 1.6; self.puck.send(v3(v.x, 0.0, v.y), 6.0 * self.dice.both()); self.gone(i); self.men[i].rest = 30; let (a, b) = (self.dice.next(), self.dice.next()); if a < 0.30 * self.puck.temper.wild { self.puck.hop(0.5 + 1.4 * b, 5.0 + 14.0 * b); } }
     // ---------------------------------------------------------------- the puck
