@@ -19,3 +19,11 @@ for r,q in((.47,(0xf2,0xf5,0xfa)),(.435,(0x15,0x1a,0x2a)),(.40,(0xf2,0xf5,0xfa))
 d.ellipse((c-.29*n,c+.05*n,c+.29*n,c+.27*n),fill=(0x15,0x1a,0x2a));d.rectangle((c-.29*n,c+.06*n,c+.29*n,c+.16*n),fill=(0x15,0x1a,0x2a));d.ellipse((c-.29*n,c-.05*n,c+.29*n,c+.17*n),fill=(0x3a,0x42,0x5c))
 d.polygon([(c+x*n,c+y*n) for x,y in((.10,-.36),(-.17,.02),(-.02,.02),(-.10,.30),(.18,-.08),(.02,-.08))],fill=(0xc2,0x1f,0x30),outline=(0xf2,0xf5,0xfa),width=int(.012*n))
 C=Image.new("RGBA",(1024,512));k=Image.new("L",(2048,2048),0);ImageDraw.Draw(k).ellipse((2048*.03,)*2+(2048*.97,)*2,fill=255);k=k.resize((512,512),1);A.putalpha(k);B=B.resize((512,512),1);B.putalpha(k);C.paste(A,(0,0));C.paste(B,(512,0));C.save("app/crests.png",optimize=True)
+# the letters of the names: A to Z, - ' . in 8 x 4 fields, narrow
+q=open("letters.py").read();T={};exec(q[q.index("D={"):q.index("def alphabet")],{},T);T=T["D"];a,b=44,64;k=4;S=Image.new("L",(a*8*k,b*4*k),0);d=ImageDraw.Draw(S)
+for n,c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ-'."):
+    P=T[c];wd=max(p[0] for l in P for p in l);x0=(n%8*a+a/2)*k-wd*7.0*k/2;y0=(n//8*b+b/2)*k-3*8.0*k;r=3.6*k;e=r*.42
+    for l in P:
+        l=[(x0+x*7.0*k,y0+y*8.0*k) for x,y in l];d.line(l,255,int(r*2),joint="curve")
+        for x,y in l:d.polygon([(x-r,y-e),(x-e,y-r),(x+e,y-r),(x+r,y-e),(x+r,y+e),(x+e,y+r),(x-e,y+r),(x-r,y+e)],255)
+S.resize((a*8,b*4),1).save("app/abc.png",optimize=True)

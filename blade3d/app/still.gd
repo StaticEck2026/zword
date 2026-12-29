@@ -56,7 +56,9 @@ func _initialize() -> void:
 				await wait(4); print(do_, " ", q[5], " ", r.act(who), " ", r.place(who).origin, " puck ", r.puck().origin, " drawing ", r.drawing(), " paused ", r.paused()); var o_: Vector3 = r.place(who).origin; main.looking = true; main.tour = false; main.pos = o_ + (Vector3(-3.6 * signf(o_.x), 2.3, -3.6 * signf(o_.z)) if do_ == "ref" else Vector3(3.2, 2.6, -4.2)); var d_: Vector3 = (o_ + Vector3(0, 0.8, 0) - main.pos).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = 48.0; await wait(6)
 			"skate": await wait(int(q[5])); play.paused = true
 			"near": # man number n from the front
-				var u: Transform3D = r.place(int(q[5])); var e_ := u * Vector3(0.5, 1.5, 3.4); main.looking = true; main.tour = false; main.pos = e_; var d_: Vector3 = (u * Vector3(0, 0.75, 0.5) - e_).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = 42.0; await wait(6)
+				var u: Transform3D = r.place(int(q[5])); var e_ := u * Vector3(0.5, 1.5, 3.4); main.looking = true; main.tour = false; main.pos = e_; var d_: Vector3 = (u * Vector3(0, 0.75, 0.5) - e_).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = float(q[6]) if q.size() > 6 else 42.0
+				if q.size() > 7: var k_ := float(q[7]); e_ = u * (Basis(Vector3.UP, deg_to_rad(k_)) * Vector3(0.0, 1.45, 3.3)); main.pos = e_; d_ = (u * Vector3(0, float(q[8]), 0.1) - e_).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y)
+				await wait(6)
 			"teams": hud.open(true); hud.page = "teams"; hud.team_ = int(q[5]) / 100; hud.line = int(q[5]) % 100
 			"lab":
 				hud.lab.open(true); hud.lab.page = int(q[5]); hud.set_.touch = 0

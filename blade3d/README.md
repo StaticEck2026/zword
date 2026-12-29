@@ -117,6 +117,9 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
   `suit.py` and `cloth.py` cut jersey, trousers and socks and let them hang on the body as real cloth in Blender; `gear.py` makes helmet, gloves, boots, laces and
   steel, `sticks.py` the sticks. `wear.py player` puts it all together in three finenesses with colour numbers, openness and bones (`app/skater.bin`);
   `crew.py` is the same for the others: `wear.py referee`, `keeper`, `driver`. `fists.py` makes the bare hands (`app/fists.bin`).
+  `guard.py` is the goalkeeper's kit: mask with a cat-eye cage and a clear throat guard, trapper with a laced web, blocker, leg pads. The equipment was modelled
+  after looking at photographs of real kit; none of them is in here. Visor and throat guard are a clear mesh of their own (`app/visor.gdshader`), the name on a
+  man's back is set from the letters in `app/abc.png` (`shirts.py`).
   Height, weight, skin, hair and beard differ from player to player (`app/men.gd`).
 * `marks.py` and `shirts.py` draw numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.

@@ -60,7 +60,7 @@ impl Body {
     /// Whoever has his blade on the right is worked out as seen in a mirror, and what comes out is turned over again
     /// what the puck can run into, seen from him: to his left, up, ahead; `was`: a moment ago, for how fast the blade moves
     pub fn limbs(&self, was: Option<(&Limbs, f32)>) -> Limbs {
-        let b = &self.bones; let o = |k: usize, q: V3| { let v = b[k].1 + b[k].0 * q; v3(v.x, v.z, -v.y) }; let z = v3(0.0, 0.0, 0.0); let s = SHAFT; use crate::puck::Touch::*;
+        let b = &self.bones; let o = |k: usize, q: V3| { let v = b[k].1 + b[k].0 * q; v3(v.x, v.z, -v.y) }; let z = v3(0.0, 0.0, 0.0); let s = self.shaft; use crate::puck::Touch::*;
         let gone = b[17].0.2.len() < 0.5; let mut l: Limbs = [(Blade, o(17, v3(0.0, 0.0, -s)), o(17, v3(0.0, -0.20, -s - 0.19)), 0.018, z), (Skate, o(13, v3(0.0, 0.07, -0.04)), o(13, v3(0.0, -0.17, -0.04)), 0.045, z), (Skate, o(16, v3(0.0, 0.07, -0.04)), o(16, v3(0.0, -0.17, -0.04)), 0.045, z), (Leg, o(13, z), o(12, z), 0.070, z), (Leg, o(16, z), o(15, z), 0.070, z), (Leg, o(12, z), o(11, z), 0.095, z), (Leg, o(15, z), o(14, z), 0.095, z), (Trunk, o(0, z), o(3, z), 0.19, z)];
         if gone { l[0].1.y = 9.0; l[0].2.y = 9.0; } if let Some((w, dt)) = was && dt > 1e-4 { for k in 0..8 { let d = ((l[k].1 - w[k].1) + (l[k].2 - w[k].2)) * (0.5 / dt); let n = d.len(); l[k].4 = if n > 14.0 { d * (14.0 / n) } else { d }; } } l
     }
@@ -217,7 +217,7 @@ impl Body {
     /// a goalkeeper: his hands are where the game says, the rest of him goes with them
     fn tend(&self, m: &Skater, t: f32, ahead: f32) -> Pose {
         let g = &m.guard; let calm = (self.time * 2.1).sin(); let (gx, gz, bx, bz) = (g.glove.x, g.glove.y, g.block.x, g.block.y);
-        let mut q = with(&READY, &[(HY, 0.17), (HZ, 0.575 + 0.006 * calm), (HL, 0.42), (HW, 0.0), (CL, 0.62 + 0.012 * calm), (CR, 0.0), (CW, 0.0), (NL, 0.02), (NW, 0.0), (TX, bx + 0.04), (TY, -0.40), (TZ, bz.max(0.30)), (BX, -0.04 + 0.03 * calm), (BY, -1.06), (GR, 0.0), (FX, gx - 0.02), (FY, -0.40), (FZ, gz)]);
+        let mut q = with(&READY, &[(HY, 0.17), (HZ, 0.575 + 0.006 * calm), (HL, 0.42), (HW, 0.0), (CL, 0.62 + 0.012 * calm), (CR, 0.0), (CW, 0.0), (NL, 0.02), (NW, 0.0), (TX, bx + 0.04), (TY, -0.40), (TZ, bz.max(0.30)), (BX, -0.04 + 0.03 * calm), (BY, -1.06), (GR, 0.0), (FX, gx - 0.02), (FY, -0.46), (FZ, gz)]);
         // shuffling: one skate opens, the other follows; long ways are pushed
         let v = self.slide; let k = (v.abs() / 2.0).min(1.0); let e: f32 = if v >= 0.0 { 1.0 } else { -1.0 }; let w = (self.beat * TAU).sin(); let (wide, lift) = (0.31 + 0.07 * w * k, 0.05 * k * (self.beat * TAU).cos().max(0.0)); let on = (ahead / 5.0).clamp(-1.0, 1.0);
         foot(&mut q, LF, [wide + 0.05 * e.max(0.0) * k, -0.02 - 0.22 * w * on, if e > 0.0 { lift } else { 0.0 }, 0.0, 0.0, 0.20 + 0.45 * k * e.max(0.0)]); foot(&mut q, RF, [-wide - 0.05 * (-e).max(0.0) * k, -0.02 + 0.22 * w * on, if e < 0.0 { lift } else { 0.0 }, 0.0, 0.0, -0.20 - 0.45 * k * (-e).max(0.0)]); q[HX] += 0.05 * v.clamp(-1.0, 1.0); q[HR] -= 0.05 * e * k;
@@ -250,6 +250,8 @@ impl Body {
             q = between(&q, &p, r);
         } else if m.act == Act::Hold { for (i, v) in [(HZ, 0.67), (HY, 0.10), (HL, 0.16), (CL, 0.28), (CW, 0.06), (NL, 0.05), (NW, 0.35 * (self.time * 1.3).sin()), (FY, -0.40)] { q[i] = v; } }
         else if m.act == Act::Pass { q = keys(t, &[(0.0, with(&q, &[(BX, 0.30), (BY, -1.00), (CW, 0.35), (TX, -0.22), (TY, -0.48)])), (6.0, with(&q, &[(BX, -0.20), (BY, -1.15), (CW, -0.20), (TX, -0.34), (TY, -0.52)])), (12.0, with(&q, &[(BX, -0.55), (BY, -1.05), (BZ, 0.15), (CW, -0.38)])), (24.0, q)]); }
+        // his stick lies flat on the ice across his skates, its broad side to the puck, unless he pokes, passes or throws himself with it
+        if !matches!(m.act, Act::Save(Stick(_) | Dive | Lunge(_) | Stack(_)) | Act::Pass | Act::Draw) { q[BX] = q[TX] + 0.63; q[BY] = q[TY] - 0.23; }
         q
     }
     /// The poses are told for a short man with long shoulders (hips at 0.80, shoulders 0.535 above them and 0.305 to the side). Here the hips go up as
@@ -299,11 +301,11 @@ impl Body {
     fn arms(&mut self, z: &Size, j: &Joints) {
         if self.free { self.both(z, j); return; }
         let p = self.pose; let shaft = self.shaft; let guard = self.guard; let at = &j.at; let b = &mut self.bones; let cr = b[2].0; let g = z.glove; let grip = 0.085 * g.powf(0.4); let blade = v3(p[BX], p[BY], p[BZ]); let mut guide = v3(p[TX], mix(p[TY], p[TY].max(p[BY] + 0.85), self.hold), p[TZ]); let sh = [cr * (at[5] - at[2]) + b[2].1, cr * (at[8] - at[2]) + b[2].1]; let reach = (z.arm.0 + z.arm.1) * 0.985 + 0.040 * g;
-        guide.z += (b[0].1.z - p[HZ]).min(0.0);
+        guide.z += (b[0].1.z - p[HZ]).min(0.0); if guard { guide.z -= (guide.z - 0.012 - blade.z - 0.80 * shaft).clamp(0.0, 0.10); }
         // not into his own ribs: the upper hand keeps clear of the shoulder it hangs from
         { let d = guide - sh[1]; let (n, near) = (d.len(), 0.40); if n < near { guide += (d.unit() * 0.4 + cr * v3(-0.25, -0.75, -0.55)).unit() * (near - n); } }
         let place = |guide: V3| -> (V3, V3, V3) {
-            let to = v2(blade.x - guide.x, blade.y - guide.y); let to = to + v2(0.0, -1.5) * (0.7 - to.len()).max(0.0); let h = if to.len() < 0.02 { v2(0.0, -1.0) } else { to.unit() }; let sn = ((guide.z - 0.012 - blade.z) / shaft).clamp(-0.97, 0.97); let c = (1.0 - sn * sn).sqrt(); let h = v3(h.x, h.y, 0.0); let s = h * c - v3(0.0, 0.0, sn);
+            let to = v2(blade.x - guide.x, blade.y - guide.y); let to = if guard && to.len() > 0.3 { to } else { to + v2(0.0, -1.5) * (0.7 - to.len()).max(0.0) }; let h = if to.len() < 0.02 { v2(0.0, -1.0) } else { to.unit() }; let sn = ((guide.z - 0.012 - blade.z) / shaft).clamp(-0.97, 0.97); let c = (1.0 - sn * sn).sqrt(); let h = v3(h.x, h.y, 0.0); let s = h * c - v3(0.0, 0.0, sn);
             (v3(blade.x - h.x * (0.19 + c * shaft), blade.y - h.y * (0.19 + c * shaft), guide.z), s, h)
         };
         let (mut top, mut s, mut h) = place(guide); let mut kept = blade; let mut low = p[LOW];

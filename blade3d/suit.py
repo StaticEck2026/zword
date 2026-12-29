@@ -26,15 +26,16 @@ def pads(P):
     Q=fold(P);t=.010+.026*near(Q,sh+V(.028,.0,.022),V(.075,.11,.065))+.010*near(Q,sh+V(-.05,.0,.05),V(.07,.12,.05))+.015*near(Q,V(.085,-.13,sh[2]-.11),V(.10,.09,.09))+.014*near(Q,V(.08,.10,sh[2]-.10),V(.11,.09,.13))+.022*near(Q,el+V(0,.02,0),V(.06,.06,.065))+.012*near(Q,sh+ud*.13,V(.06,.07,.07))
     d=bare(P,True)-t;d=np.maximum(d,Q[:,2]-1.56);d=np.maximum(d,1.12-Q[:,2]);d=np.maximum(d,(Q-wr)@fd+.105);return d
 # ------------------------------------------------ pants: a stiff shell with thigh, hip and tail pads
-low=kn+(th-kn)*.17
+low=kn+(th-kn)*.035
 def pants(P):
-    Q=fold(P);b=bare(P,True);d=tower(Q,[(.93,.186,.142,.012),(1.03,.186,.142,.014),(1.10,.170,.126,.006),(1.17,.158,.116,.004)],2.7);a=cone(Q,th+V(.008,-.004,-.02),low+V(.006,-.004,0),.116,.092,(X,.96))
-    m=th*.40+low*.60;a=melt(a,box(Q,m+V(.012,-.094,.0),V(.054,.022,.125),.014,turn(X,.19)),.02);a=melt(a,box(Q,m+V(.098,-.004,.045),V(.020,.058,.115),.014,turn(Y,-.05)),.02);d=melt(d,a,.045)
+    Q=fold(P);b=bare(P,True);d=tower(Q,[(.93,.184,.140,.012),(1.03,.184,.140,.014),(1.10,.170,.126,.006),(1.17,.158,.116,.004)],2.7);a=cone(Q,th+V(.008,-.002,-.02),low+V(.008,.004,-.01),.114,.104,(X,.98))
+    m=th*.36+low*.64;F=np.stack([X,unit(np.cross(td,X)),td]);a=melt(a,box(Q,m+V(.010,-.088,.0),V(.066,.026,.150),.016,F),.016);a=melt(a,box(Q,m+V(.092,.004,.030),V(.026,.066,.140),.016,F),.016);d=melt(d,a,.045)
     d=np.minimum(d,b-.022);d=np.maximum(d,(Q-low)@td-.03);return np.maximum(d,Q[:,2]-1.165)
 # ------------------------------------------------ sock over the shin pad and the knee cap
 def shin(P):
-    Q=fold(P);top=kn+(th-kn)*.30;d=np.maximum(bare(P,True)-.007,-(Q-top)@-td*0-1)
-    d=melt(d,box(Q,kn*.54+an*.46+V(.0,-.026,.02),V(.036,.032,.135),.014,turn(X,-.20)),.018);d=melt(d,egg(Q,kn+V(0,-.030,.004),V(.054,.040,.062)),.02);return d
+    Q=fold(P);d=bare(P,True)-.007;F=np.stack([unit(np.cross(Y,-ld)),unit(np.cross(-ld,np.cross(Y,-ld))),-ld]);c=kn*.52+an*.48+V(0,-.030,.010)
+    B=(Q-c)@F.T;w=.050-.016*step(.02,-.16,B[:,2]);d=melt(d,box(np.c_[B[:,0]/w*.05,B[:,1]+2.2*B[:,0]**2-.0,B[:,2]],(0,0,0),(.050,.028,.170),.014),.010)
+    d=melt(d,egg(Q,kn+V(0,-.034,-.002),V(.064,.044,.070)),.010);d=melt(d,box(Q,kn+V(.056,-.006,.0),V(.016,.034,.050),.012),.014);return melt(d,box(Q,kn+V(-.054,-.006,.0),V(.012,.034,.050),.010),.014)
 def sock(P):Q=fold(P);d=shin(P)-.004;top=kn+(th-kn)*.32;d=np.maximum(d,(top-Q)@td);return np.maximum(d,(Q-an)@ld+.070)
 # ------------------------------------------------ jersey
 HEM=.915;end=wr-fd*.074;NK=J["neck"]
@@ -72,7 +73,7 @@ if __name__=="__main__":
             u=solid(lambda P:np.minimum(pants(P)+.006,bare(P)-.006),.012,(-.4,-.35,.5),(.4,.35,1.25));q=np.maximum(step(1.10,1.13,v[:,2]),step(-.05,-.02,(fold(v)-low)@td));w=cloth.hang(v,f,[u],q,grow=.018,steps=18,stiff=30,bending=6.,log=n);put(n,v,w,f)
         if n=="sock":
             v,f=cloth.even(lambda P:np.maximum(sock(P),-P[:,0]),(.02,-.24,.12),(.30,.20,.82),.0095,[(an-ld*.088,ld,None),(kn+(th-kn)*.315,-td,None)])
-            u=solid(lambda P:np.maximum(shin(P),-P[:,0]),.010,(.0,-.26,.05),(.32,.2,.9));a,b=(v-an)@ld,(v-kn)@td;q=np.maximum(step(-.115,-.094,a),step(-.09,-.115,b));w=cloth.hang(v,f,[u],q,grow=.035,steps=26,stiff=18,bending=.35,log=n);put(n,v,w,f)
+            u=solid(lambda P:np.maximum(shin(P),-P[:,0]),.010,(.0,-.26,.05),(.32,.2,.9));a,b=(v-an)@ld,(v-kn)@td;q=np.maximum(step(-.115,-.094,a),step(-.09,-.115,b));w=cloth.hang(v,f,[u],q,grow=.016,steps=22,stiff=26,bending=.30,log=n);put(n,v,w,f)
         if n=="shirt":
             cuts=[(cuff,fd,lambda C:armside(C)),(cuff*MIR,fd*MIR,lambda C:armside(C*MIR)),(V(0,0,SHEM),-Z,lambda C:abs(C[:,0])<.28),(None,SHOLE,None)];v,f=cloth.even(shirt,(-.64,-.40,.88),(.64,.28,1.62),.0112,cuts);u=solid(lambda P:np.minimum(bare(P,True)-.004,trousers(P)+.004),.012);Q=fold(v);c=(Q-cuff)@fd;q=np.maximum(step(-.030,-.014,c)*(armside(Q)|(c>-.05)&(Q[:,0]>.4)),np.maximum(step(.014,.004,SHOLE(v)),0))
             w=cloth.hang(v,f,[u],q,grow=.07,steps=int(os.environ.get("STEPS",46)),stiff=12,bending=.03,mass=.25,air=2.,log=n);put(n,v,w,f)

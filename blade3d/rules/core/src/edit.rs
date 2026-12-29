@@ -112,14 +112,15 @@ impl Stage {
         }
         self.frame = frame; self.tick(j);
     }
-    fn points(b: &[(M3, V3); 18]) -> [Option<V3>; POINTS] { let o = |k: usize, x: f32, y: f32, z: f32| Some(b[k].1 + b[k].0 * v3(x, y, z)); [o(4, 0.0, -0.02, 0.12), o(2, 0.0, -0.10, 0.17), o(0, 0.0, -0.02, 0.0), o(7, 0.0, 0.0, 0.0), o(10, 0.0, 0.0, 0.0), if b[17].0.2.len() < 0.5 { None } else { o(17, 0.0, -0.10, -SHAFT * if (b[17].0.2.len() - 1.0).abs() < 0.5 { 1.0 } else { 0.0 }) }, o(13, 0.0, -0.05, -0.03), o(16, 0.0, -0.05, -0.03)] }
+    fn points(b: &[(M3, V3); 18], long: f32) -> [Option<V3>; POINTS] { let o = |k: usize, x: f32, y: f32, z: f32| Some(b[k].1 + b[k].0 * v3(x, y, z)); [o(4, 0.0, -0.02, 0.12), o(2, 0.0, -0.10, 0.17), o(0, 0.0, -0.02, 0.0), o(7, 0.0, 0.0, 0.0), o(10, 0.0, 0.0, 0.0), if b[17].0.2.len() < 0.5 { None } else { o(17, 0.0, -0.10, -long * if (b[17].0.2.len() - 1.0).abs() < 0.5 { 1.0 } else { 0.0 }) }, o(13, 0.0, -0.05, -0.03), o(16, 0.0, -0.05, -0.03)] }
     pub fn man(&self) -> &Skater { &self.m }
-    pub fn handles(&self) -> [Option<V3>; POINTS] { Self::points(&self.body.bones) }
+    pub fn handles(&self) -> [Option<V3>; POINTS] { Self::points(&self.body.bones, self.long()) }
+    fn long(&self) -> f32 { if self.m.role == 0 { 0.80 } else { SHAFT } }
     /// which numbers of the pose a point is moved by
     pub fn moves(&self, point: usize) -> Vec<usize> { let bare = self.m.kit & 1 != 0 || self.m.team > 1; match point { 0 => vec![9, 10], 1 => vec![6, 7], 2 => vec![0, 1, 2], 3 => if bare || self.body.pose[30] < 0.5 || self.m.act == Act::Cup { vec![31, 32, 33] } else { vec![34] }, 4 => vec![24, 25, 26], 5 => if bare { vec![] } else { vec![27, 28, 29] }, 6 => vec![12, 13, 14], _ => vec![18, 19, 20] } }
     /// a point was pulled this far: which way its numbers have to go, found by trying
     pub fn pull(&self, point: usize, d: V3, j: &Joints) -> Pose {
-        let mut o = [0.0; N]; let base = at(self.slot, self.frame as f32); let w = self.moves(point); let see = |p: &Pose| Self::points(&self.body.probe(p, &MAN, j))[point]; let Some(p0) = see(&base) else { return o; };
+        let mut o = [0.0; N]; let base = at(self.slot, self.frame as f32); let w = self.moves(point); let see = |p: &Pose| Self::points(&self.body.probe(p, &MAN, j), self.long())[point]; let Some(p0) = see(&base) else { return o; };
         let e = 0.01; let col: Vec<V3> = w.iter().map(|i| { let mut q = base; q[*i] += e; see(&q).map_or(v3(0.0, 0.0, 0.0), |p| (p - p0) * (1.0 / e)) }).collect();
         // least squares with a little rest, by simple steps
         let mut x = vec![0.0f32; w.len()]; for _ in 0..60 { for i in 0..w.len() { let mut rest = d; for k in 0..w.len() { if k != i { rest = rest - col[k] * x[k]; } } x[i] = rest.dot(col[i]) / (col[i].dot(col[i]) + 0.004); } }

@@ -23,7 +23,7 @@ func piece(what: int, right: bool) -> ArrayMesh:
 		var o := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedInt32Array()]; var seen := {}
 		for i in range(0, t.size(), 3):
 			var all := true
-			for k in 3: var j := t[i + k]; var cls := int(c[j].r * 32.0 + 0.5); all = all and b[j * 4] == bone and (what == 1 or cls in [14, 15, 16])
+			for k in 3: var j := t[i + k]; var cls := int(c[j].r * 48.0 + 0.5); all = all and b[j * 4] == bone and (what == 1 or cls in [1, 14, 15, 16])
 			if not all: continue
 			for k in 3:
 				var j := t[i + k]
