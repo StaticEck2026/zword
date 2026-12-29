@@ -323,10 +323,13 @@ func ropes(dt: float, at: Vector3, v: Vector3, w: float) -> Array:
 	var ahead: Vector3 = Vector3(clampf(v.x, -15, 15) * 0.30, 0, clampf(v.z, -15, 15) * 0.16) * tune.v.ahead; var to: Vector3 = at + ahead * 0.5 + Vector3(-cos(a) * w * far, 0, -sin(a) * w * far); to.x = clampf(to.x, -35.0, 35.0); to.z = clampf(to.z, -14.5, 14.5); to.y = maxf(high, 4.6 if absf(to.x) > 28.5 or absf(to.z) > 11.8 else 2.6)
 	# heavy and soft, like something that hangs
 	var q: float = 2.1 * tune.v.quick; var n := maxi(1, ceili(dt * 120.0)); var h := dt / n
-	for i in n: cable[1] += ((to - cable[0]) * q * q - cable[1] * 2.0 * q) * h; cable[1] = cable[1].limit_length(17.0); cable[0] += cable[1] * h
+	for i in n: cable[1] += ((to - cable[0]) * q * q - cable[1] * 2.0 * q).limit_length(66.0) * h; cable[1] = cable[1].limit_length(17.0); cable[0] += cable[1] * h
 	var see: Vector3 = at + ahead + Vector3(0, 0.6, 0); see.x = clampf(see.x, -28.5, 28.5); var e: float = 6.5 * tune.v.quick
 	for i in n: cable[6] += ((see - cable[2]) * e * e - cable[6] * 2.0 * e) * h; cable[2] += cable[6] * h
-	var f: Vector3 = (cable[2] - cable[0]).normalized(); cable[5] = lerpf(cable[5], clampf(cable[1].dot(f.cross(Vector3.UP)) * -0.011, -0.11, 0.11), 1.0 - exp(-dt * 3.0)); return [cable[0], cable[2]]
+	# when it passes close over the play it does not whip round
+	var f: Vector3 = (cable[2] - cable[0]).normalized(); var long: float = cable[2].distance_to(cable[0]); if cable.size() > 7: var by: float = cable[7].angle_to(f); var most := 2.6 * dt; if by > most and by < 3.1: f = cable[7].slerp(f, most / by)
+	if cable.size() < 8: cable.append(f)
+	cable[7] = f; cable[5] = lerpf(cable[5], clampf(cable[1].dot(f.cross(Vector3.UP)) * -0.011, -0.11, 0.11), 1.0 - exp(-dt * 3.0)); return [cable[0], cable[0] + f * long]
 
 func close() -> bool: return closed > 0.55 and closed < 3.3 and r.paused() and not men.official.is_empty() and r.called().x > 4 and party < 0
 func on_ice(p: Vector3, gap: float) -> bool: var x := absf(p.x) - (30.48 - 8.53); var z := absf(p.z) - (12.95 - 8.53); return maxf(x, z) < 8.53 - gap and (x < 0.0 or z < 0.0 or Vector2(x, z).length() < 8.53 - gap)
