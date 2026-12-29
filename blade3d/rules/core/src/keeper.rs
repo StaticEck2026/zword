@@ -131,17 +131,22 @@ pub fn stop(g: &mut Game, i: usize, was: V3) {
         let k = (a.0 - front) / (a.0 - b.0); let (x, h) = (mix(a.1, b.1, k), mix(a.2, b.2, k)); if x.abs() > 1.6 { return; }
         let part = cover(m, x, h); // between the legs: open, but he closes them more often than not
         let part = if part.is_none() && x.abs() < 0.08 && h < 0.46 && g.dice.next() < 0.68 { Some(Part::Pads) } else { part }; // not seen in time, it slips past an arm or a skate now and then; never through the middle of him
-        let blind = m.guard.age < m.guard.late; let leak = 0.012 + if blind && (x.abs() > 0.17 || h < 0.4) { if g.quick { 0.16 } else { 0.07 } } else { 0.0 };
-        if let Some(p) = part && g.dice.next() > leak { let to = m.p + f * (front + 0.04) + l * x; g.puck.p = v3(to.x, h, to.y); saved(g, i, p, x, pace); } else { g.men[i].guard.past = g.shot + 1; } return;
+        let blind = m.guard.age < m.guard.late; let leak = if g.law.solo.is_some() { 0.06 } else { 0.020 } + if blind && (x.abs() > 0.17 || h < 0.4) { if g.quick { 0.16 } else { 0.07 } } else { 0.0 };
+        if let Some(p) = part && g.dice.next() > leak { let to = m.p + f * (front + 0.04) + l * x; g.puck.p = v3(to.x, h, to.y); saved(g, i, p, x, pace); } else { g.men[i].guard.past = g.shot + 1;
+            // mostly it only brushes him; now and then it squeezes through under him and trickles on: somebody may still get there first
+            if part.is_some() { let r = g.puck.luck.next(); let k = if g.puck.luck.next() < 0.24 { (4.0 + 5.0 * r) / pace.max(9.0) } else { 0.75 + 0.2 * r }; let turn = g.puck.luck.both() * if k < 0.7 { 0.28 } else { 0.05 }; let v = g.puck.pace(); let (s, c) = turn.sin_cos(); let up = g.puck.v.y * k; g.puck.v = v3((v.x * c - v.y * s) * k, up, (v.x * s + v.y * c) * k); if k < 0.7 { g.puck.hop(0.4 * r, 9.0 * r); } g.say(Tell::Save, pace * 0.35, i); } } return;
     }
     if b.0.hypot(b.1) < 0.36 && b.2 < 1.15 { let d = v2(b.0, b.1).unit(); let n = f * d.x + l * d.y; let to = m.p + n * 0.37; g.puck.p.x = to.x; g.puck.p.z = to.y; let v = g.puck.pace() - m.v; let into = -v.dot(n); if into > 0.0 { let v = g.puck.pace() + n * (into * 1.25); g.puck.v.x = v.x * 0.7; g.puck.v.z = v.y * 0.7; if into > 5.0 { g.say(Tell::Save, into, i); g.shot += 1; } } }
 }
 fn saved(g: &mut Game, i: usize, part: Part, x: f32, pace: f32) {
-    let m = &g.men[i]; let f = V2::turned(m.face); let l = f.left(); let e = if x.abs() < 0.12 { g.dice.both().signum() } else { x.signum() }; let r = g.dice.next(); let sure = 0.75 + 0.25 * m.guard.good; let v0 = g.men[i].v; g.saves[g.men[i].team as usize] += 1; let (r1, r2) = (g.dice.next(), g.dice.both());
+    let m = &g.men[i]; let f = V2::turned(m.face); let l = f.left(); let e = if x.abs() < 0.12 { g.dice.both().signum() } else { x.signum() }; let r = g.dice.next(); let sure = 0.75 + 0.25 * m.guard.good; let v0 = g.men[i].v; g.saves[g.men[i].team as usize] += 1; let (r1, r2, r3) = (g.dice.next(), g.dice.both(), g.dice.next());
     if matches!(part, Part::Glove) && r < sure * if pace < 34.0 { 0.95 } else { 0.75 } || matches!(part, Part::Body) && r < sure * if pace < 25.0 { 0.75 } else { 0.35 } || pace < 7.0 && r < 0.6 || matches!(m.act, Act::Save(Fly | Spread | Slide(_) | Dive | Paddle)) && pace < 22.0 && r < 0.30 { g.keep(i); return; }
-    // back into play: the pads send it aside, the blocker into the corner, the chest drops it before him
-    let (out, side, up) = match part { Part::Glove => (1.0, 0.8 * r2, 0.5), Part::Body => (1.2 + 1.5 * r1, 1.4 * r2, 0.0), Part::Pads => (2.2 + 0.10 * pace * r1, e * (1.0 + 0.16 * pace * r1), 0.0), Part::Blocker => (2.0, -(2.5 + 0.22 * pace * (0.5 + 0.5 * r1)), 1.5), Part::Stick => (1.0 + 0.05 * pace, e * (3.0 + 0.2 * pace * r1), 0.4) };
-    let v = f * out + l * side + v0 * 0.5; g.puck.v = v3(v.x, up, v.y); g.puck.spin = 12.0; g.to = None; g.shot += 1; g.quick = false; g.say(Tell::Save, pace, i); let gd = &mut g.men[i].guard; gd.past = 0;
+    // back into play: it comes off the face of whatever stopped it. Pads turn it aside, the blocker is held slanted to the corner, the chest swallows it, the glove lets it drop
+    let (turn, up, e, mu, hop) = match part { Part::Pads => (e * (0.16 + 0.34 * r1 + 0.30 * x.abs().min(0.8)), 0.05 + 0.20 * r2, 0.17 + 0.10 * r3, 0.35, 0.35), Part::Blocker => (-(0.40 + 0.35 * r1), 0.10 + 0.25 * r2.abs(), 0.24, 0.30, 0.5), Part::Stick => (e * (0.45 + 0.35 * r1), 0.10 * r2.abs(), 0.18, 0.25, 0.25), Part::Body => (0.5 * r2, -0.15, 0.02, 0.55, 0.3), Part::Glove => (0.7 * r2, 0.15, 0.04, 0.60, 0.8) };
+    let n = f * turn.cos() + l * turn.sin(); let n = v3(n.x, up, n.y).unit(); let vk = v3(v0.x, 0.0, v0.y); let p = &mut g.puck; let was = p.v - vk; let into = (-was.dot(n)).max(0.0); let slip = was + n * into; let lively = e * p.temper.rebound;
+    let v = n * (into * lively) + slip * (1.0 - mu) + vk * 0.6 + v3(f.x, 0.0, f.y) * (0.9 + 0.8 * r1); let fast = v.len(); let v = if fast > 15.0 { v * (15.0 / fast) } else { v };
+    let ahead = v.x * f.x + v.z * f.y; let v = if ahead < 0.8 { v + v3(f.x, 0.0, f.y) * (0.8 - ahead) } else { v }; p.send(v3(v.x, v.y.clamp(0.0, 4.2), v.z), 12.0 * r2); let b = p.luck.next(); if b < hop * p.temper.wild { p.hop(0.3 + 1.6 * r3 * p.temper.wild, 3.0 + 16.0 * r1 * r1); }
+    g.to = None; g.shot += 1; g.quick = false; g.say(Tell::Save, pace, i); let gd = &mut g.men[i].guard; gd.past = 0;
     if !matches!(g.men[i].act, Act::Save(_)) { let m = &mut g.men[i]; m.act = Act::Save(match part { Part::Pads => Fly, Part::Glove => Glove, Part::Blocker => Block, Part::Stick => Stick(e as i8), Part::Body => Body }); m.t = 4; } g.men[i].rest = 8;
 }
 /// he has it: wait for a free man, or keep it until the whistle
@@ -155,7 +160,7 @@ fn hold(g: &mut Game, i: usize) {
 }
 impl Game {
     /// the puck is his
-    pub fn keep(&mut self, i: usize) { self.holder = Some(i); self.to = None; self.puck.v = v3(0.0, 0.0, 0.0); self.puck.spin = 0.0; self.shot += 1; let m = &mut self.men[i]; m.guard.held = 0; if m.act == Act::Free { m.act = Act::Hold; m.t = 0; } self.say(Tell::Caught, 1.0, i); }
+    pub fn keep(&mut self, i: usize) { self.holder = Some(i); self.to = None; self.puck.v = v3(0.0, 0.0, 0.0); self.puck.w = v3(0.0, 0.0, 0.0); self.shot += 1; let m = &mut self.men[i]; m.guard.held = 0; if m.act == Act::Free { m.act = Act::Hold; m.t = 0; } self.say(Tell::Caught, 1.0, i); }
     /// where he holds it
     pub fn in_glove(&self, i: usize) -> V3 { let m = &self.men[i]; let f = V2::turned(m.face); let l = f.left(); if matches!(m.act, Act::Save(Dive)) { let p = m.p + f * 0.72 + l * 0.10; return v3(p.x, 0.0, p.y); } let p = m.p + f * 0.40 + l * m.guard.glove.x; v3(p.x, m.guard.glove.y, p.y) }
 }

@@ -89,7 +89,7 @@ impl Game {
     pub(crate) fn high_puck(&mut self) {
         if self.holder.is_some() || self.pause > 0 || !(0.9..1.9).contains(&self.puck.p.y) || self.puck.v.len() > 15.0 { return; } let at = self.puck.flat();
         for i in 0..self.men.len() { let m = &self.men[i]; if m.role == 0 || m.rest > 0 || !m.free() || !m.standing() || i == self.last && self.puck.v.y > 0.0 { continue; } let q = at - m.p; let f = V2::turned(m.face); if q.len() > 0.75 || q.dot(f) < -0.1 { continue; }
-            let v = m.v * 0.8 + f * 1.5; self.men[i].go(Act::Swat); self.men[i].rest = 10; self.puck.v = v3(v.x, -1.0, v.y); self.shot += 1; self.last = i; self.to = None; self.say(Tell::Block, 5.0, i); return; }
+            let v = m.v * 0.8 + f * 1.5; self.men[i].go(Act::Swat); self.men[i].rest = 10; self.puck.v = v3(v.x, -1.0, v.y); self.puck.w = self.puck.w * 0.3; self.puck.hop(-1.0, 5.0); self.shot += 1; self.last = i; self.to = None; self.say(Tell::Block, 5.0, i); return; }
     }
     pub(crate) fn crack(&mut self, hard: f32) { if hard > 15.0 && self.dice.next() < 0.30 { self.break_glass(usize::MAX); } }
     /// a pane bursts: whistle, and on from the nearest dot. Once a period is enough

@@ -50,6 +50,12 @@ impl Body {
     pub fn new() -> Body { let mut b = Body { pose: READY, speed: [0.0; N], bones: [(M3::default(), v3(0.0, 0.0, 0.0)); 18], beat: 0.0, drive: 0.0, acc: v2(0.0, 0.0), v: v2(0.0, 0.0), hold: 0.0, side: 1.0, cross: 0.0, drift: 0.0, act: Act::Free, stop: 1.0, back: 0.0, time: 0.0, short: 0.0, bend: 0.0, miss: 0.0, quick: 1.0, stick: (v3(0.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0), 0.5), elbow: [v3(0.0, 0.0, 0.0); 2], knee: [v3(0.0, 0.0, 0.0); 2], shaft: SHAFT, guard: false, slide: 0.0, whole: (0.0, 0.0, 0.0), bare: false, free: false, sat: false, right: false, rest: (0.0, 0.0), seat: 0.0, held: false }; b.solve(&MAN, &Joints::new(&MAN)); b }
     /// `k`: part of a tick already gone; puck: where it is, if he has it
     /// Whoever has his blade on the right is worked out as seen in a mirror, and what comes out is turned over again
+    /// what the puck can run into, seen from him: to his left, up, ahead; `was`: a moment ago, for how fast the blade moves
+    pub fn limbs(&self, was: Option<(&Limbs, f32)>) -> Limbs {
+        let b = &self.bones; let o = |k: usize, q: V3| { let v = b[k].1 + b[k].0 * q; v3(v.x, v.z, -v.y) }; let z = v3(0.0, 0.0, 0.0); let s = SHAFT; use crate::puck::Touch::*;
+        let gone = b[17].0.2.len() < 0.5; let mut l: Limbs = [(Blade, o(17, v3(0.0, 0.0, -s)), o(17, v3(0.0, -0.20, -s - 0.19)), 0.018, z), (Skate, o(13, v3(0.0, 0.07, -0.04)), o(13, v3(0.0, -0.17, -0.04)), 0.045, z), (Skate, o(16, v3(0.0, 0.07, -0.04)), o(16, v3(0.0, -0.17, -0.04)), 0.045, z), (Leg, o(13, z), o(12, z), 0.070, z), (Leg, o(16, z), o(15, z), 0.070, z), (Leg, o(12, z), o(11, z), 0.095, z), (Leg, o(15, z), o(14, z), 0.095, z), (Trunk, o(0, z), o(3, z), 0.19, z)];
+        if gone { l[0].1.y = 9.0; l[0].2.y = 9.0; } if let Some((w, dt)) = was && dt > 1e-4 { for k in 0..8 { let d = ((l[k].1 - w[k].1) + (l[k].2 - w[k].2)) * (0.5 / dt); let n = d.len(); l[k].4 = if n > 14.0 { d * (14.0 / n) } else { d }; } } l
+    }
     pub fn step(&mut self, m: &Skater, place: V2, face: f32, puck: Option<V3>, k: f32, dt: f32, z: &Size, j: &Joints) {
         let right = m.card.right && m.role != 0; if right != self.right { *self = Body { right, ..Body::new() }; for _ in 0..8 { self.half(m, place, face, None, 0.0, 0.1, z, j); } }
         self.half(m, place, face, puck, k, dt, z, j);

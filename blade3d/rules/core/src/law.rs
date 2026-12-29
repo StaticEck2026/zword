@@ -23,7 +23,8 @@ pub struct Law {
     /// two who have it out; who has a bone to pick with whom, and is he about to; how often so far, who won them
     pub fights: bool, pub fight: Option<crate::fight::Fight>, pub grudge: Option<(usize, usize, u16)>, pub hot: bool, pub fought: u32, pub bouts: [u32; 2], shot_for: Option<usize>,
     /// what the last whistle was for, and whose fault
-    pub call: Option<(u8, usize)>, pub(crate) dump: Option<(u32, u8)>, pub(crate) iced: bool, was: f32, side: f32,
+    pub call: Option<(u8, usize)>, pub(crate) dump: Option<(u32, u8)>, pub(crate) iced: bool, /// it came off one of the others behind the line
+    pub(crate) felt: bool, was: f32, side: f32,
     /// fouls of each side, goals with a man more
     pub count: [u32; 2], pub power: [u32; 2],
 }
@@ -79,8 +80,8 @@ impl Game {
             let early = self.men.iter().enumerate().position(|(k, m)| m.team == team && m.role != 0 && self.holder != Some(k) && !m.outside() && !m.banned && m.p.x * s > BLUE + if m.v.x * s < -2.0 { 2.0 } else { 0.7 }); if let Some(k) = early { self.say(Tell::Offside, 1.0, k); self.whistle(OFFSIDE, k, v2(6.1 * s, if at.y < 0.0 { -DOT } else { DOT }), 130); return; } } } }
         // ---- icing: from the own half over the far goal line, and one of the others is first there
         if self.law.icing && let Some((shot, t)) = self.law.dump {
-            let s = self.way(t); let touched = self.shot != shot || self.holder.is_some();
-            if touched { self.law.dump = None; if self.law.iced { self.law.iced = false; let good = self.holder.is_some_and(|h| self.men[h].team != t && self.men[h].role != 0); if good { let who = self.men.iter().position(|m| m.team == t && m.role == 4).unwrap_or(0); self.say(Tell::Icing, 1.0, who); self.whistle(ICING, who, v2(-s * (GOAL - 6.096), if at.y < 0.0 { -DOT } else { DOT }), 130); return; } self.wash(); } }
+            let s = self.way(t); let felt = std::mem::take(&mut self.law.felt); let touched = self.shot != shot || self.holder.is_some();
+            if touched { self.law.dump = None; if self.law.iced { self.law.iced = false; let good = felt || self.holder.is_some_and(|h| self.men[h].team != t && self.men[h].role != 0); if good { let who = self.men.iter().position(|m| m.team == t && m.role == 4).unwrap_or(0); self.say(Tell::Icing, 1.0, who); self.whistle(ICING, who, v2(-s * (GOAL - 6.096), if at.y < 0.0 { -DOT } else { DOT }), 130); return; } self.wash(); } }
             else if !self.law.iced && at.x * s > GOAL && self.puck.netted == 0 { if self.short(t) { self.law.dump = None; } else { self.law.iced = true; self.official.go(Act::Sign(ARM)); } }
         }
     }

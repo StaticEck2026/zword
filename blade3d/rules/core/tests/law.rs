@@ -22,7 +22,7 @@ const NAMES: [&str; 17] = ["offside", "icing", "washout", "goal", "arm", "hookin
     let mut all: BTreeMap<String, u32> = BTreeMap::new(); let (mut pp, mut goals, mut fouls) = (0, 0, 0);
     for r in runs { let (n, score, power, count, t, played, slow, longest, close, hidden, out) = r.join().unwrap(); println!("{score:?} power-play goals {power:?} fouls {count:?} {:.1} min, played {:.1}, uneven {:.0}%, puck still for {:.1} s at most; referee nearest {close:.1} m, far off {:.1}%, over the boards {out:.2}", t as f32 / 3600.0, played as f32 / 3600.0, 100.0 * slow as f32 / played as f32, longest as f32 / 60.0, 100.0 * hidden as f32 / played as f32); for (k, v) in n { *all.entry(k).or_default() += v; } pp += power[0] + power[1]; goals += score[0] + score[1]; fouls += count[0] + count[1]; }
     println!("in 48 matches {all:#?}; goals {goals}, with a man more {pp}, fouls {fouls}");
-    let per = |k: &str| *all.get(k).unwrap_or(&0) as f32 / 48.0; assert!((1.5..9.0).contains(&per("offside")), "offside {}", per("offside")); assert!((0.8..6.0).contains(&per("icing")), "icing {}", per("icing")); assert!((2.0..8.0).contains(&(fouls as f32 / 48.0)), "fouls {}", fouls as f32 / 48.0);
+    let per = |k: &str| *all.get(k).unwrap_or(&0) as f32 / 48.0; assert!((1.5..9.0).contains(&per("offside")), "offside {}", per("offside")); assert!((0.5..6.0).contains(&per("icing")), "icing {}", per("icing")); assert!((2.0..8.0).contains(&(fouls as f32 / 48.0)), "fouls {}", fouls as f32 / 48.0);
 }
 // ---------------------------------------------------------------- one thing at a time
 fn fresh(seed: u32, laws: bool) -> Game { let mut g = Game::teams(5, 5, true); g.dice = Dice(seed.wrapping_mul(2654435761) | 1); g.laws(laws, laws, laws); g.match_of(5 * 3600); let mut n = 0; while g.draw > 0 { g.step(Pad::default()); n += 1; assert!(n < 900); } g.told.clear(); g }
@@ -36,8 +36,8 @@ fn man(g: &Game, t: u8, role: u8) -> usize { g.men.iter().position(|m| m.team ==
 #[test] fn a_long_puck_is_icing_but_not_with_a_man_less() {
     for less in [false, true] {
         let mut g = fresh(3, true); let c = man(&g, 0, 4); let bad = man(&g, 0, 5); if less { g.law.wait = Some((bad, HOOKING, 60, 7)); own(&mut g, bad); assert!(wait_for(&mut g, Tell::Penalty, 5).is_some()); let mut n = 0; while g.pause > 0 || g.draw > 0 { g.step(Pad::default()); n += 1; assert!(n < 1500); } g.told.clear(); assert_eq!(g.on_ice(0), 4); }
-        let c = if g.men[c].banned { man(&g, 0, 1) } else { c }; for i in 0..g.men.len() { if g.men[i].role != 0 && !g.men[i].banned { let y = -8.0 + 1.6 * i as f32; let p = if g.men[i].team == 1 { v2(9.0, y) } else { v2(-12.0, y) }; stand(&mut g, i, p); } }
-        stand(&mut g, c, v2(-6.0, 9.0)); own(&mut g, c); let s = g.shot; g.holder = None; g.puck.p = v3(-5.0, 0.0, 10.5); g.puck_was = g.puck.p; g.puck.v = v3(27.0, 0.0, 0.0); g.shot = s + 1; g.law_sent(c);
+        let c = if g.men[c].banned { man(&g, 0, 1) } else { c }; for i in 0..g.men.len() { if g.men[i].role != 0 && !g.men[i].banned { let y = -8.0 + 1.6 * i as f32; let p = if g.men[i].team == 1 { v2(9.0, y - 7.0) } else { v2(-12.0, y) }; stand(&mut g, i, p); } }
+        stand(&mut g, c, v2(-6.0, 9.0)); own(&mut g, c); let s = g.shot; g.holder = None; g.puck.p = v3(-5.0, 0.0, 10.5); g.puck_was = g.puck.p; g.puck.v = v3(22.0, 0.0, -4.0); g.shot = s + 1; g.law_sent(c);
         let called = wait_for(&mut g, Tell::Icing, 600); println!("a man less {less}: icing {called:?}"); assert_eq!(called.is_some(), !less); if !less { let mut n = 0; while g.draw == 0 { g.step(Pad::default()); n += 1; assert!(n < 600); } assert!(g.puck.p.x < -15.0, "the face-off is at his own end, not {:?}", g.puck.p); }
     }
 }

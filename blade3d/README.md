@@ -41,6 +41,18 @@ They were tuned to habits measured in the classic, two computers against each ot
 * Without the puck one man goes to it: straight, or giving ground between the puck and his goal. The others keep their places. A team behind by one or two goals in the last minute decides faster.
 * Running into the man with the puck does not take it off him. That needs a check, a poke, a hook or a stick right on the puck, and for a third of a second after he has got it hardly any stick helps. One who stands still is robbed easily, unless he shields the puck.
 
+## The puck
+
+`rules/core/src/puck.rs` moves the puck as a rigid disc: it has a place, a speed, a turn and a spin, and nothing about its path is played back.
+
+- On the ice it touches with four points of its rim. Flat it glides, on its edge it bites, rolls in a curve and falls over in the end.
+- Boards, posts, bar and net each give back their own share. The net bulges where it is hit.
+- Blades, skates, legs and bodies are where the drawn players have them, so a shot goes off what you see. A puck too hard to be caught goes off the stick instead.
+- The goalkeeper's pads, blocker, glove and body give rebounds of different kinds.
+- The debug mode has a page PUCK: how high it bounces, how wild it is, and the rebounds off the goalkeeper.
+
+`rules/core/tests/puck.rs` checks that it gains no more than a trace of energy from nothing (0.4 J per kg at most), stays inside the boards and the net, and comes to lie flat; `touches.rs` counts what happens to it in whole matches.
+
 ## The goalkeepers
 
 They go down and spread out: everything wide when somebody is close, the splits, across on the knees, a dive to the side with the arm out, the stick flat

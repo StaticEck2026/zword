@@ -88,3 +88,5 @@ for a,k in((0,1.),(.085,.55),(.20,.42),(.245,.30),(.36,.16)):v=(ring(.2,(690,124
 save("stick",hall(g,.5,.9),.9)
 save("glove",hall(band(noise(.2),110,1300)*env(.2,.003,.028)*2.4+ring(.2,(88,140),.03)*.7,.35,.5),.6)
 x=t(.62);z=band(noise(.62),900,7500);k=np.repeat(rng.uniform(.1,1.,64),int(R*.62)//64+1)[:len(x)];save("rip",hall(z*k*np.minimum(x/.03,1)*np.exp(-np.maximum(x-.34,0)/.09),.3,.5),.75)
+save("blade",hall(ring(.11,(560,1130,1890,2740),.016)*1.1+band(noise(.11),420,4200)*env(.11,.0006,.009)*2.2,.4,.6),.85)      # off somebody's stick
+save("skate",hall(ring(.16,(1480,2630,3910),.035)*.55+band(noise(.16),600,5600)*env(.16,.0005,.008)*2.2,.4,.6),.8)          # off the steel

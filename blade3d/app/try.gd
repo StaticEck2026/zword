@@ -129,8 +129,8 @@ func _initialize() -> void:
 		await tap.call(Vector2(z.x / 2, hud.panel().position.y + 88 + 48 * (rows.find("lab") + 0.5))); check("the debug mode opens and the game goes on", lab.on and not hud.menu and not play.paused); await pic("debug")
 		check("opening it changes nothing", tune.write(0) == first and tune.lens == null)
 		# every slider to both ends and back to its standard by its number
-		for p in 5:
-			await tap.call(lab.box().position + Vector2(48 + p * 80, 40)); check("page %d" % p, lab.page == p); var n: Array = lab.names()
+		for p in 6:
+			await tap.call(lab.box().position + Vector2(42 + p * 69, 40)); check("page %d" % p, lab.page == p); var n: Array = lab.names()
 			for i in n.size():
 				if n[i] == "view": continue
 				var q: Array = tune.LIST[n[i]]; var g: Rect2 = lab.track(lab.row(i)); finger(3, Vector2(g.position.x + g.size.x * 0.5, g.get_center().y), true); await wait(1); slide(3, Vector2(g.end.x + 300, g.get_center().y)); await wait(1); var most: bool = is_equal_approx(tune.v[n[i]], q[3]); slide(3, Vector2(g.position.x - 200, g.get_center().y)); await wait(1); var least: bool = is_equal_approx(tune.v[n[i]], q[2]); finger(3, Vector2.ZERO, false); await wait(1)
@@ -141,7 +141,7 @@ func _initialize() -> void:
 		await tap.call(lab.box().position + Vector2(48, 40)); for k in 7: await tap.call(Vector2(lab.row(0).end.x - 24, lab.track(lab.row(0)).get_center().y)); await wait(3); check("view %d" % k, play.view == (k + 1) % 7 and main.cam.position.is_finite())
 		await tap.call(lab.foot(0).get_center()); check("frozen", play.paused); finger(3, Vector2(300, 300), true); await wait(1); slide(3, Vector2(200, 300)); await wait(1); finger(3, Vector2(200, 300), false); await wait(3); check("the finger turns the camera", absf(tune.v.turn) > 10.0); await pic("turned"); await tap.call(lab.foot(0).get_center()); check("and goes on", not play.paused)
 		# other values, saved, changed, read again
-		tune.v.dof = 0.6; tune.v.lines = 0.4; tune.v.mirror = 1.5; tune.v.far = 1.2; tune.use(); await wait(5); await pic("lens"); check("the lens is there", tune.lens.visible); hud.set_.view = 3; play.view = 3; await tap.call(lab.box().position + Vector2(448, 40)); check("page file", lab.page == 5); await pic("file"); var want: String = tune.write(3)
+		tune.v.dof = 0.6; tune.v.lines = 0.4; tune.v.mirror = 1.5; tune.v.far = 1.2; tune.use(); await wait(5); await pic("lens"); check("the lens is there", tune.lens.visible); hud.set_.view = 3; play.view = 3; await tap.call(lab.box().position + Vector2(456, 40)); check("page file", lab.page == 6); await pic("file"); var want: String = tune.write(3)
 		await tap.call(lab.row(0).get_center()); check("saved", FileAccess.get_file_as_string("user://tuning.txt") == want); await tap.call(lab.row(1).get_center()); check("exported " + lab.said, lab.said.begins_with("WRITTEN")); var file: String = lab.said.trim_prefix("WRITTEN: "); if FileAccess.file_exists(file): check("the same text", FileAccess.get_file_as_string(file) == want)
 		await tap.call(lab.row(3).get_center()); check("copied", lab.said.begins_with("COPIED")); var clip := DisplayServer.clipboard_get(); check("copy is whole", clip == want)
 		await tap.call(lab.row(5).get_center()); check("asks first", tune.v.dof > 0.5); await tap.call(lab.row(5).get_center()); check("standard again", tune.v.dof == 0.0 and tune.v.lines == 1.0); play.view = 0; hud.set_.view = 0
@@ -186,6 +186,11 @@ func _initialize() -> void:
 		r.fights(true); hud.set_.fights = true; hud.set_.crowd = 2; for i in 200: r.run(1.0 / 60.0, Vector2.ZERO, 0)
 		r.news(); var y: int = r.you(); var tap := func(at: Vector2): finger(3, at, true); await wait(1); finger(3, at, false); await wait(1)
 		var foe := -1; for i in r.count(): if r.team(i) == 1 and r.role(i) != 0: foe = i; break
+		for q in 40: # an old quarrel out of the match has to cool down first
+			y = r.you(); var o: Vector3 = r.place(y).origin; o.x = clampf(o.x, -15, 15); o.z = clampf(o.z, -6, 6); r.put(y, Vector2(o.x, o.z), 0.0, Vector2.ZERO); r.put(foe, Vector2(o.x + 2.2, o.z), PI, Vector2.ZERO); r.throw_puck(Vector3(-22.0 if o.x > 0.0 else 22.0, 0, 9), Vector3.ZERO, Vector3.ZERO, 0.0); r.run(1.0 / 60.0, Vector2.ZERO, 0)
+			if r.dare() < 0 and not r.paused() and not r.drawing(): break
+			for i in 45: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+		r.news()
 		var p: Vector3 = r.place(y).origin; p.x = clampf(p.x, -15, 15); p.z = clampf(p.z, -6, 6); r.put(y, Vector2(p.x, p.z), 0.0, Vector2.ZERO); r.put(foe, Vector2(p.x + 2.2, p.z), PI, Vector2.ZERO); await wait(1); check("nobody to fight without a reason", r.dare() < 0); await tap.call(s[3][0]); check("and the button does nothing", r.fight().is_empty())
 		r.rile(y, foe); await wait(1); check("now one can be challenged", r.dare() >= 0); finger(4, s[3][0], true); await wait(3); finger(4, Vector2.ZERO, false); check("gloves off", play.boxing.size() == 13); await until(func(): return r.kit(play.both[0]) == 7 and r.kit(play.both[1]) == 7, 90); check("everything thrown down", r.kit(y) == 7 and r.gear_count() == 6 and play.scrap.fists.size() == 2)
 		await wait(20); await pic("guard"); var hits := 0; var seen := {}; var thrown := {}; var worst := 0.0; var deep := 0.0; var t := 0

@@ -1,6 +1,6 @@
 //! Between the game (core/) and Godot: takes the stick and the buttons, gives places, bones and what happened.
 use godot::{classes::RenderingServer, prelude::*};
-use rink_core::{bot, rink, roster, body::*, extra::*, law, game::*, math::*, puck::Touch};
+use rink_core::{bot, rink, roster, body::*, extra::*, law, game::*, math::*, puck::{Puck, Temper, Touch}};
 
 mod gear;
 mod hood;
@@ -119,6 +119,7 @@ impl Rules {
     #[func] fn run(&mut self, dt: f64, stick: Vector2, held: i64) {
         let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; let was: Vec<_> = self.g.men.iter().map(|m| (m.line, m.act, m.t)).collect(); let kit: Vec<_> = (0..self.g.men.len()).map(|i| self.kit(i as i64)).collect(); self.g.run(dt as f32, pad); self.changing(&was, dt as f32); self.throw(&kit, dt as f32);
         for i in 0..=self.g.men.len() { let (p, f) = self.g.place(i); let puck = (self.g.holder == Some(i)).then(|| self.g.puck_at()); self.bodies[i].step(self.g.man(i), p, f, puck, self.g.left, dt as f32, &MAN, &self.joints); }
+        let n = self.g.men.len(); let was = std::mem::take(&mut self.g.limbs); self.g.limbs = (0..n).map(|i| self.bodies[i].limbs(was.get(i).map(|w| (w, dt as f32)))).collect();
     }
     #[func] fn count(&self) -> i64 { self.g.men.len() as i64 }
     #[func] fn team(&self, i: i64) -> i64 { self.g.man(i as usize).team as i64 }
@@ -157,7 +158,12 @@ impl Rules {
     #[func] fn marks(&self, i: i64) -> PackedVector3Array {
         let b = &self.bodies[i as usize].bones; let s = b[17]; [b[13].1, b[16].1, b[0].1, b[2].1 + b[2].0 * v3(0.0, 0.0, 0.12), b[4].1, s.1 + s.0 * v3(0.0, 0.0, -0.8), s.1 + s.0 * v3(0.0, -0.18, -1.45)].iter().map(|v| turned_over(*v)).collect()
     }
-    #[func] fn puck(&self) -> Transform3D { let p = &self.g.puck; let b = Basis::from_axis_angle(Vector3::UP, p.turned); let b = if p.tilt > 0.02 { Basis::from_axis_angle(Vector3::RIGHT, p.tilt * (p.turned * 0.9).sin()) * b } else { b }; Transform3D::new(b, vec(self.g.puck_at())) }
+    /// where the puck is and how it lies, between two steps
+    #[func] fn puck(&self) -> Transform3D { let q = |m: M3| Basis::from_cols(vec(m.0), vec(m.1), vec(m.2)).orthonormalized().get_quaternion(); let b = Basis::from_quaternion(q(self.g.turn_was).slerp(q(self.g.puck.turn), self.g.left.clamp(0.0, 1.0))); Transform3D::new(b, vec(self.g.puck_at())) }
+    /// for the debug mode: how it bounces, how wild it is, how far off the goalkeepers
+    #[func] fn temper(&mut self, bounce: f64, wild: f64, rebound: f64) { self.g.puck.temper = Temper { bounce: bounce as f32, wild: wild as f32, rebound: rebound as f32 }; }
+    /// for trying things: the puck alone, thrown
+    #[func] fn throw_puck(&mut self, at: Vector3, v: Vector3, w: Vector3, lean: f64) { let t = self.g.puck.temper; self.g.holder = None; self.g.to = None; self.g.puck = Puck { p: v3(at.x, at.y, at.z), v: v3(v.x, v.y, v.z), w: v3(w.x, w.y, w.z), turn: M3::rx(lean as f32), flat: false, temper: t, ..Puck::default() }; self.g.puck_was = self.g.puck.p; self.g.turn_was = self.g.puck.turn; }
     #[func] fn puck_speed(&self) -> Vector3 { if let Some(h) = self.g.holder { let v = self.g.men[h].v; Vector3::new(v.x, 0.0, v.y) } else { vec(self.g.puck.v) } }
     #[func] fn you(&self) -> i64 { self.g.you as i64 }
     #[func] fn holder(&self) -> i64 { self.g.holder.map_or(-1, |h| h as i64) }
@@ -176,7 +182,7 @@ impl Rules {
         let mut o = PackedFloat32Array::new(); let puck = self.g.puck.p;
         for (t, how, who) in self.g.told.drain(..) {
             let m = &self.g.men[who.min(self.g.men.len() - 1)]; let mut at = v3(m.p.x, 0.0, m.p.y);
-            let k = match t { Tell::Puck(q) => { if who == 0 || q != Touch::Board { at = puck; } match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41 };
+            let k = match t { Tell::Puck(q) => { if who == 0 || q != Touch::Board { at = puck; } match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5, Touch::Blade => 42, Touch::Skate => 43, Touch::Leg | Touch::Trunk => 25 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41 };
             for v in [k as f32, how, who as f32, at.x, at.y, at.z] { o.push(v); }
         } o
     }

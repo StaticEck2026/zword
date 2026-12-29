@@ -7,8 +7,9 @@ const LIST := {
 	"dof": ["LENS", "DEPTH OF FIELD", 0.0, 1.0, 0.0, 0.01], "focus": ["LENS", "FOCUS NEARER - FURTHER", -15.0, 25.0, 0.0, 0.25], "sharp": ["LENS", "SHARP ZONE IN METRES", 0.5, 25.0, 6.0, 0.25], "edge": ["LENS", "DARK EDGES", 0.0, 1.0, 0.0, 0.01], "colour": ["LENS", "COLOUR", 0.0, 2.0, 1.0, 0.01], "contrast": ["LENS", "CONTRAST", 0.6, 1.5, 1.0, 0.01], "shake": ["LENS", "SHAKE ON HARD HITS", 0.0, 3.0, 1.0, 0.05],
 	"mirror": ["ICE", "REFLECTION", 0.0, 3.0, 1.0, 0.02], "low": ["ICE", "REFLECTION SEEN FROM LOW", 0.0, 2.0, 1.0, 0.02], "sheen": ["ICE", "LAMPS IN THE ICE", 0.0, 3.0, 1.0, 0.02], "scratch": ["ICE", "ROUGHNESS", 0.0, 4.0, 1.0, 0.02], "wet": ["ICE", "WET ICE", 0.0, 1.0, 0.0, 0.01], "shadow": ["ICE", "SHADOWS", 0.0, 2.0, 1.0, 0.02], "bright": ["ICE", "BRIGHTNESS OF THE ICE", 0.6, 1.3, 1.0, 0.01], "only": ["ICE", "SHOW ONLY THE REFLECTION", 0.0, 1.0, 0.0, 1.0],
 	"lines": ["LINES", "SKATE LINES", 0.0, 2.0, 1.0, 0.02], "wide": ["LINES", "WIDTH", 0.3, 3.0, 1.0, 0.02], "long": ["LINES", "HOW MANY STAY", 0.0, 1.0, 1.0, 0.01], "dark": ["LINES", "WHITE - DARK", 0.0, 1.0, 0.5, 0.01], "snow": ["LINES", "SNOW WHEN THEY STOP", 0.0, 2.0, 1.0, 0.05],
+	"bounce": ["PUCK", "HOW HIGH IT BOUNCES", 0.0, 2.0, 1.0, 0.02], "wild": ["PUCK", "HOW WILD IT IS", 0.0, 2.0, 1.0, 0.02], "rebound": ["PUCK", "REBOUNDS OFF THE GOALKEEPER", 0.0, 2.0, 1.0, 0.02],
 	"house": ["LIGHT", "HALL", 0.3, 1.3, 1.0, 0.01], "show": ["LIGHT", "COLOURED LIGHTS AT A GOAL", 0.0, 2.0, 1.0, 0.02], "lamp": ["LIGHT", "RED LAMP AT A GOAL", 0.0, 2.0, 1.0, 0.02], "time": ["LIGHT", "SPEED OF THE GAME", 0.05, 1.5, 1.0, 0.05]}
-const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "LIGHT", "FILE"]
+const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "PUCK", "LIGHT", "FILE"]
 const VIEWS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE"]
 const OWN := "user://tuning.txt"
 var v := {}
@@ -59,6 +60,7 @@ func export_(which: int) -> String:
 func use() -> void:
 	if main == null: return
 	var i: ShaderMaterial = main.material("ice"); for k in ["mirror", "low", "sheen", "scratch", "bright", "only"]: i.set_shader_parameter(k, v[k])
+	if main.play and main.play.r: main.play.r.temper(v.bounce, v.wild, v.rebound)
 	i.set_shader_parameter("damp", v.wet); RenderingServer.global_shader_parameter_set("shadow", v.shadow); RenderingServer.global_shader_parameter_set("house", v.house)
 	var on: bool = v.dof > 0.0 or v.edge > 0.0 or v.colour != 1.0 or v.contrast != 1.0
 	if on and lens == null: build()
