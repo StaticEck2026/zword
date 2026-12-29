@@ -68,6 +68,7 @@ func leaf(q: float) -> Node3D:
 func show_all(yes: bool) -> void:
 	visible = yes; shade.visible = yes; for n in main.find_children("Goal*", "MeshInstance3D", true, false): n.visible = not yes
 	for m in main.mats.values(): if m.shader.resource_path.get_file() in ["solid.gdshader", "glass.gdshader"]: m.set_shader_parameter("door", yes)
+	if play.leds: play.leds.door(yes)
 	for k in leaves: k.find_children("*", "MeshInstance3D", true, false).map(func(x): if x.material_override.shader.resource_path.ends_with("solid.gdshader"): x.material_override.set_shader_parameter("door", false))
 	for m in play.men.men + play.men.bench + ([play.men.official] if not play.men.official.is_empty() else []): m.node.visible = not yes
 	for n in [play.puck, play.below, play.spot, play.ring]: n.visible = not yes

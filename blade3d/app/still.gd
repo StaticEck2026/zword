@@ -1,5 +1,8 @@
 extends "res://try.gd"
 # single pictures out of a match: godot -s still.gd -- OUT SEED:VIEW:TICK[:x,y,z,tx,ty,tz,fov][:DO] ...   DO is gdscript-free: "goal", "sheet", "cup", "menu", "glass"
+func dark(n: int) -> void:
+	for i in n: play.leds.run(1.0 / 60.0)
+	await wait(4)
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var n := 0
 	for w in a.slice(1):
@@ -19,6 +22,11 @@ func _initialize() -> void:
 			"hats":
 				play.hats_now(); hud.banner = "HAT TRICK!"; hud.show_ = 3.0; await wait(int(q[5]))
 			"menu": hud.open(true)
+			"signs": hud.open(true); hud.page = "signs"; hud.signs.open(); hud.signs.pick(int(q[5])); await dark(int(q[6]))
+			"wall": # the boards after so many frames, or a goal; k=v for the debug sliders
+				for w_ in q[6].split(","): if "=" in w_: main.tune.read(w_)
+				main.tune.use(); if q.size() > 7: play.show_t = 4.2; play.show_x = 20.0; play.show_s = int(q[7]); play.beacon.fire(20.0); play.leds.goal(int(q[7]), "17 KETTERIDGE", 2, "24 SOLVANG", "BLUE 3 - RED 2", false)
+				await dark(int(q[5]))
 			"dull": main.shine(false); await wait(4)
 			"second":
 				while r.period() < 2:
@@ -48,7 +56,7 @@ func _initialize() -> void:
 		if do_ == "over":
 			hud.show_ = 0.0; for i in int(q[5]): r.run(1.0 / 60.0, Vector2.ZERO, 0); r.news(); play.aftermath(1.0 / 60.0)
 			hud.ready_ = 2.0
-		if do_ != "lab": main.tune.standard(); main.tune.use(); hud.lab.on = false
+		if not do_ in ["lab", "wall"]: main.tune.standard(); main.tune.use(); hud.lab.on = false
 		await wait(3 if do_ == "interval" else 8)
 		if q.size() > 3 and q[3] != "": var v := q[3].split_floats(","); main.looking = true; main.tour = false; main.pos = Vector3(v[0], v[1], v[2]); var d: Vector3 = (Vector3(v[3], v[4], v[5]) - main.pos).normalized(); main.yaw = atan2(-d.x, -d.z); main.pitch = asin(d.y); main.fov = v[6]; await wait(6)
 		await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s%d.png" % [a[0], n]); main.looking = false; n += 1

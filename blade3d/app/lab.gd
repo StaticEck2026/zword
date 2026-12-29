@@ -17,7 +17,9 @@ func names() -> Array:
 	var n := [] if page != 0 else ["view"]
 	for k in tune().LIST: if tune().LIST[k][0] == tune().PAGES[page]: n.append(k)
 	return n
-func row(i: int) -> Rect2: var b := box(); var n := maxi(names().size(), 6); return Rect2(b.position.x + 14, b.position.y + 74 + i * minf(74.0, (b.size.y - 150) / n), b.size.x - 28, minf(74.0, (b.size.y - 150) / n) - 6)
+func row(i: int) -> Rect2: var b := box(); var n := maxi(names().size(), 6); var q := minf(74.0, (b.size.y - 186) / n); return Rect2(b.position.x + 14, b.position.y + 110 + i * q, b.size.x - 28, q - 6)
+func last() -> int: return tune().PAGES.size() - 1 # the page with the files
+func tab(i: int) -> Rect2: var b := box(); return Rect2(b.position.x + 10 + (i % 5) * 95.6, b.position.y + 16 + (i / 5) * 44, 92, 40) # in two rows
 func track(q: Rect2) -> Rect2: return Rect2(q.position.x + 52, q.position.y + q.size.y * 0.56, q.size.x - 104, q.size.y * 0.40)
 func foot(i: int) -> Rect2: var b := box(); return Rect2(b.position.x + 14 + i * 158, b.end.y - 62, 152, 40)
 func tell(t: String, sec := 9.0) -> void: said = t; said_t = sec; h.play.sound("click", -10.0)
@@ -63,12 +65,13 @@ func input(e: InputEvent) -> bool:
 			return p.x > h.size.x * 0.5 and not small_
 		hold[e.index] = ""
 		if small_: small_ = false; return true
-		if p.y < b.position.y + 66: page = clampi(int((p.x - b.position.x - 8) / 69.0), 0, 6); row_ = 0; ask_ = 0.0; h.play.sound("click", -14.0); return true
+		if p.y < b.position.y + 104: for i in last() + 1: if tab(i).grow(2).has_point(p): page = i; row_ = 0; ask_ = 0.0; h.play.sound("click", -14.0)
+		if p.y < b.position.y + 104: return true
 		for i in 3: if foot(i).grow(6).has_point(p): bottom(i); return true
 		var n := names()
-		for i in maxi(n.size(), 6 if page == 6 else 0):
+		for i in maxi(n.size(), 6 if page == last() else 0):
 			var r := row(i); if not r.has_point(p): continue
-			row_ = i; if page == 6: file(i); return true
+			row_ = i; if page == last(): file(i); return true
 			if p.x < r.position.x + 50 and p.y > r.position.y + r.size.y * 0.42: nudge(n[i], -1.0)
 			elif p.x > r.end.x - 50 and p.y > r.position.y + r.size.y * 0.42: nudge(n[i], 1.0)
 			elif n[i] == "view": nudge("view", 1.0)
@@ -82,11 +85,11 @@ func input(e: InputEvent) -> bool:
 		return true
 	if e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
-			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER: page = (page + (1 if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else 6)) % 7; row_ = 0
+			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER: page = (page + (1 if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else last())) % (last() + 1); row_ = 0
 			JOY_BUTTON_DPAD_UP: row_ = maxi(0, row_ - 1)
-			JOY_BUTTON_DPAD_DOWN: row_ = mini((6 if page == 6 else names().size()) - 1, row_ + 1)
+			JOY_BUTTON_DPAD_DOWN: row_ = mini((6 if page == last() else names().size()) - 1, row_ + 1)
 			JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
-				if page < 6: nudge(names()[row_], 1.0 if e.button_index == JOY_BUTTON_DPAD_RIGHT else -1.0)
+				if page < last(): nudge(names()[row_], 1.0 if e.button_index == JOY_BUTTON_DPAD_RIGHT else -1.0)
 				else: file(row_)
 			JOY_BUTTON_Y: bottom(0)
 			JOY_BUTTON_BACK: bottom(1)
@@ -104,9 +107,9 @@ func bottom(i: int) -> void:
 func draw(dt: float) -> void:
 	said_t -= dt; ask_ -= dt; var b := box(); var navy: Color = h.NAVY; h.board(b, 6 if small_ else 9)
 	if small_: h.say("DEBUG", b.get_center(), 30, navy); return
-	for i in 7: var q := Rect2(b.position.x + 9 + i * 69, b.position.y + 18, 66, 44); h.draw_rect(q, h.BLUE if i == page else Color("dfe8f4")); h.say(tune().PAGES[i], q.get_center(), 15, h.WHITE if i == page else navy)
+	for i in last() + 1: var q := tab(i); h.draw_rect(q, h.BLUE if i == page else Color("dfe8f4")); h.say(tune().PAGES[i], q.get_center(), 19, h.WHITE if i == page else navy)
 	var n := names()
-	if page == 6:
+	if page == last():
 		for i in 6: var q := row(i); q.size.y = minf(q.size.y, 56.0); h.draw_rect(q, h.YELLOW if i == row_ and h.pad else (h.BLUE if i < 3 else Color("dfe8f4"))); h.say(FILES[i], q.get_center(), 27, navy if i > 2 or i == row_ and h.pad else h.WHITE)
 	for i in n.size():
 		var q := row(i); var k: String = n[i]; if i % 2 == 0: h.draw_rect(q, Color("e6edf6"))

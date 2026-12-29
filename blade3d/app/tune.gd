@@ -8,8 +8,10 @@ const LIST := {
 	"mirror": ["ICE", "REFLECTION", 0.0, 3.0, 1.0, 0.02], "low": ["ICE", "REFLECTION SEEN FROM LOW", 0.0, 2.0, 1.0, 0.02], "sheen": ["ICE", "LAMPS IN THE ICE", 0.0, 3.0, 1.0, 0.02], "scratch": ["ICE", "ROUGHNESS", 0.0, 4.0, 1.0, 0.02], "wet": ["ICE", "WET ICE", 0.0, 1.0, 0.0, 0.01], "shadow": ["ICE", "SHADOWS", 0.0, 2.0, 1.0, 0.02], "bright": ["ICE", "BRIGHTNESS OF THE ICE", 0.6, 1.3, 1.0, 0.01], "only": ["ICE", "SHOW ONLY THE REFLECTION", 0.0, 1.0, 0.0, 1.0],
 	"lines": ["LINES", "SKATE LINES", 0.0, 2.0, 1.0, 0.02], "wide": ["LINES", "WIDTH", 0.3, 3.0, 1.0, 0.02], "long": ["LINES", "HOW MANY STAY", 0.0, 1.0, 1.0, 0.01], "dark": ["LINES", "WHITE - DARK", 0.0, 1.0, 0.5, 0.01], "snow": ["LINES", "SNOW WHEN THEY STOP", 0.0, 2.0, 1.0, 0.05],
 	"bounce": ["PUCK", "HOW HIGH IT BOUNCES", 0.0, 2.0, 1.0, 0.02], "wild": ["PUCK", "HOW WILD IT IS", 0.0, 2.0, 1.0, 0.02], "rebound": ["PUCK", "REBOUNDS OFF THE GOALKEEPER", 0.0, 2.0, 1.0, 0.02],
+	"fog": ["FOG", "ICY FOG", 0.0, 1.0, 0.0, 1.0], "fogthick": ["FOG", "HOW THICK", 0.0, 3.0, 1.0, 0.02], "foghigh": ["FOG", "HOW HIGH, IN METRES", 0.2, 4.0, 1.0, 0.05], "fogpatch": ["FOG", "EVEN - IN SWATHES", 0.0, 1.0, 0.7, 0.01], "fogdrift": ["FOG", "HOW FAST IT DRIFTS", 0.0, 4.0, 1.0, 0.05], "foglight": ["FOG", "HOW MUCH LIGHT IT CATCHES", 0.0, 3.0, 1.0, 0.02], "fogcold": ["FOG", "WHITE - BLUE", 0.0, 1.0, 0.4, 0.01], "fogfine": ["FOG", "FINENESS, FEWER IS FASTER", 4.0, 24.0, 12.0, 1.0],
+	"led": ["BOARDS", "LED BOARDS", 0.0, 1.0, 1.0, 1.0], "ledbright": ["BOARDS", "BRIGHTNESS", 0.3, 1.3, 1.0, 0.01], "ledspeed": ["BOARDS", "SPEED", 0.3, 3.0, 1.0, 0.05], "leddots": ["BOARDS", "SINGLE LAMPS FROM CLOSE BY", 0.0, 1.5, 1.0, 0.05], "ledlight": ["BOARDS", "THEIR LIGHT ON THE ICE", 0.0, 3.0, 1.0, 0.02],
 	"house": ["LIGHT", "HALL", 0.3, 1.3, 1.0, 0.01], "show": ["LIGHT", "COLOURED LIGHTS AT A GOAL", 0.0, 2.0, 1.0, 0.02], "lamp": ["LIGHT", "RED LAMP AT A GOAL", 0.0, 2.0, 1.0, 0.02], "time": ["LIGHT", "SPEED OF THE GAME", 0.05, 1.5, 1.0, 0.05]}
-const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "PUCK", "LIGHT", "FILE"]
+const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "PUCK", "FOG", "BOARDS", "LIGHT", "FILE"]
 const VIEWS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE"]
 const OWN := "user://tuning.txt"
 var v := {}
@@ -20,6 +22,9 @@ var eye: Camera3D
 var gauge: ShaderMaterial
 var lens: ColorRect
 var near := 20.0
+var leds: Node3D # the LED boards; until they stand, their texts wait here
+var early := []
+var fog: MeshInstance3D
 var folders := [] # for the tests
 
 func _init() -> void: standard()
@@ -34,15 +39,21 @@ func write(which: int) -> String:
 		var q: Array = LIST[k]
 		if q[0] != page: page = q[0]; t += "\n# %s\n" % page
 		t += "%s = %s   # %s, %s to %s, standard %s\n" % [k, String.num(v[k], 3), q[1].to_lower(), String.num(q[2], 2), String.num(q[3], 2), String.num(q[4], 2)]
+	if leds != null and not leds.ads.is_empty():
+		t += "\n# TEXTS OF THE LED BOARDS: ON or OFF ; big text / small text ; animation ; colour ; picture ; seconds\n# animations: %s\n# colours: %s\n# pictures: %s\n" % [", ".join(leds.ANIMS), ", ".join(leds.COLOURS.keys()), ", ".join(leds.PICTURES)]
+		for a in leds.ads: t += "board = %s\n" % leds.line(a)
 	return t
 # how many lines of the text were understood; anything else in it is left alone
 func read(t: String) -> int:
-	var n := 0
+	var n := 0; var texts := []
 	for l in t.split("\n"):
 		var q := l.split("#")[0].split("="); if q.size() != 2: continue
 		var k := q[0].strip_edges().to_lower(); var x := q[1].strip_edges().replace(",", ".")
 		if k == "view" and VIEWS.has(x.to_upper()): view = VIEWS.find(x.to_upper()); n += 1
+		elif k == "board": texts.append(q[1])
 		elif LIST.has(k) and x.is_valid_float() and is_finite(x.to_float()): v[k] = round_(k, x.to_float()); n += 1
+	if not texts.is_empty(): if leds != null: n += leds.take(texts)
+	else: early = texts
 	return n
 func save(which: int) -> bool:
 	var f := FileAccess.open(OWN, FileAccess.WRITE); if f == null: return false
@@ -61,12 +72,18 @@ func use() -> void:
 	if main == null: return
 	var i: ShaderMaterial = main.material("ice"); for k in ["mirror", "low", "sheen", "scratch", "bright", "only"]: i.set_shader_parameter(k, v[k])
 	if main.play and main.play.r: main.play.r.temper(v.bounce, v.wild, v.rebound)
+	mist()
 	i.set_shader_parameter("damp", v.wet); RenderingServer.global_shader_parameter_set("shadow", v.shadow); RenderingServer.global_shader_parameter_set("house", v.house)
 	var on: bool = v.dof > 0.0 or v.edge > 0.0 or v.colour != 1.0 or v.contrast != 1.0
 	if on and lens == null: build()
 	if lens:
 		lens.visible = on; depth.render_target_update_mode = SubViewport.UPDATE_ALWAYS if v.dof > 0.0 else SubViewport.UPDATE_DISABLED
 		for k in ["dof", "edge", "colour", "contrast"]: lens.material.set_shader_parameter(k, v[k])
+func mist() -> void:
+	if v.fog < 0.5: if fog != null: fog.visible = false
+	if v.fog < 0.5: return
+	if fog == null: fog = MeshInstance3D.new(); fog.set_script(load("res://fog.gd")); main.add_child(fog)
+	fog.visible = true; fog.use(v)
 func build() -> void:
 	depth = SubViewport.new(); depth.size = Vector2i(640, 360); depth.positional_shadow_atlas_size = 0; depth.msaa_3d = Viewport.MSAA_DISABLED; add_child(depth); eye = Camera3D.new(); eye.cull_mask = 1 | 1 << 17; eye.near = 0.1; eye.far = 220.0; eye.environment = Environment.new(); eye.environment.background_mode = Environment.BG_COLOR; eye.environment.background_color = Color.WHITE; depth.add_child(eye); eye.make_current()
 	gauge = ShaderMaterial.new(); gauge.shader = Shader.new(); gauge.render_priority = 127

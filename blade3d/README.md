@@ -53,6 +53,14 @@ They were tuned to habits measured in the classic, two computers against each ot
 
 `rules/core/tests/puck.rs` checks that it gains no more than a trace of energy from nothing (0.4 J per kg at most), stays inside the boards and the net, and comes to lie flat; `touches.rs` counts what happens to it in whole matches.
 
+## The LED boards
+The boards round the rink are one long LED wall (`app/leds.gd`, `led.gdshader`): eight sections, 1328 x 48 lamps each, reflected in the ice and lighting it. Twenty animations bring the texts in, each with its own way of changing over: SLIDE, ROLL, ICE MACHINE, PUCK, SKATER, SLAPSHOT, TYPE, SCRAMBLE, FLIP, DROP, WAVE, ZOOM, GATES, BLINDS, CHEQUER, SNOW, CRACKED ICE, STRIPES, SPIN and RUN. All sponsors are made up. A goal takes the wall over: GOAL! all the way round, then the scorer's number and name, how many he has tonight, who helped, and the score, over stripes, flames, fireworks, confetti, pucks or lamps.
+
+PAUSE, LED BOARDS is the editor: write, copy, move, delete or switch off texts and choose animation, colour, picture and seconds, with a live picture of the wall on top. EXPORT FILE writes a text file that OPEN FILE takes in again; the lines (`board = ON ; BIG / SMALL ; ANIMATION ; COLOUR ; PICTURE ; SECONDS`) also travel in the debug mode's file, so that they can be made the default.
+
+## The icy fog
+Off unless switched on in the debug mode, page FOG (`app/fog.gd`): thin sheets of drifting mist over the ice, lit by the house lights, the goal beams, the alarm lamp and the LED wall, with sliders for how thick, high, patchy, fast, bright, blue and fine it is.
+
 ## The goalkeepers
 
 They go down and spread out: everything wide when somebody is close, the splits, across on the knees, a dive to the side with the arm out, the stick flat

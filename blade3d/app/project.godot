@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Rink 3D"
-config/version="0.12"
+config/version="0.13"
 config/quit_on_go_back=false
 config/icon="res://icon.png"
 run/main_scene="res://main.tscn"
@@ -50,6 +50,10 @@ shadow={
 "value": 1.0
 }
 alarm={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ledglow={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }

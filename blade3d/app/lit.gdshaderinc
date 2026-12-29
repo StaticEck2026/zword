@@ -6,6 +6,7 @@ global uniform vec4 beam_b;
 global uniform vec4 beam_col; // their colour, and how strong
 global uniform vec4 alarm; // the red light behind a goal: where, how strong, which way it looks
 global uniform float shadow; // how dark the shadows are, 1 is the standard
+global uniform vec4 ledglow; // the colour of the boards round the rink, and how strong
 global uniform float lamps; // the lamps shine in whatever is smooth: 1 or 0
 // what a mirror at p shows of the lamps under the roof when it looks along r
 float roof(vec3 p, vec3 r, float soft){

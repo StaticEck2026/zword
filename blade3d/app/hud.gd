@@ -14,6 +14,7 @@ var trouble := ""
 var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}
 var pad := false
 var lab := preload("res://lab.gd").new()
+var signs := preload("res://signs.gd").new()
 var fingers := {}
 var home := Vector2.ZERO
 var knob := Vector2.ZERO
@@ -43,7 +44,7 @@ func _ready() -> void:
 	big = load("res://letters.fnt"); small = load("res://small.fnt"); crests = load("res://crests.png")
 	for f in [big, small]: f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
 	var c := ConfigFile.new()
-	lab.h = self; if play.tune.view >= 0: set_.view = play.tune.view
+	lab.h = self; signs.h = self; if play.tune.view >= 0: set_.view = play.tune.view
 	if c.load("user://settings.cfg") == OK: for k in set_: set_[k] = c.get_value("game", k, set_[k])
 	set_.view = clampi(set_.view, 0, 6)
 	play.view = set_.view; play.side = clampi(set_.side, 0, 3); play.keepers = set_.keepers; pad = not Input.get_connected_joypads().is_empty(); Input.joy_connection_changed.connect(func(_d, on): pad = on; queue_redraw())
@@ -54,6 +55,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if play.get_parent().looking: play.get_parent().looking = false; open(true)
 		elif lab.on: lab.open(false)
+		elif page == "signs": signs.shut()
 		else: open(not menu)
 	elif what == NOTIFICATION_APPLICATION_PAUSED and not menu and not play.get_parent().looking: open(true)
 
@@ -110,7 +112,7 @@ func _input(e: InputEvent) -> void:
 	if e.device == InputEvent.DEVICE_ID_EMULATION: return
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5): pad = true
 	if e is InputEventScreenTouch and e.pressed: pad = false
-	var main := play.get_parent()
+	var main := play.get_parent(); if menu and page == "signs": signs.input(e); return
 	if main.looking:
 		if (e is InputEventScreenTouch and e.pressed and corner().grow(14).has_point(e.position)) or e.is_action_pressed("ui_cancel") or (e is InputEventJoypadButton and e.pressed): main.looking = false; open(true); get_viewport().set_input_as_handled()
 		return
@@ -149,12 +151,13 @@ func look(n: int) -> void: set_.view = posmod(set_.view + n, 4) if set_.view < 4
 
 # ---------------------------------------------------------------- menu
 func open(on: bool) -> void:
+	if page == "signs": signs.shut()
 	menu = on; page = ""; play.paused = on; down = {}; thumb = -1; knob = Vector2.ZERO; line = 0; list(); if play.r: play.sound("click", -10.0)
 func list() -> void:
 	match page:
 		"match": rows = [["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["fouls", "PENALTIES", "ON" if set_.fouls else "OFF"], ["offside", "OFFSIDE", "ON" if set_.offside else "OFF"], ["icing", "ICING", "ON" if set_.icing else "OFF"], ["fights", "FIGHTS", "ON" if set_.fights else "OFF"], ["scrap", "START A FIGHT NOW", ""], ["back", "BACK", ""]]
 		"controls": rows = [["touch", "TOUCH BUTTONS", ["A B C", "B C ONLY", "OFF"][set_.touch]], ["swap", "B AND C", "SWAPPED" if set_.swap else "NORMAL"], ["eight", "STICK", "8 WAYS" if set_.eight else "FREE"], ["buzz", "SHAKING", "ON" if set_.buzz else "OFF"], ["back", "BACK", ""]]
-		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["shine", "REFLECTIONS", "ON" if set_.shine else "OFF"], ["look", "LOOK ROUND THE ARENA", ""], ["teams", "TEAMS AND PLAYERS", ">"], ["lab", "DEBUG MODE", ">"]]
+		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["shine", "REFLECTIONS", "ON" if set_.shine else "OFF"], ["look", "LOOK ROUND THE ARENA", ""], ["teams", "TEAMS AND PLAYERS", ">"], ["signs", "LED BOARDS", ">"], ["lab", "DEBUG MODE", ">"]]
 func choose(i: int, step: int) -> void:
 	play.sound("click", -10.0); var again := false
 	match rows[i][0]:
@@ -163,6 +166,7 @@ func choose(i: int, step: int) -> void:
 		"match", "controls": page = rows[i][0]; line = 0
 		"back": line = 2 if page == "match" else 3; page = ""
 		"teams": page = "teams"; line = 0; rows = [["back", "", ""]]; return
+		"signs": page = "signs"; signs.open(); return
 		"view": look(step)
 		"lab": open(false); lab.open(true); return
 		"periods": set_.time = (set_.time + step + 5) % 5; again = true
@@ -259,6 +263,7 @@ func _draw() -> void:
 	if play.scene and not sheet and not menu: hint()
 	if sheet and not menu: paper(r)
 	if menu and page == "teams": teams(); return
+	if menu and page == "signs": signs.draw(get_process_delta_time()); return
 	if menu:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.06, 0.16, 0.55)); var p := panel(); board(p, 12); draw_texture_rect_region(crests, Rect2(p.position + Vector2(26, 24), Vector2(58, 58)), Rect2(18, 18, 476, 476)); draw_texture_rect_region(crests, Rect2(p.end.x - 84, p.position.y + 24, 58, 58), Rect2(530, 18, 476, 476)); say({"match": "THE MATCH", "controls": "CONTROLS"}.get(page, "TIME OUT"), Vector2(size.x / 2, p.position.y + 52), 58, RED)
 		for i in rows.size():

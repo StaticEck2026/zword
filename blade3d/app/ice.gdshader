@@ -25,7 +25,7 @@ void fragment(){
 		s += texture(cast, uv).rg * 0.28 + (texture(cast, uv + e * vec2(1.0, 0.4)).rg + texture(cast, uv + e * vec2(-0.4, 1.0)).rg + texture(cast, uv + e * vec2(-1.0, -0.4)).rg + texture(cast, uv + e * vec2(0.4, -1.0)).rg) * 0.18;
 		c *= mix(vec3(1.0), vec3(0.50, 0.60, 0.78), min(s.r * shadow, 1.4)) * mix(vec3(1.0), vec3(0.76, 0.82, 0.91), s.g * shadow);
 	}
-	c = c * house + beams(wp.xz) * c;
+	c = c * house + beams(wp.xz) * c; vec3 lg = max(ledglow.rgb - 0.82 * min(ledglow.r, min(ledglow.g, ledglow.b)), 0.0); c += c * lg * ledglow.a * (0.55 * exp(-max(edge, 0.0) * 0.55) + 0.05); c *= 1.0 - 0.10 * ledglow.a * exp(-max(edge, 0.0) * 0.55) * clamp(max(lg.r, max(lg.g, lg.b)), 0.0, 1.0);
 	// the lamps
 	vec4 f1 = texture(frost, wp.xz * 0.115); vec4 f2 = texture(frost, wp.zx * 0.37 + 0.3); vec2 lean = (f1.rg - 0.5) * 0.050 + (f2.rg - 0.5) * 0.034; lean *= scratch * (1.0 - 0.75 * w);
 	vec3 r = reflect(-v, normalize(vec3(lean.x, 1.0, lean.y))); float shine = sheen * lamps * (roof(wp, r, 0.55) * 0.55 + roof(wp, r, 1.75) * 0.20) * (0.55 + 0.45 * f1.b + 0.35 * w);

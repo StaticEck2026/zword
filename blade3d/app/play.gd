@@ -53,6 +53,7 @@ var caps: MultiMesh
 var flying := []
 const TOP := 3.52 # upper edge of the glass behind the goals
 var beacon: Node3D
+var leds: Node3D
 
 func flat(code: String, size: Vector2, prio := 1) -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = PlaneMesh.new(); m.mesh.size = size; var s := ShaderMaterial.new(); s.shader = Shader.new(); s.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; " + code; s.render_priority = prio; m.material_override = s; add_child(m); return m
@@ -82,7 +83,15 @@ func _ready() -> void:
 	hall = AudioStreamPlayer.new(); var h: AudioStreamWAV = snd["hall"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); hall.stream = h; hall.volume_db = -22.0; add_child(hall); hall.play()
 	murmur = AudioStreamPlayer.new(); h = snd["crowd"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); murmur.stream = h; murmur.volume_db = -20.0; add_child(murmur); murmur.play()
 	cup = load("res://cup.glb").instantiate(); add_child(cup); get_parent().dress(cup, false); cup.visible = false
+	leds = Node3D.new(); leds.set_script(load("res://leds.gd")); add_child(leds); leds.start(get_parent(), hud); tune.leds = leds; if not tune.early.is_empty(): leds.take(tune.early)
+	if FileAccess.file_exists(leds.OWN): leds.take(FileAccess.get_file_as_string(leds.OWN).split("\n"))
 	beacon = Node3D.new(); beacon.set_script(load("res://beacon.gd")); add_child(beacon); crowd = Node3D.new(); crowd.set_script(load("res://crowd.gd")); add_child(crowd); house(); begin(); get_parent().shine(hud.set_.shine); interval = Node3D.new(); interval.set_script(load("res://interval.gd")); interval.play = self; add_child(interval)
+# the boards after a goal: who it was, his how manieth, who helped, how it stands
+func told_boards(side_: int) -> void:
+	var g: PackedInt32Array = r.goals(); var k := g.size() - 9; if k < 0: return
+	var n := 0; for i in range(0, g.size(), 9): n += int(g[i] == side_ and g[i + 3] == g[k + 3] and g[i + 4] == g[k + 4])
+	var help := ""; for j in [5, 7]: if g[k + j] >= 0: help += (" AND " if help != "" else "") + hud.number(side_, g[k + j], g[k + j + 1])
+	leds.goal(side_, hud.number(side_, g[k + 3], g[k + 4]), n, help, "BLUE %d - RED %d" % [r.score(0), r.score(1)], hud.banner == "HAT TRICK!")
 func house() -> void: get_parent().seats(crowd.fill(hud.set_.crowd))
 func people() -> bool: return hud.set_.crowd < 2
 func waiting() -> bool: return r != null and r.stage() > 0 and not paused and not get_parent().looking
@@ -122,7 +131,7 @@ func aftermath(dt: float) -> void:
 		if scene_t > 9.0 and not hud.sheet: hud.summary(true)
 
 func begin() -> void:
-	recess(false); flying = []; beacon.off(); show_t = minf(show_t, 0.01)
+	recess(false); leds.restart(); leds.say("BLUE", "AGAINST RED - HERE WE GO!", "BLUE", 4.0, 12, "STICKS"); flying = []; beacon.off(); show_t = minf(show_t, 0.01)
 	if own.size() == 2: r.start(own[0], own[1])
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
 	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
@@ -194,10 +203,10 @@ func hear() -> void:
 			14: sound("spray", far - 5.0, p)
 			15: sound("push%d" % (randi() % 3), far - (14.0 if you else 20.0) + how, p)
 			16: sound("pick", far - 12.0, 0.8)
-			18: stretch(r.puck().origin, maxf(swift, 6.0)); show_t = 4.2; show_s = int(how); show_x = r.puck().origin.x; sound("horn", -8.0); sound("alarm", -10.0); beacon.fire(show_x); hud.goal(int(how)); hud.buzz(250); crowd.rise(int(how), 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if int(how) == 0 else -9.0); if int(how) == 1: yell("boo", -10.0)
+			18: stretch(r.puck().origin, maxf(swift, 6.0)); show_t = 4.2; show_s = int(how); show_x = r.puck().origin.x; sound("horn", -8.0); sound("alarm", -10.0); beacon.fire(show_x); hud.goal(int(how)); told_boards(int(how)); hud.buzz(250); crowd.rise(int(how), 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if int(how) == 0 else -9.0); if int(how) == 1: yell("boo", -10.0)
 			19: sound("whistle", -9.0)
 			20: sound("click", -16.0)
-			26: sound("siren", -6.0); hud.call_out(["", "END OF THE 1ST", "END OF THE 2ND", "END OF THE 3RD", "ALL OVER"][r.period()] if r.stage() == 1 else "FINAL SIREN", 2.4); hud.buzz(200); yell("cheer", -9.0); crowd.rise(2, 0.6, 3.0)
+			26: sound("siren", -6.0); hud.call_out(["", "END OF THE 1ST", "END OF THE 2ND", "END OF THE 3RD", "ALL OVER"][r.period()] if r.stage() == 1 else "FINAL SIREN", 2.4); leds.say("THAT IS THE %s!" % (["", "1ST PERIOD", "2ND PERIOD", "3RD PERIOD", "OVERTIME"][clampi(r.period(), 1, 4)]) if r.stage() == 1 else "FINAL SIREN!", "BLUE %d - RED %d" % [r.score(0), r.score(1)], "YELLOW", 7.0, 13, "PUCK", false); hud.buzz(200); yell("cheer", -9.0); crowd.rise(2, 0.6, 3.0)
 			27: sound("shatter", -4.0); burst(at); hud.call_out("THE GLASS!", 2.2); yell("ooh", -4.0); crowd.rise(2, 0.55, 2.0); shake = maxf(shake, 0.25); hud.buzz(160)
 			28: sound("push%d" % (randi() % 3), far - 6.0, 0.8)
 			29: sound("fall", far, 0.8); sound("board", far - 2.0, 0.8); yell("ooh", -4.0); crowd.rise(2, 0.7, 2.5)
@@ -209,7 +218,7 @@ func hear() -> void:
 			31: hud.note("PENALTY COMING: %s" % ["BLUE", "RED"][r.team(who)], 2.6)
 			32:
 				if int(how) == 18: hud.sent = [hud.man(both[0]), hud.man(both[1])]
-				hud.penalty(int(how), who); closeup = 0.0; closed = 0.0; yell("clap" if int(how) == 18 else "boo" if r.team(who) == 0 else "clap", -9.0); if r.team(who) == 1: crowd.rise(0, 0.5, 2.0)
+				hud.penalty(int(how), who); leds.say(hud.FOULS[int(how)], hud.man(who), "WHITE-" + ["BLUE", "RED"][r.team(who)], 4.5, 7, "STICKS", false); closeup = 0.0; closed = 0.0; yell("clap" if int(how) == 18 else "boo" if r.team(who) == 0 else "clap", -9.0); if r.team(who) == 1: crowd.rise(0, 0.5, 2.0)
 			33: hud.call_out("OFFSIDE", 1.9)
 			34: hud.call_out("ICING", 1.9)
 			37:
@@ -228,7 +237,8 @@ func hear() -> void:
 
 func draw_all(dt: float) -> void:
 	var cam: Camera3D = get_parent().cam; turn += dt; if not scene: men.show_men(cam.position); scrap.show_scrap(); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); get_parent().tell(r, hud); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
-	lights(dt); beacon.run(0.0 if paused else dt)
+	lights(dt); beacon.run(0.0 if paused else dt); leds.run(dt if not paused or hud.menu else 0.0)
+	if tune.fog != null and tune.fog.visible: tune.fog.run(0.0 if paused else dt * tune.v.time, tune.v)
 	if scene: trail.visible = false; cross.visible = false; return
 	fall_of_hats(dt)
 	if cup.visible: var at_: Transform3D = r.place(party); cup.transform = Transform3D(at_.basis, at_ * (r.hands(party) + Vector3(0, -0.04, 0)))

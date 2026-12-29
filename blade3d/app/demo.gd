@@ -26,7 +26,12 @@ func match_(part: String) -> void:
 		for i in int(q[2]): r.run(1.0 / 60.0, Vector2.ZERO, 0)
 		r.news(); play.feet = []; for i in r.count() + 1: play.feet.append([Vector3.INF, Vector3.INF])
 		var p: Vector3 = r.puck().origin; play.focus = Vector2(clampf(p.x, -23, 23), clampf(p.z, -6, 6))
-	for i in int(q[3]) - int(q[2]): await process_frame
+	var tour := OS.has_environment("TOUR"); var n := int(q[3]) - int(q[2]); for i in 500: play.leds.run(1.0 / 60.0)
+	if OS.has_environment("FOG"): main.tune.v.fog = 1.0; main.tune.use()
+	if tour: hud.visible = false; main.looking = true; main.tour = false
+	for i in n:
+		if tour: var k := float(i) / n; var e := k * k * (3 - 2 * k); main.pos = Vector3(lerpf(-4, 20, e), lerpf(1.7, 2.6, e), lerpf(3.0, 1.0, e)); var d: Vector3 = (Vector3(lerpf(4, 30, e), 0.5, lerpf(12.9, 2.0, e)) - main.pos).normalized(); main.yaw = atan2(-d.x, -d.z); main.pitch = asin(d.y); main.fov = 48.0
+		await process_frame
 	quit()
 # the debug mode, the teams, the interval, a change of players
 func show_(part: String) -> void:

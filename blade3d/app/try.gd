@@ -23,8 +23,8 @@ func pic(n: String) -> void:
 	await wait(1); await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s_%s.png" % [out, n])
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m"] else [1, 1]; play.begin(); await wait(2)
-	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m"] else 3)); await pic("start")
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o"] else [1, 1]; play.begin(); await wait(2)
+	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o"] else 3)); await pic("start")
 	if part == "a":
 		# up the ice with the thumb
 		finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); var x0: float = r.place(0).origin.x; await wait(30); check("up is up the ice", r.place(r.you()).origin.x > x0 + 1.0); await until(func(): return r.holder() == r.you(), 60)
@@ -129,8 +129,8 @@ func _initialize() -> void:
 		await tap.call(Vector2(z.x / 2, hud.panel().position.y + 88 + 48 * (rows.find("lab") + 0.5))); check("the debug mode opens and the game goes on", lab.on and not hud.menu and not play.paused); await pic("debug")
 		check("opening it changes nothing", tune.write(0) == first and tune.lens == null)
 		# every slider to both ends and back to its standard by its number
-		for p in 6:
-			await tap.call(lab.box().position + Vector2(42 + p * 69, 40)); check("page %d" % p, lab.page == p); var n: Array = lab.names()
+		for p in lab.last():
+			await tap.call(lab.tab(p).get_center()); check("page %d" % p, lab.page == p); var n: Array = lab.names()
 			for i in n.size():
 				if n[i] == "view": continue
 				var q: Array = tune.LIST[n[i]]; var g: Rect2 = lab.track(lab.row(i)); finger(3, Vector2(g.position.x + g.size.x * 0.5, g.get_center().y), true); await wait(1); slide(3, Vector2(g.end.x + 300, g.get_center().y)); await wait(1); var most: bool = is_equal_approx(tune.v[n[i]], q[3]); slide(3, Vector2(g.position.x - 200, g.get_center().y)); await wait(1); var least: bool = is_equal_approx(tune.v[n[i]], q[2]); finger(3, Vector2.ZERO, false); await wait(1)
@@ -138,10 +138,10 @@ func _initialize() -> void:
 			check("no knob outside the board", lab.row(n.size() - 1).end.y < lab.foot(0).position.y)
 		check("all back to the standard", tune.write(0) == first)
 		# point of view, freeze, and turning the camera with a finger on the picture
-		await tap.call(lab.box().position + Vector2(48, 40)); for k in 7: await tap.call(Vector2(lab.row(0).end.x - 24, lab.track(lab.row(0)).get_center().y)); await wait(3); check("view %d" % k, play.view == (k + 1) % 7 and main.cam.position.is_finite())
+		await tap.call(lab.tab(0).get_center()); for k in 7: await tap.call(Vector2(lab.row(0).end.x - 24, lab.track(lab.row(0)).get_center().y)); await wait(3); check("view %d" % k, play.view == (k + 1) % 7 and main.cam.position.is_finite())
 		await tap.call(lab.foot(0).get_center()); check("frozen", play.paused); finger(3, Vector2(300, 300), true); await wait(1); slide(3, Vector2(200, 300)); await wait(1); finger(3, Vector2(200, 300), false); await wait(3); check("the finger turns the camera", absf(tune.v.turn) > 10.0); await pic("turned"); await tap.call(lab.foot(0).get_center()); check("and goes on", not play.paused)
 		# other values, saved, changed, read again
-		tune.v.dof = 0.6; tune.v.lines = 0.4; tune.v.mirror = 1.5; tune.v.far = 1.2; tune.use(); await wait(5); await pic("lens"); check("the lens is there", tune.lens.visible); hud.set_.view = 3; play.view = 3; await tap.call(lab.box().position + Vector2(456, 40)); check("page file", lab.page == 6); await pic("file"); var want: String = tune.write(3)
+		tune.v.dof = 0.6; tune.v.lines = 0.4; tune.v.mirror = 1.5; tune.v.far = 1.2; tune.use(); await wait(5); await pic("lens"); check("the lens is there", tune.lens.visible); hud.set_.view = 3; play.view = 3; await tap.call(lab.tab(lab.last()).get_center()); check("page file", lab.page == lab.last()); await pic("file"); var want: String = tune.write(3)
 		await tap.call(lab.row(0).get_center()); check("saved", FileAccess.get_file_as_string("user://tuning.txt") == want); await tap.call(lab.row(1).get_center()); check("exported " + lab.said, lab.said.begins_with("WRITTEN")); var file: String = lab.said.trim_prefix("WRITTEN: "); if FileAccess.file_exists(file): check("the same text", FileAccess.get_file_as_string(file) == want)
 		await tap.call(lab.row(3).get_center()); check("copied", lab.said.begins_with("COPIED")); var clip := DisplayServer.clipboard_get(); check("copy is whole", clip == want)
 		await tap.call(lab.row(5).get_center()); check("asks first", tune.v.dof > 0.5); await tap.call(lab.row(5).get_center()); check("standard again", tune.v.dof == 0.0 and tune.v.lines == 1.0); play.view = 0; hud.set_.view = 0
@@ -181,6 +181,34 @@ func _initialize() -> void:
 		await set_up.call(); finger(4, s[3][0], true); await wait(12); finger(5, s[1][0], true); await wait(12); check("a pass straight out of it", r.holder() != r.you() or r.act(r.you()) == "Pass"); finger(4, Vector2.ZERO, false); finger(5, Vector2.ZERO, false)
 		await set_up.call(); finger(4, s[0][0], true); await wait(4); finger(4, Vector2.ZERO, false); var up := 0.0; for i in 30: await wait(1); up = maxf(up, r.puck().origin.y)
 		check("a short press lifts it as ever", up > 0.3); await wait(5); r.give(-1); await wait(2); check("without the puck no shield button", not hud.shields()); finger(4, s[3][0], true); await wait(5); check("and it does nothing", r.act(r.you()) != "Shield" and r.fight().is_empty()); finger(4, Vector2.ZERO, false); RenderingServer.render_loop_enabled = true
+	if part == "o":
+		# the LED boards and their editor, the show after a goal, the fog
+		var l: Node3D = play.leds; var g: RefCounted = hud.signs; l.first(); var tap := func(at: Vector2) -> void: finger(4, at, true); await wait(1); finger(4, at, false); await wait(2)
+		var kinds := {}; for a in l.ads: kinds[a.anim] = true
+		check("20 texts, 20 animations", l.ads.size() == 20 and kinds.size() == 20 and l.ANIMS.size() == 20 and l.MASK.size() == 20 and l.LONG.size() == 20); var glyphs := true
+		for a in l.ads: for c in a.text + a.small: glyphs = glyphs and (c == " " or hud.big.has_char(c.unicode_at(0)))
+		check("every letter can be painted", glyphs); for a in l.ads: check("in and out again: " + a.text, l.parse(l.line(a)).hash() == {"on": a.on, "text": a.text, "small": a.small, "anim": a.anim, "col": a.col, "pic": a.pic, "sec": a.sec}.hash())
+		l.restart(); for i in 2400: l.run(1.0 / 60.0)
+		var up := {}; for k in 4: up[l.rows[4 + k].now.text] = true
+		check("four different ones at a time", up.size() == 4); var all := {}; for i in 9000: l.run(1.0 / 60.0); all[l.rows[4].now.text] = true
+		check("each comes in turn %d" % all.size(), all.size() == 20)
+		await tap.call(hud.corner().get_center()); var row := func(n: String) -> Vector2: return Vector2(z.x / 2, hud.panel().position.y + 88 + 48 * (hud.rows.map(func(w_): return w_[0]).find(n) + 0.5))
+		check("the menu fits", hud.panel().position.y >= 0.0 and hud.panel().end.y <= z.y); await tap.call(row.call("signs")); check("the editor", hud.menu and hud.page == "signs" and g.show_.visible); check("it fits", g.box().position.y >= 0 and g.box().end.y <= z.y and g.box().end.x <= z.x); await pic("signs")
+		await tap.call(g.row(2).get_center()); check("chosen", g.at == 2); var was: int = l.ads[2].anim; await tap.call(Vector2(g.field(2).end.x - 30, g.field(2).get_center().y)); check("another animation", l.ads[2].anim == (was + 1) % 20); await tap.call(Vector2(g.field(2).position.x + 190, g.field(2).get_center().y)); check("and back", l.ads[2].anim == was)
+		var c0: String = l.ads[2].col; await tap.call(Vector2(g.field(3).end.x - 30, g.field(3).get_center().y)); check("colour", l.ads[2].col != c0); var p0: String = l.ads[2].pic; await tap.call(Vector2(g.field(4).end.x - 30, g.field(4).get_center().y)); check("picture", l.ads[2].pic != p0); var s0: float = l.ads[2].sec; await tap.call(Vector2(g.field(5).end.x - 30, g.field(5).get_center().y)); check("seconds", l.ads[2].sec == s0 + 1.0)
+		await tap.call(g.do_(0).get_center()); check("a new one, ready to write", l.ads.size() == 21 and g.at == 3 and g.pen != null and g.pen.has_focus()); g.pen.text = "Hello Größe; = you/ #1 & all?"; g.pen.text_changed.emit(g.pen.text); await wait(2); await pic("writing"); g.pen.text_submitted.emit(g.pen.text); await wait(3); check("written: " + l.ads[3].text, g.pen == null and l.ads[3].text == "HELLO GROESSE YOU 1 & ALL?")
+		await tap.call(g.do_(2).get_center()); check("up", g.at == 2 and l.ads[2].text.begins_with("HELLO")); await tap.call(g.do_(3).get_center()); check("down", g.at == 3); await tap.call(Vector2(g.row(3).end.x - 30, g.row(3).get_center().y)); check("switched off", not l.ads[3].on and l.live().size() == 20); await tap.call(g.do_(4).get_center()); check("asks first", l.ads.size() == 21); await tap.call(g.do_(4).get_center()); check("gone", l.ads.size() == 20)
+		await tap.call(g.arrow(1).get_center()); check("further down the list", g.top == 10); await tap.call(g.arrow(0).get_center()); await tap.call(g.do_(1).get_center()); check("copy", l.ads.size() == 21); var want: Array = l.ads.map(func(a): return l.line(a)); await tap.call(g.file(3).get_center()); check("done, back in the menu", hud.menu and hud.page == "" and not g.show_.visible)
+		check("kept for the next time", FileAccess.get_file_as_string(l.OWN).strip_edges().split("\n") == PackedStringArray(want)); var text: String = main.tune.write(0); l.first(); check("other texts again", l.ads.size() == 20); check("in the text file too", main.tune.read(text) > 60 and l.ads.map(func(a): return l.line(a)) == want)
+		main.tune.read("board = rubbish\nboard = ON ; ; ; \n"); check("rubbish does no harm", l.ads.size() == 1 and l.ads[0].text == "HELLO" or l.ads.map(func(a): return l.line(a)) == want); l.first(); DirAccess.remove_absolute(ProjectSettings.globalize_path(l.OWN)); await tap.call(hud.corner().get_center()); check("shut", not hud.menu)
+		for i in 12:
+			while r.drawing() or r.paused(): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+			r.news(); r.throw_puck(Vector3(26.7, 0.7, 0.72 if i % 2 == 0 else -0.72), Vector3(24, 1, 0), Vector3.ZERO, 0.0); await wait(3)
+			if l.shown >= 0.0 and l.show_.size() > 2: break
+		await until(func(): return l.shown >= 0.0 and l.show_.size() > 2, 60); check("after a goal the boards tell it", l.show_.size() >= 4 and l.show_[0].text == "GOAL!"); await wait(30); await pic("boards")
+		if l.show_.size() > 2: check("with his name and number: " + l.show_[1].text, l.show_[1].text.split(" ")[0].is_valid_int() and l.show_[1].text.length() > 4)
+		for i in 1500: l.run(1.0 / 60.0)
+		check("then the texts again", l.shown < 0.0); check("no fog by itself", main.tune.fog == null); main.tune.v.fog = 1.0; main.tune.use(); await wait(4); check("fog", main.tune.fog.visible); await pic("fog"); main.tune.v.fog = 0.0; main.tune.use(); check("and none", not main.tune.fog.visible); main.tune.v.led = 0.0; await wait(2); check("boards off", not l.visible)
 	if part == "m":
 		# a fight by finger: the menu, the challenge, every button, and what comes after
 		r.fights(true); hud.set_.fights = true; hud.set_.crowd = 2; for i in 200: r.run(1.0 / 60.0, Vector2.ZERO, 0)
