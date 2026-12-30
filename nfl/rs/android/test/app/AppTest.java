@@ -1,0 +1,51 @@
+package nfl.challenge;
+
+import static org.junit.Assert.*;
+import android.os.SystemClock;
+import android.view.*;
+import java.io.*;
+import org.junit.*;
+import org.junit.runner.*;
+import org.robolectric.*;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.*;
+
+/** Runs the app's own code and library with Android's system classes on a computer (Robolectric). */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, manifest = Config.NONE, qualifiers = "w960dp-h600dp-land-xhdpi")
+@LooperMode(LooperMode.Mode.PAUSED)
+public class AppTest {
+    static final String GAME = System.getProperty("game");
+    static final int W = 1920, H = 1200;
+    ActivityController<Real> c; Real m;
+    public static class Real extends Main {
+        @Override public java.nio.ByteBuffer data() { try (FileInputStream in = new FileInputStream(GAME)) { return in.getChannel().map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, in.getChannel().size()); } catch (IOException e) { return null; } }
+        volatile String why; @Override public void stopped(String w) { why = w; super.stopped(w); }
+        volatile boolean left; @Override public void leave() { left = true; super.leave(); }
+    }
+    void finger(int what, float x, float y) { long t = SystemClock.uptimeMillis(); m.stage.dispatchTouchEvent(MotionEvent.obtain(t, t, what, x * W / 1000, y * H / 1000, 0)); }
+    void tap(float x, float y) { finger(MotionEvent.ACTION_DOWN, x, y); finger(MotionEvent.ACTION_UP, x, y); }
+    void key(int k) { long t = SystemClock.uptimeMillis(); m.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, k, 0)); m.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, k, 0)); idle(); }
+    void idle() { Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); }
+    void rounds(int n) throws Exception { int s = m.stage.shown; long t = System.currentTimeMillis(); while (m.stage.shown < s + n && System.currentTimeMillis() - t < 50000) { Thread.sleep(5); idle(); } assertNull(m.why); }
+    @Before public void start() throws Exception {
+        c = Robolectric.buildActivity(Real.class); m = c.create().start().resume().visible().get(); idle();
+        m.stage.surfaceChanged(m.stage.getHolder(), 0, W, H); rounds(30);
+    }
+    /** the start page by touch, a game with the controller, pause, menu, leaving */
+    @Test public void plays() throws Exception {
+        tap(500, 185); rounds(200); m.stage.pause(); int s = m.stage.shown; Thread.sleep(400); assertTrue(m.stage.shown - s < 3); m.stage.resume(); rounds(100);
+        for (int i = 0; i < 6; i++) { key(KeyEvent.KEYCODE_BUTTON_A); rounds(40); }
+        key(KeyEvent.KEYCODE_BUTTON_START); rounds(20); key(KeyEvent.KEYCODE_BUTTON_START); rounds(20); m.onBackPressed(); rounds(10); m.onBackPressed(); rounds(10);
+        assertFalse(m.left);
+        tap(40, 500); rounds(5); m.onBackPressed(); rounds(20);
+    }
+    @Test public void keys() throws Exception {
+        long t = SystemClock.uptimeMillis();
+        assertEquals(0x1e61, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_A, 0))); assertEquals(0x1f00, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_S, 0, KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON)));
+        assertEquals(0x3b00, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_F1, 0))); assertEquals(0x4f31, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_NUMPAD_1, 0))); assertEquals(0x1c0d, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_ENTER, 0)));
+        // back on the start page leaves the app
+        m.onBackPressed(); long s = System.currentTimeMillis(); while (!m.left && System.currentTimeMillis() - s < 5000) { Thread.sleep(20); idle(); } assertTrue(m.left); idle(); assertTrue(m.isFinishing());
+    }
+    public static void main(String[] a) throws Exception { Result r = new JUnitCore().run(Request.method(AppTest.class, a[0])); r.getFailures().forEach(f -> System.out.println("FAIL " + f.getTrace())); System.out.println(a[0] + (r.wasSuccessful() ? " OK" : " FAILED") + " in " + r.getRunTime() / 1000.0 + " s"); System.out.flush(); Runtime.getRuntime().halt(r.wasSuccessful() ? 0 : 1); }
+}

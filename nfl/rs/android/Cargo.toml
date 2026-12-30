@@ -1,0 +1,27 @@
+[package]
+name = "nfl_android"
+version = "0.1.0"
+edition = "2021"
+[features]
+desk = []
+[lib]
+crate-type = ["cdylib", "rlib"]
+[[bin]]
+name = "desk"
+path = "desk/main.rs"
+[dependencies]
+nfl = { path = ".." }
+glow = "0.16"
+libc = "0.2"
+[profile.release]
+opt-level = 2
+debug = false
+panic = "abort"
+codegen-units = 16
+incremental = true
+[workspace]
+[profile.quick]
+inherits = "release"
+codegen-units = 256
+[profile.quick.package.nfl]
+opt-level = 1

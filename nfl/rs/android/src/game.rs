@@ -1,0 +1,59 @@
+//! Puts the game's files in place, runs it on a thread of its own and makes the speaker's tone.
+use nfl::{core::M, sys::{Exit, Port, Sys}};
+use std::{cell::RefCell, collections::VecDeque, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc, Mutex, Once}};
+
+/// the game's own files as pack.py lists them: "ALL/..." and one folder for each set of teams
+pub struct Pack { files: Vec<(String, Vec<u8>)> }
+impl Pack {
+    pub fn new(d: &[u8]) -> Option<Pack> { if d.get(..4)? != b"NFL1" { return None } let n = u32::from_le_bytes(d.get(4..8)?.try_into().ok()?) as usize; let (mut p, mut files) = (8, vec![]);
+        for _ in 0..n { let a = u16::from_le_bytes(d.get(p..p + 2)?.try_into().ok()?) as usize; let b = u32::from_le_bytes(d.get(p + 2..p + 6)?.try_into().ok()?) as usize; p += 6; let name = String::from_utf8(d.get(p..p + a)?.to_vec()).ok()?; p += a; files.push((name, d.get(p..p + b)?.to_vec())); p += b } Some(Pack { files }) }
+    pub fn get(&self, n: &str) -> &[u8] { self.files.iter().find(|f| f.0 == n).map(|f| &f.1[..]).unwrap_or(&[]) }
+    /// a folder with everything the game needs for one set of teams; saved games in it stay
+    pub fn install(&self, root: &Path, set: &str, tune: &dyn Fn(&str) -> String) -> std::io::Result<PathBuf> {
+        let dir = root.join(set); for (n, d) in &self.files { let Some((s, f)) = n.split_once('/') else { continue }; if s != "ALL" && s != set { continue } let p = dir.join(f); if fs::metadata(&p).is_ok_and(|m| m.len() == d.len() as u64) && !f.starts_with("NFLTUNE") { continue } fs::create_dir_all(p.parent().unwrap())?; fs::write(&p, d)? }
+        fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; for f in ["PLAYB.LOG", "SEASON.NFL"] { let _ = fs::remove_file(dir.join(f)); } Ok(dir) }
+    /// the clubs as the game calls them in its files
+    pub fn clubs(&self) -> Vec<String> { let s = String::from_utf8_lossy(self.get("ALL/LEAGUE.NFL")).to_string(); let l: Vec<&str> = s.lines().map(|l| l.trim()).collect(); let n: usize = l.first().and_then(|v| v.parse().ok()).unwrap_or(0); (0..n).filter_map(|i| l.get(2 + i * 2).map(|s| s.to_string())).collect() }
+    /// a week in which every club plays once, drawn by lot
+    pub fn week(&self, dir: &Path, seed: u32) { let mut c = self.clubs(); let mut r = seed | 1; for i in (1..c.len()).rev() { r = r.wrapping_mul(1664525).wrapping_add(1013904223); c.swap(i, (r >> 8) as usize % (i + 1)) } let mut s = format!("{}\r\n", c.len() / 2); for p in c.chunks_exact(2) { s += &format!("{} {}\r\n", p[0], p[1]) } let _ = fs::write(dir.join("SEASON.NFL"), s); let _ = fs::remove_file(dir.join("STATS.LOG")); }
+}
+pub fn saves(dir: &Path) -> usize { fs::read_dir(dir).map(|d| d.filter_map(|e| e.ok()).filter(|e| { let n = e.file_name().to_string_lossy().to_uppercase(); n.starts_with("GAME.") && n[5..].parse::<u32>().is_ok() }).count()).unwrap_or(0) }
+
+#[derive(Default)] pub struct Fate { pub ended: AtomicBool, pub why: Mutex<Option<String>> }
+thread_local! { static MINE: RefCell<Option<Arc<Fate>>> = const { RefCell::new(None) }; }
+pub struct Game { pub port: Arc<Port>, pub fate: Arc<Fate>, pub dir: PathBuf }
+impl Game {
+    /// `pace`: how much faster than the old machine; `now`: year, month, day, second of the day
+    pub fn start(dir: PathBuf, args: &str, now: (u32, u32, u32, u32), pace: f64) -> Game {
+        // The game ends in the middle of its own calls. Its thread then rests for ever and leaves only its memory behind.
+        static ONCE: Once = Once::new(); ONCE.call_once(|| { let old = std::panic::take_hook(); std::panic::set_hook(Box::new(move |i| { let mine = MINE.try_with(|m| m.try_borrow().ok().and_then(|m| m.clone())).ok().flatten(); let Some(f) = mine else { return old(i) };
+            if !i.payload().is::<Exit>() { eprintln!("{i}"); if let Ok(mut w) = f.why.lock() { *w = Some(format!("{i}")) } } f.ended.store(true, Relaxed); loop { std::thread::park() } })) });
+        let (port, fate, args) = (Port::new(), Arc::new(Fate::default()), args.to_string()); let g = Game { port: port.clone(), fate: fate.clone(), dir: dir.clone() };
+        let _ = std::thread::Builder::new().name("the game".into()).stack_size(32 << 20).spawn(move || { MINE.with(|m| *m.borrow_mut() = Some(fate)); let exe = fs::read(dir.join("NFL.EXE")).expect("the game's file"); let mut s = Sys::new(dir, port); s.real = true; #[cfg(feature = "desk")] { s.pace = crate::pace() } s.pace *= pace; s.epoch = now; let mut m = Box::new(M::new(s)); m.load(&exe, &args); m.run(); panic!("the game has come to its end") });
+        g }
+    pub fn key(&self, a: u8, s: u8) { let mut k = self.port.keys.lock().unwrap(); if k.len() < 12 { k.push_back((a, s)) } }
+    pub fn stop(&self) { self.port.stop.store(true, Relaxed) }
+    pub fn rest(&self, on: bool) { self.port.rest.store(on, Relaxed) }
+    /// takes over a new picture; false if there is none
+    pub fn look(&self, s: &mut crate::ui::Shot) -> bool { let f = self.port.frame.lock().unwrap(); if f.n == s.n || f.px.is_empty() { return false } s.n = f.n; s.w = f.w; s.h = f.h; s.px.clear(); s.px.extend_from_slice(&f.px); s.text = f.text && f.chars.len() == 4000; if s.text { s.chars.copy_from_slice(&f.chars) } s.flags = f.coach; true }
+}
+
+/// The little speaker: a rectangular wave whose pitch the game changes at certain moments of its own time.
+#[derive(Default)] pub struct Speaker { port: Option<Arc<Port>>, line: VecDeque<(u64, f32)>, at: f64, freq: f32, phase: f32, loud: f32, low: [f32; 2] }
+impl Speaker {
+    pub fn to(&mut self, p: Option<Arc<Port>>) { *self = Speaker { loud: self.loud, low: self.low, port: p, ..Default::default() } }
+    pub fn mix(&mut self, o: &mut [i16], rate: u32, volume: f32) {
+        let rest = if let Some(p) = &self.port { self.line.extend(p.tone.lock().unwrap().drain(..)); let now = p.now.load(Relaxed) as f64; let want = now - 60_000.; if (want - self.at).abs() > 250_000. { self.at = want } p.rest.load(Relaxed) || p.stop.load(Relaxed) } else { true };
+        let now = self.port.as_ref().map(|p| p.now.load(Relaxed) as f64).unwrap_or(0.); let bend = (1. + (now - 60_000. - self.at) / 2e6).clamp(0.95, 1.05); let step = 1e6 / rate as f64 * bend; let soft = 1. - (-std::f32::consts::TAU * 4200. / rate as f32).exp();
+        for q in o.chunks_exact_mut(2) {
+            if !rest { self.at += step; while self.line.front().is_some_and(|e| e.0 as f64 <= self.at) { self.freq = self.line.pop_front().unwrap().1 } }
+            let on = !rest && self.freq > 20. && self.freq < rate as f32 * 0.4; self.loud += (if on { 1. } else { 0. } - self.loud) * 0.02; let d = self.freq / rate as f32; let mut v = 0.;
+            if self.loud > 1e-4 && d > 0. && d < 0.5 { self.phase = (self.phase + d).fract(); let edge = |t: f32| if t < d { let t = t / d; t + t - t * t - 1. } else if t > 1. - d { let t = (t - 1.) / d; t * t + t + t + 1. } else { 0. }; v = if self.phase < 0.5 { 1. } else { -1. }; v += edge(self.phase) - edge((self.phase + 0.5).fract()); }
+            self.low[0] += (v * self.loud - self.low[0]) * soft; self.low[1] += (self.low[0] - self.low[1]) * soft; let s = (self.low[1] * volume * 7000.) as i16; q[0] = s; q[1] = s;
+        }
+    }
+}
+#[cfg(test)] mod tests { use super::*;
+    /// a tone the game switches on for a tenth of a second is heard that long, and at its pitch
+    #[test] fn tone() { let p = Port::new(); let mut s = Speaker::default(); s.to(Some(p.clone())); let mut all = vec![]; { let mut t = p.tone.lock().unwrap(); t.push_back((100_000, 1000.)); t.push_back((200_000, 0.)); }
+        for i in 0..60u64 { p.now.store(i * 16_667, Relaxed); let mut o = vec![0i16; 1600]; s.mix(&mut o, 48000, 1.); all.extend(o.chunks(2).map(|c| c[0])) } let loud = all.iter().filter(|v| v.abs() > 1500).count(); let ups = all.windows(2).filter(|w| w[0] < 0 && w[1] >= 0).count(); println!("{loud} {ups}"); assert!((3000..5400).contains(&loud)); assert!((90..112).contains(&ups)) } }

@@ -1,0 +1,17 @@
+[package]
+name = "nfl"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["rlib"]
+[features]
+default = []
+reference = []
+[profile.release]
+opt-level = 2
+debug = false
+codegen-units = 16
+[profile.dev]
+opt-level = 1
+[workspace]
+exclude = ["android"]

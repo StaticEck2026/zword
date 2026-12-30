@@ -1,0 +1,20 @@
+# NFL Challenge in Rust
+
+Tools that turn the DOS program NFL.EXE (NFL Challenge, XOR Corporation; community update 5.00) into native Rust,
+and an Android app round the result. Nothing is emulated in the finished app: every piece of the program becomes a Rust function.
+
+**Not in here:** the game itself, its data, or any code made from it. You need your own copy.
+
+| | |
+|---|---|
+| `conv/` | reads the program with its overlays and writes the Rust functions (`rs/src/gen`) |
+| `units.py`, `patches.py`, `rd.py` | the parts of the program file, and what the update changes in them while it runs |
+| `rs/src` | what the program ran on: memory, clock, screen, keyboard, speaker, files. `interp.rs` is only a yardstick for tests: with `--features reference` the original program runs step by step, and both must give the same result |
+| `rs/android` | the app: start page, touch, controller, large play lists (`ui.rs`, `scan.rs`), picture (`gles.rs`), sound (`game.rs`) |
+| `pack.py` | puts the files of the game into one for the app |
+
+`rs/src/font.rs` (the letters of the text screen, `F8`, `F14`, `F16`, 256 letters each) is also left out; any console font of those sizes does.
+
+`conv/gen.py` also wants `images.pkl` and `extra.txt`: the program as it lies in memory while running, and entry points seen there. Both come out of your own copy and are left out too.
+
+The app: `rs/android/build-lib.sh`, then `rs/android/build-apk.sh`. `rs/android/desk` runs it on a computer by script.
