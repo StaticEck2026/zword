@@ -10,7 +10,8 @@ and an Android app round the result. Nothing is emulated in the finished app: ev
 | `conv/` | reads the program with its overlays and writes the Rust functions (`rs/src/gen`) |
 | `units.py`, `patches.py`, `rd.py` | the parts of the program file, and what the update changes in them while it runs |
 | `rs/src` | what the program ran on: memory, clock, screen, keyboard, speaker, files. `interp.rs` is only a yardstick for tests: with `--features reference` the original program runs step by step, and both must give the same result |
-| `rs/android` | the app: start page, touch, controller, large play lists (`ui.rs`, `scan.rs`), picture (`gles.rs`), sound (`game.rs`) |
+| `rs/android` | the app: pages, match panels, touch, controller (`ui.rs`), upright field with the men on it (`field.rs`), what the game's text screen says (`read.rs`, `scan.rs`), drawing (`gfx.rs`, `gles.rs`), sound (`game.rs`); fonts Barlow and Roboto Mono under the Open Font License |
+| `rs/src/live.rs` | squads, line-ups and places on the field, taken from the running game's memory |
 | `pack.py` | puts the files of the game into one for the app |
 
 `rs/src/font.rs` (the letters of the text screen, `F8`, `F14`, `F16`, 256 letters each) is also left out; any console font of those sizes does.

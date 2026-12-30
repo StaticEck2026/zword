@@ -1,6 +1,6 @@
 [package]
 name = "nfl_android"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 [features]
 desk = []
@@ -9,10 +9,12 @@ crate-type = ["cdylib", "rlib"]
 [[bin]]
 name = "desk"
 path = "desk/main.rs"
+required-features = ["desk"]
 [dependencies]
 nfl = { path = ".." }
 glow = "0.16"
 libc = "0.2"
+fontdue = { version = "0.9", default-features = false, features = ["hashbrown"] }
 [profile.release]
 opt-level = 2
 debug = false

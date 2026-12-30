@@ -1,5 +1,5 @@
 //! NFL Challenge for Android: the converted game (crate nfl) with a surface made for touch and controllers.
-pub mod app; pub mod game; pub mod gles; pub mod pix; pub mod scan; pub mod ui; mod java;
+pub mod app; pub mod field; pub mod game; pub mod gfx; pub mod gles; pub mod pix; pub mod read; pub mod scan; pub mod ui; mod java;
 #[cfg(target_os = "android")] mod leftover;
 #[cfg(feature = "desk")] #[path = "../desk/egl.rs"] pub mod egl;
 /// year, month, day, second of the day, by the tablet's clock

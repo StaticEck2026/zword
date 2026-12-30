@@ -70,6 +70,7 @@ pub fn scan(t: &Chars, human: [bool; 2]) -> Seen {
     if let Some((c, r)) = roster_at(t) { let left = c < 40; if !human[!left as usize] { return o } o.arrows = Arrows::Roster(left);
         let items: Vec<Item> = (r + 4..24).take_while(|y| matches!(at(t, c, *y), 179 | 186)).filter(|y| at(t, c + 3, *y).is_ascii_digit() || at(t, c + 2, *y).is_ascii_digit()).map(|y| { let s: String = (c + 2..c + 25).map(|i| uncp(at(t, i, y))).collect(); Item { label: s.split_whitespace().collect::<Vec<_>>().join(" "), cell: rect(c as i32 + 1, y as i32, 36, 1), act: Do::Team(c, y) } }).collect();
         if !items.is_empty() { o.groups.push(Group { kind: Kind::Men, left, area: rect(c as i32, r as i32, 38, 20), items }) } }
+    if any("1 - PAT") && any("2 - Go for two") { o.groups.push(Group { kind: Kind::Answers, left: false, area: rect(24, 13, 32, 6), items: vec![Item { label: "PAT".into(), cell: Rect::default(), act: letter('1') }, Item { label: "GO FOR TWO".into(), cell: Rect::default(), act: letter('2') }] }); return o }
     // questions
     for (r, s) in l.iter().enumerate() { let a = answers(s); if a.is_empty() { continue } if s.contains("Right keypad") { o.keypad = true; return o }
         o.groups.push(Group { kind: Kind::Answers, left: false, area: rect(0, r as i32, 80, 1), items: a.into_iter().map(|(k, n)| Item { label: n, cell: Rect::default(), act: letter(k) }).collect() }); return o }

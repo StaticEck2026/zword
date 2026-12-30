@@ -34,7 +34,7 @@ public class AppTest {
     }
     /** the start page by touch, a game with the controller, pause, menu, leaving */
     @Test public void plays() throws Exception {
-        tap(500, 185); rounds(200); m.stage.pause(); int s = m.stage.shown; Thread.sleep(400); assertTrue(m.stage.shown - s < 3); m.stage.resume(); rounds(100);
+        tap(350, 930); rounds(200); m.stage.pause(); int s = m.stage.shown; Thread.sleep(400); assertTrue(m.stage.shown - s < 3); m.stage.resume(); rounds(100);
         for (int i = 0; i < 6; i++) { key(KeyEvent.KEYCODE_BUTTON_A); rounds(40); }
         key(KeyEvent.KEYCODE_BUTTON_START); rounds(20); key(KeyEvent.KEYCODE_BUTTON_START); rounds(20); m.onBackPressed(); rounds(10); m.onBackPressed(); rounds(10);
         assertFalse(m.left);

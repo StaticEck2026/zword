@@ -14,7 +14,7 @@ fn vga_dac(i: usize) -> [u8; 3] {
     let k = i - 32; let v = k / 72; let sat = k % 72 / 24; let h = k % 24; let hi = [63, 28, 16][v] as i32; let lo = [[0, 31, 45], [0, 14, 20], [0, 8, 11]][v][sat] as i32; let q = |n: i32| lo + (hi - lo) * n / 4;
     let c = |h: usize| -> i32 { match h % 24 { 0..=3 => q(h as i32 % 24), 4..=12 => hi, 13..=15 => q(16 - h as i32 % 24), _ => lo } }; [c(h + 20) as u8, c(h + 12) as u8, c(h + 4) as u8].map(|x| x) }
 /// a finished picture; `chars` the letters of the text screen, `coach` what the game keeps about its two coaches
-#[derive(Default)] pub struct Frame { pub w: usize, pub h: usize, pub px: Vec<u32>, pub text: bool, pub n: u64, pub chars: Vec<u8>, pub coach: [u8; 3] }
+#[derive(Default)] pub struct Frame { pub w: usize, pub h: usize, pub px: Vec<u32>, pub text: bool, pub n: u64, pub chars: Vec<u8>, pub coach: [u8; 3], pub live: crate::live::Live }
 
 impl Video {
     pub fn new() -> Self { let mut v = Video { mode: 3, planes: vec![0; PL * 4], seq: [0; 8], si: 0, gc: [0; 16], gi: 0, crt: [0; 32], ci: 0, at: [0; 32], ai: 0, aflip: false, dac: [0; 768], dw: 0, dr: 0, latch: [0; 4], bank: 0, cga: 0, rows: 25, cell: 16, scan: 400, seen: Default::default(), misc: 0, big: vec![] }; v.regs(3); v }

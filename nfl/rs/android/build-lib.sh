@@ -2,7 +2,7 @@
 # First pass: link and see what is missing; second: against stand-ins that say which system library has it.
 cd "$(dirname "$0")"; T=aarch64-linux-android; O=${CARGO_TARGET_DIR:-target}/android; S=$O/stubs; mkdir -p $S; PY=${PYTHON:-python3}
 build() { env CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=rust-lld RUSTFLAGS="-C linker-flavor=ld.lld -C default-linker-libraries=no -C relocation-model=pic -C strip=${STRIP:-debuginfo} -L native=$S -C link-arg=-z -C link-arg=max-page-size=16384 -C link-arg=-soname=libnfl.so -C link-arg=--no-as-needed" \
-  cargo build --release --target $T --target-dir $O 2>&1 | grep -E "^error|Finished|undefined|unable" -A8 | cut -c1-400 | head -40; }
+  cargo build --lib --release --target $T --target-dir $O 2>&1 | grep -E "^error|Finished|undefined|unable" -A8 | cut -c1-400 | head -40; }
 [ -f $S/libc.so ] || { : > $S/none; $PY stub.py $S/none $S; }
 $PY - "$S" <<'P'
 # an archive with nothing in it where the ready-made library asks for the unwinder; lib.rs has what is needed of it
