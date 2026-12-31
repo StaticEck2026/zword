@@ -24,10 +24,14 @@ impl App {
         Job::Meet(gi, a) => { let Some(s) = &self.ui.season else { return }; let year = s.year; let d = self.home().join("own"); let o = self.ui.opt.clone(); let again = a.contains(" /r"); let teams = self.pack.career(s); if !again { self.halves(true) } match self.pack.place(&d, &teams, &|t| o.tune(t)) { Ok(()) => { let _ = std::fs::write(d.join("which.txt"), format!("{year} {gi}")); self.shot = Shot::new(); self.game = Some(Game::start(d, &a, (self.time)(), 1.)); self.voice() } Err(e) => self.why = Some(format!("The game's files could not be written: {e}")) } } } }
     /// what the games out of sight have brought
     fn crew(&mut self) { let Some(k) = &self.crew else { return }; let left = k.left(); let l = k.take(); self.ui.off.running = Some((k.all - left, k.all)); for (gi, t) in l { if self.ui.report_of(gi, t.as_deref()) { self.note(gi, t.as_deref().unwrap_or("")) } } if left == 0 { self.crew = None; self.ui.all_in() } }
+    /// After the last whistle the program writes its report and then goes straight on to a new match, back at the coaches and the coin.
+    fn whistle(&self) -> bool { let Some(g) = &self.game else { return false }; if self.ui.weekly() || !self.shot.text || self.shot.chars.len() != 4000 { return false } let rows: Vec<String> = self.shot.chars.chunks(160).map(|r| r.iter().step_by(2).map(|c| *c as char).collect()).collect(); let has = |s: &str| rows.iter().any(|r| r.contains(s)); (has("Coach:") && has("Keypad:") || has("Loading the team")) && crew::sheet(&g.dir).is_some_and(|t| t.contains("At-Cm")) }
+    fn over(&mut self, r: Option<String>) { self.voice(); self.shot = Shot::new(); if self.ui.off.mine.is_some() { let t = r.clone().unwrap_or_default(); self.ui.ended(None); if let Some(gi) = self.ui.met(r.as_deref()) { self.note(gi, &t); self.halves(true) } self.half() } else { self.ui.ended(r) } self.count() }
     /// one round; false when the players leave the app
     pub fn round(&mut self, dt: f32) -> bool {
         if let Some(g) = &self.game { g.look(&mut self.shot); g.haste(self.ui.haste);
-            if g.fate.ended.load(Relaxed) { let why = g.fate.why.lock().unwrap().take(); if why.is_some() { self.why = why } let r = crew::sheet(&g.dir); self.game = None; self.voice(); if self.ui.off.mine.is_some() { let t = r.clone().unwrap_or_default(); self.ui.ended(None); if let Some(gi) = self.ui.met(r.as_deref()) { self.note(gi, &t); self.halves(true) } self.half() } else { self.ui.ended(r) } self.count() } }
+            if g.fate.ended.load(Relaxed) { let why = g.fate.why.lock().unwrap().take(); if why.is_some() { self.why = why } let r = crew::sheet(&g.dir); self.game = None; self.over(r) } }
+        if self.whistle() { if let Some(g) = self.game.take() { g.rest(false); g.stop(); let r = crew::sheet(&g.dir); self.over(r) } }
         self.crew();
         self.ui.step(&self.shot, dt);
         for c in std::mem::take(&mut self.ui.cmd) { match c {

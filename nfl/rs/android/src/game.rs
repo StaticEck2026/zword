@@ -11,7 +11,7 @@ impl Pack {
     /// a folder with everything the game needs for one set of teams; saved games in it stay
     pub fn install(&self, root: &Path, set: &str, tune: &dyn Fn(&str) -> String) -> std::io::Result<PathBuf> {
         let dir = root.join(set); for (n, d) in &self.files { let Some((s, f)) = n.split_once('/') else { continue }; if s != "ALL" && s != set { continue } let p = dir.join(f); if fs::metadata(&p).is_ok_and(|m| m.len() == d.len() as u64) && !f.starts_with("NFLTUNE") { continue } fs::create_dir_all(p.parent().unwrap())?; fs::write(&p, d)? }
-        fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; for f in ["PLAYB.LOG", "SEASON.NFL", "XNOR.INT"] { let _ = fs::remove_file(dir.join(f)); } Ok(dir) }
+        fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; for f in ["PLAYB.LOG", "SEASON.NFL", "STATS.LOG", "XNOR.INT"] { let _ = fs::remove_file(dir.join(f)); } Ok(dir) }
     /// the same with club files of one's own
     pub fn place(&self, dir: &Path, teams: &[(String, Vec<u8>)], tune: &dyn Fn(&str) -> String) -> std::io::Result<()> {
         fs::create_dir_all(dir)?; for (n, d) in &self.files { let Some(f) = n.strip_prefix("ALL/") else { continue }; let p = dir.join(f); if fs::metadata(&p).is_ok_and(|m| m.len() == d.len() as u64) && !f.starts_with("NFLTUNE") { continue } fs::create_dir_all(p.parent().unwrap())?; fs::write(&p, d)? }
