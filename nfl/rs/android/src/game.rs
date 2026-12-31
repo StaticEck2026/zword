@@ -39,6 +39,8 @@ pub fn plays(dir: &Path) -> String { text(dir.join("SEEN.LOG")) + "\r\n" + &fres
 fn fresh(dir: &Path) -> String { crate::scout::mend(&text(dir.join("PLAYB.LOG")), &text(dir.join("SPOTS.LOG"))) }
 /// notes places to it
 pub fn note_spots(dir: &Path, l: &[String]) { use std::io::Write; if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("SPOTS.LOG")) { let _ = f.write_all((l.join("\n") + "\n").as_bytes()); } }
+/// the saved games in a folder: number, text, seconds since then. The game itself knows the first nine
+pub fn kept(dir: &Path) -> Vec<(u32, String, u64)> { (0..10).filter_map(|n| { let p = dir.join(format!("GAME.{n}")); let t = String::from_utf8_lossy(&fs::read(&p).ok()?).to_string(); Some((n, t, fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).map(|d| d.as_secs()).unwrap_or(0))) }).collect() }
 pub fn saves(dir: &Path) -> usize { fs::read_dir(dir).map(|d| d.filter_map(|e| e.ok()).filter(|e| { let n = e.file_name().to_string_lossy().to_uppercase(); n.starts_with("GAME.") && n[5..].parse::<u32>().is_ok() }).count()).unwrap_or(0) }
 
 #[derive(Default)] pub struct Fate { pub ended: AtomicBool, pub why: Mutex<Option<String>> }

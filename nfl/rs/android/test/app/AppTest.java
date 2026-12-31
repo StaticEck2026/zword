@@ -16,7 +16,7 @@ import org.robolectric.annotation.*;
 @LooperMode(LooperMode.Mode.PAUSED)
 public class AppTest {
     static final String GAME = System.getProperty("game");
-    static final int W = 1920, H = 1200;
+    static final int W = System.getenv("WIN") == null ? 1920 : Integer.parseInt(System.getenv("WIN").split("x")[0]), H = System.getenv("WIN") == null ? 1200 : Integer.parseInt(System.getenv("WIN").split("x")[1]);
     ActivityController<Real> c; Real m;
     public static class Real extends Main {
         @Override public java.nio.ByteBuffer data() { try (FileInputStream in = new FileInputStream(GAME)) { return in.getChannel().map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, in.getChannel().size()); } catch (IOException e) { return null; } }
@@ -51,6 +51,14 @@ public class AppTest {
         tap(844, 865); rounds(20); tap(904, 945); rounds(20); java.io.File f = null; long t = System.currentTimeMillis(); while (f == null && System.currentTimeMillis() - t < 90000) { rounds(5); for (java.io.File d : new java.io.File[] { m.getFilesDir(), new java.io.File(m.getFilesDir(), "game") }) if (new java.io.File(d, "fifty.txt").exists()) f = new java.io.File(d, "fifty.txt"); }
         System.out.println("fifty " + (System.currentTimeMillis() - t) + " ms " + f); assertNotNull("no games", f); int n = 0; for (byte b : java.nio.file.Files.readAllBytes(f.toPath())) if (b == 12) n++; assertEquals(50, n);
         tap(844, 865); rounds(20); tap(352, 328); rounds(20); tap(100, 700); rounds(20); m.onBackPressed(); rounds(10); assertFalse(m.left); m.onBackPressed(); rounds(10); assertFalse(m.left); m.onBackPressed(); long s = System.currentTimeMillis(); while (!m.left && System.currentTimeMillis() - s < 5000) { Thread.sleep(20); idle(); } assertTrue(m.left);
+    }
+    java.io.File kept(int n, long ms) throws Exception { long t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < ms) { for (java.io.File d : new java.io.File[] { m.getFilesDir(), new java.io.File(m.getFilesDir(), "game") }) { java.io.File f = new java.io.File(d, "84/GAME." + n); if (f.length() > 1500) { rounds(20); return f; } } rounds(5); } return null; }
+    /** a match is saved from the menu, left, opened again from the start page and saved once more: both must tell of the same moment */
+    @Test public void saves() throws Exception {
+        // saving is asked for before the coin is tossed: it has to happen by itself at the first pick
+        tap(350, 930); long go = System.currentTimeMillis(); while (System.currentTimeMillis() - go < 3000) rounds(5); tap(43, 49); rounds(10); tap(40, 827); java.io.File one = null; while (one == null && System.currentTimeMillis() - go < 70000) { tap(680, 845); rounds(10); tap(870, 400); one = kept(1, 300); } assertNotNull("not saved", one); System.out.println("saved after " + (System.currentTimeMillis() - go) + " ms");
+        tap(624, 560); rounds(20); tap(844, 784); rounds(10); tap(260, 208); long at = System.currentTimeMillis(); while (System.currentTimeMillis() - at < 5000) rounds(5); tap(43, 49); rounds(10); tap(40, 827); java.io.File two = kept(2, 40000); assertNotNull("not opened again", two);
+        String[] a = new String(java.nio.file.Files.readAllBytes(one.toPath()), "ISO-8859-1").split("\r\n"), b = new String(java.nio.file.Files.readAllBytes(two.toPath()), "ISO-8859-1").split("\r\n"); for (int i = 1; i < 11; i++) if (i != 3) assertEquals(a[i].trim().replaceAll(" +", " "), b[i].trim().replaceAll(" +", " ")); System.out.println("saved at " + a[5] + ", again at " + b[5]);
     }
     @Test public void keys() throws Exception {
         long t = SystemClock.uptimeMillis();
