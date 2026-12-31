@@ -15,7 +15,7 @@ unsafe fn stopped(j: &Java, t: &str) { let t: String = t.chars().filter(|c| c.is
 /// the app goes to the background or comes back
 #[no_mangle] pub extern "C" fn Java_nfl_challenge_Stage_away(_e: Env, _c: Object, on: u8) { AWAY.store(on != 0, Relaxed) }
 /// the next n stereo pairs of sound, 16 bit, into a direct buffer
-#[no_mangle] pub unsafe extern "C" fn Java_nfl_challenge_Stage_mix(env: Env, _c: Object, buffer: Object, n: i32, rate: i32) { let p = java!(env, GET_DIRECT_BUFFER_ADDRESS, fn(Object) -> *mut c_void, buffer) as *mut i16; if p.is_null() { return } let o = std::slice::from_raw_parts_mut(p, n as usize * 2); o.fill(0); if let Some(s) = SPEAKER.lock().unwrap().as_mut() { s.mix(o, rate as u32, LOUD.load(Relaxed) as f32 / 100.) } }
+#[no_mangle] pub unsafe extern "C" fn Java_nfl_challenge_Stage_mix(env: Env, _c: Object, buffer: Object, n: i32, rate: i32) { let p = java!(env, GET_DIRECT_BUFFER_ADDRESS, fn(Object) -> *mut c_void, buffer) as *mut i16; if p.is_null() { return } let o = std::slice::from_raw_parts_mut(p, n as usize * 2); o.fill(0); mix(o, rate as u32) }
 
 /// `data` the game's files in a direct buffer, `folder` for what is written. Does not come back.
 #[no_mangle] pub unsafe extern "C" fn Java_nfl_challenge_Stage_play(env: Env, game: Object, data: Object, folder: Object) {

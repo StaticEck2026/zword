@@ -11,11 +11,11 @@ impl Pack {
     /// a folder with everything the game needs for one set of teams; saved games in it stay
     pub fn install(&self, root: &Path, set: &str, tune: &dyn Fn(&str) -> String) -> std::io::Result<PathBuf> {
         let dir = root.join(set); for (n, d) in &self.files { let Some((s, f)) = n.split_once('/') else { continue }; if s != "ALL" && s != set { continue } let p = dir.join(f); if fs::metadata(&p).is_ok_and(|m| m.len() == d.len() as u64) && !f.starts_with("NFLTUNE") { continue } fs::create_dir_all(p.parent().unwrap())?; fs::write(&p, d)? }
-        fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; for f in ["PLAYB.LOG", "SEASON.NFL", "STATS.LOG", "XNOR.INT"] { let _ = fs::remove_file(dir.join(f)); } Ok(dir) }
+        fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; keep_plays(&dir); for f in ["PLAYB.LOG", "SEASON.NFL", "STATS.LOG", "XNOR.INT"] { let _ = fs::remove_file(dir.join(f)); } Ok(dir) }
     /// the same with club files of one's own
     pub fn place(&self, dir: &Path, teams: &[(String, Vec<u8>)], tune: &dyn Fn(&str) -> String) -> std::io::Result<()> {
         fs::create_dir_all(dir)?; for (n, d) in &self.files { let Some(f) = n.strip_prefix("ALL/") else { continue }; let p = dir.join(f); if fs::metadata(&p).is_ok_and(|m| m.len() == d.len() as u64) && !f.starts_with("NFLTUNE") { continue } fs::create_dir_all(p.parent().unwrap())?; fs::write(&p, d)? }
-        for (n, d) in teams { fs::write(dir.join(n), d)? } fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; for f in ["PLAYB.LOG", "SEASON.NFL", "STATS.LOG"] { let _ = fs::remove_file(dir.join(f)); } Ok(()) }
+        for (n, d) in teams { fs::write(dir.join(n), d)? } fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; if dir.ends_with("own") { keep_plays(dir) } for f in ["PLAYB.LOG", "SEASON.NFL", "STATS.LOG"] { let _ = fs::remove_file(dir.join(f)); } Ok(()) }
     /// the league as a career takes it over: names and file of every club
     pub fn roll(&self, set: &str) -> Vec<(String, String, Vec<u8>)> { let t = self.teams(set); self.league().into_iter().map(|(full, short)| { let n = format!("{}.NFL", short.to_uppercase()); let f = t.iter().rev().find(|f| f.0 == n).map(|f| f.1.clone()).unwrap_or_default(); (full, short, f) }).collect() }
     /// the files a career's games are played with
@@ -30,6 +30,15 @@ impl Pack {
     /// a week in which every club plays once, drawn by lot
     pub fn week(&self, dir: &Path, seed: u32) { let mut c = self.clubs(); let mut r = seed | 1; for i in (1..c.len()).rev() { r = r.wrapping_mul(1664525).wrapping_add(1013904223); c.swap(i, (r >> 8) as usize % (i + 1)) } let mut s = format!("{}\r\n", c.len() / 2); for p in c.chunks_exact(2) { s += &format!("{} {}\r\n", p[0], p[1]) } let _ = fs::write(dir.join("SEASON.NFL"), s); let _ = fs::remove_file(dir.join("STATS.LOG")); }
 }
+fn text(p: PathBuf) -> String { fs::read(p).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default() }
+/// the record of plays goes to those of earlier matches, of which the last forty or so are kept
+pub fn keep_plays(dir: &Path) { let new = fresh(dir); let _ = fs::remove_file(dir.join("SPOTS.LOG")); if !new.contains("| Q1") && !new.contains("| Q") { return } let mut all = text(dir.join("SEEN.LOG")) + "\r\n" + &new; if all.len() > 600_000 { let cut = all.char_indices().map(|c| c.0).find(|i| *i >= all.len() - 600_000).unwrap_or(0); all = all[cut..].to_string(); if let Some(i) = all.find("======== ") { all = all[i..].to_string() } } let _ = fs::write(dir.join("SEEN.LOG"), all); }
+/// every play recorded in this folder, the last match at the end
+pub fn plays(dir: &Path) -> String { text(dir.join("SEEN.LOG")) + "\r\n" + &fresh(dir) }
+/// the record of the last start with the places the game left out
+fn fresh(dir: &Path) -> String { crate::scout::mend(&text(dir.join("PLAYB.LOG")), &text(dir.join("SPOTS.LOG"))) }
+/// notes places to it
+pub fn note_spots(dir: &Path, l: &[String]) { use std::io::Write; if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("SPOTS.LOG")) { let _ = f.write_all((l.join("\n") + "\n").as_bytes()); } }
 pub fn saves(dir: &Path) -> usize { fs::read_dir(dir).map(|d| d.filter_map(|e| e.ok()).filter(|e| { let n = e.file_name().to_string_lossy().to_uppercase(); n.starts_with("GAME.") && n[5..].parse::<u32>().is_ok() }).count()).unwrap_or(0) }
 
 #[derive(Default)] pub struct Fate { pub ended: AtomicBool, pub why: Mutex<Option<String>> }
