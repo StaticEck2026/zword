@@ -12,6 +12,16 @@ impl Pack {
     pub fn install(&self, root: &Path, set: &str, tune: &dyn Fn(&str) -> String) -> std::io::Result<PathBuf> {
         let dir = root.join(set); for (n, d) in &self.files { let Some((s, f)) = n.split_once('/') else { continue }; if s != "ALL" && s != set { continue } let p = dir.join(f); if fs::metadata(&p).is_ok_and(|m| m.len() == d.len() as u64) && !f.starts_with("NFLTUNE") { continue } fs::create_dir_all(p.parent().unwrap())?; fs::write(&p, d)? }
         fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; for f in ["PLAYB.LOG", "SEASON.NFL", "XNOR.INT"] { let _ = fs::remove_file(dir.join(f)); } Ok(dir) }
+    /// the same with club files of one's own
+    pub fn place(&self, dir: &Path, teams: &[(String, Vec<u8>)], tune: &dyn Fn(&str) -> String) -> std::io::Result<()> {
+        fs::create_dir_all(dir)?; for (n, d) in &self.files { let Some(f) = n.strip_prefix("ALL/") else { continue }; let p = dir.join(f); if fs::metadata(&p).is_ok_and(|m| m.len() == d.len() as u64) && !f.starts_with("NFLTUNE") { continue } fs::create_dir_all(p.parent().unwrap())?; fs::write(&p, d)? }
+        for (n, d) in teams { fs::write(dir.join(n), d)? } fs::write(dir.join("NFLTUNE.NFL"), tune(&String::from_utf8_lossy(self.get("ALL/NFLTUNE.NFL"))))?; for f in ["PLAYB.LOG", "SEASON.NFL", "STATS.LOG"] { let _ = fs::remove_file(dir.join(f)); } Ok(()) }
+    /// the league as a career takes it over: names and file of every club
+    pub fn roll(&self, set: &str) -> Vec<(String, String, Vec<u8>)> { let t = self.teams(set); self.league().into_iter().map(|(full, short)| { let n = format!("{}.NFL", short.to_uppercase()); let f = t.iter().rev().find(|f| f.0 == n).map(|f| f.1.clone()).unwrap_or_default(); (full, short, f) }).collect() }
+    /// the files a career's games are played with
+    pub fn career(&self, s: &crate::season::Season) -> Vec<(String, Vec<u8>)> { let mut t = self.teams(["84", "89", "GREATS"][s.set.min(2)]); for c in 0..crate::season::CLUBS { let n = format!("{}.NFL", s.call(c).to_uppercase()); t.retain(|f| f.0 != n); t.push((n, s.file(c))) } t }
+    /// the clubs' files of one set
+    pub fn teams(&self, set: &str) -> Vec<(String, Vec<u8>)> { self.files.iter().filter_map(|(n, d)| n.strip_prefix(set).and_then(|n| n.strip_prefix('/')).map(|n| (n.to_string(), d.clone()))).collect() }
     /// the clubs as the game calls them in its files
     pub fn clubs(&self) -> Vec<String> { self.league().into_iter().map(|c| c.1).collect() }
     fn league(&self) -> Vec<(String, String)> { let s = String::from_utf8_lossy(self.get("ALL/LEAGUE.NFL")).to_string(); let l: Vec<&str> = s.lines().map(|l| l.trim()).collect(); let n: usize = l.first().and_then(|v| v.parse().ok()).unwrap_or(0); (0..n).filter_map(|i| Some((l.get(1 + i * 2)?.to_string(), l.get(2 + i * 2)?.to_string()))).collect() }
@@ -28,11 +38,11 @@ pub struct Game { pub port: Arc<Port>, pub fate: Arc<Fate>, pub dir: PathBuf }
 impl Game {
     /// `pace`: how much faster than the old machine; `now`: year, month, day, second of the day
     pub fn start(dir: PathBuf, args: &str, now: (u32, u32, u32, u32), pace: f64) -> Game {
-        // The game ends in the middle of its own calls. Its thread then rests for ever and leaves only its memory behind.
+        // The game ends in the middle of its own calls. From there it leaps back to its thread's first call, which gives everything back.
         static ONCE: Once = Once::new(); ONCE.call_once(|| { let old = std::panic::take_hook(); std::panic::set_hook(Box::new(move |i| { let mine = MINE.try_with(|m| m.try_borrow().ok().and_then(|m| m.clone())).ok().flatten(); let Some(f) = mine else { return old(i) };
-            if !i.payload().is::<Exit>() { eprintln!("{i}"); if let Ok(mut w) = f.why.lock() { *w = Some(format!("{i}")) } } f.ended.store(true, Relaxed); loop { std::thread::park() } })) });
+            if !i.payload().is::<Exit>() { eprintln!("{i}"); if let Ok(mut w) = f.why.lock() { *w = Some(format!("{i}")) } } f.ended.store(true, Relaxed); crate::leap::out() })) });
         let (port, fate, args) = (Port::new(), Arc::new(Fate::default()), args.to_string()); let g = Game { port: port.clone(), fate: fate.clone(), dir: dir.clone() };
-        let _ = std::thread::Builder::new().name("the game".into()).stack_size(32 << 20).spawn(move || { MINE.with(|m| *m.borrow_mut() = Some(fate)); let exe = fs::read(dir.join("NFL.EXE")).expect("the game's file"); let mut s = Sys::new(dir, port); s.real = true; s.dark = true; #[cfg(feature = "desk")] { s.pace = crate::pace() } s.pace *= pace; s.epoch = now; let mut m = Box::new(M::new(s)); m.load(&exe, &args); m.run(); panic!("the game has come to its end") });
+        let _ = std::thread::Builder::new().name("the game".into()).stack_size(32 << 20).spawn(move || { MINE.with(|m| *m.borrow_mut() = Some(fate)); let exe = fs::read(dir.join("NFL.EXE")).expect("the game's file"); let mut s = Sys::new(dir, port); s.real = true; s.dark = true; #[cfg(feature = "desk")] { s.pace = crate::pace() } s.pace *= pace; s.epoch = now; let mut m = Box::new(M::new(s)); m.load(&exe, &args); crate::leap::ride(&mut *m, |m| { m.run(); panic!("the game has come to its end") }); drop(m) });
         g }
     pub fn key(&self, a: u8, s: u8) { let mut k = self.port.keys.lock().unwrap(); if k.len() < 12 { k.push_back((a, s)) } }
     pub fn stop(&self) { self.port.stop.store(true, Relaxed) }

@@ -40,6 +40,12 @@ public class AppTest {
         assertFalse(m.left);
         tap(40, 500); rounds(5); m.onBackPressed(); rounds(20);
     }
+    /** a career: choose a club, start, let the week be played, look round with the controller, close */
+    @Test public void season() throws Exception {
+        tap(300, 45); rounds(20); tap(610, 622); rounds(20); tap(650, 935); rounds(60); java.io.File d = null; for (java.io.File f : m.getFilesDir().listFiles()) if (new java.io.File(f, "career1/career.txt").exists()) d = f; if (new java.io.File(m.getFilesDir(), "career1/career.txt").exists()) d = m.getFilesDir();
+        assertNotNull("no career", d); tap(524, 620); java.io.File box = new java.io.File(d, "career1/box"); long t = System.currentTimeMillis(); while ((box.list() == null || box.list().length < 14) && System.currentTimeMillis() - t < 40000) rounds(5); System.out.println("week " + (System.currentTimeMillis() - t) + " ms"); assertEquals(14, box.list().length);
+        rounds(30); for (int i = 0; i < 8; i++) { key(KeyEvent.KEYCODE_BUTTON_R1); rounds(8); } m.onBackPressed(); rounds(10); assertFalse(m.left);
+    }
     @Test public void keys() throws Exception {
         long t = SystemClock.uptimeMillis();
         assertEquals(0x1e61, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_A, 0))); assertEquals(0x1f00, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_S, 0, KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON)));

@@ -11,6 +11,7 @@ and an Android app round the result. Nothing is emulated in the finished app: ev
 | `units.py`, `patches.py`, `rd.py` | the parts of the program file, and what the update changes in them while it runs |
 | `rs/src` | what the program ran on: memory, clock, screen, keyboard, speaker, files. `interp.rs` is only a yardstick for tests: with `--features reference` the original program runs step by step, and both must give the same result |
 | `rs/android` | the app: pages, match panels, touch, controller (`ui.rs`), upright field with the men on it (`field.rs`), what the game's text screen says (`read.rs`, `scan.rs`), drawing (`gfx.rs`, `gles.rs`), sound (`game.rs`); fonts Barlow and Roboto Mono under the Open Font License |
+| `season.rs`, `crew.rs`, `office.rs`, `leap.rs` (in `rs/android/src`) | the season mode: fixtures, tables, play-offs, statistics, injuries, line-ups, trades, draft, ageing, honours, records; the league's other games, played by the game itself in the background; the pages; the clean way out of a finished game |
 | `rs/src/live.rs` | squads, line-ups and places on the field, taken from the running game's memory |
 | `pack.py` | puts the files of the game into one for the app |
 
