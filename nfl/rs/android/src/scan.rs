@@ -42,7 +42,7 @@ fn numbered(t: &Chars, c: usize, r: usize) -> Option<(usize, Vec<(usize, String)
     let mut v = vec![]; let mut w = 0;
     for k in 1..=10usize { let y = r + k - 1; if y > 24 || at(t, c, y) != 186 { break }
         let e = (c + 4..80.min(c + 34)).find(|&x| at(t, x, y) == 186)?; if w == 0 { w = e - c + 1 } else if w != e - c + 1 { break }
-        let s: String = (c + 1..e).map(|x| uncp(at(t, x, y))).collect(); let s = s.trim(); let d: String = s.chars().take_while(|c| c.is_ascii_digit()).collect(); if d.parse() != Ok(k) { break } let s = s[d.len()..].to_string(); if !s.starts_with(' ') { break } v.push((y, s.trim().to_string())) }
+        let s: String = (c + 1..e).map(|x| uncp(at(t, x, y))).collect(); let s = s.trim(); let d: String = s.chars().take_while(|c| c.is_ascii_digit()).collect(); if d.parse() != Ok(k) && !(k == 10 && d == "0") { break } let s = s[d.len()..].to_string(); if !s.starts_with(' ') { break } v.push((y, s.trim().to_string())) }
     if v.is_empty() { None } else { Some((w, v)) }
 }
 fn answers(s: &str) -> Vec<(char, String)> {
@@ -99,4 +99,7 @@ pub fn pointer(t: &Chars) -> Option<(usize, usize)> { for r in 2..25 { for (c, x
     #[test] fn lists() { let mut t = [0u8; 4000]; for i in 0..2000 { t[i * 2] = 32 }
         put(&mut t, 58, 10, "╔═════ Bengals ════╗"); for (i, s) in ["Short yardage", "3-4 Normal", "4-3 Normal", "Long yardage"].iter().enumerate() { put(&mut t, 58, 11 + i, &format!("║ {} {:<17}║", i + 1, s)) } put(&mut t, 58, 15, "╚══════════════════╝");
         let s = scan(&t, [false, true]); assert_eq!(s.groups.len(), 1); assert_eq!(s.groups[0].kind, Kind::Groups); assert_eq!(s.groups[0].items[1].label, "3-4 Normal"); assert_eq!(s.groups[0].items[3].act, Do::Key(b'4', 0x4b)); assert!(scan(&t, [true, false]).groups.is_empty()) }
+    /// the tenth play has the number 0
+    #[test] fn tenth() { let mut t = [0u8; 4000]; for i in 0..2000 { t[i * 2] = 32 } put(&mut t, 58, 3, "╔══════════════════╗"); for i in 0..10 { put(&mut t, 58, 4 + i, &format!("║ {} {:<15}║", (i + 1) % 10, format!("Play {i}."))) } put(&mut t, 58, 14, "╚══════════════════╝");
+        let s = scan(&t, [false, true]); assert_eq!(s.groups[0].items.len(), 10); assert_eq!(s.groups[0].items[9].act, Do::Key(b'0', 0x52)) }
 }

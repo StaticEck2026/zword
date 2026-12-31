@@ -12,6 +12,7 @@ for n in sorted(os.listdir('g84')):
     if os.path.isfile(p) and n.upper() not in teams and n.upper()!='XNOR.INT' and (n.upper()=='NFL.EXE' or not n.upper().endswith(SK)):F.append(('ALL/'+n.upper(),open(p,'rb').read()))
 add('ALL/PRESETS','g84/PRESETS')
 add('84',B+'84',SK);add('84','orig/COLOR84',SK);add('89',B+'89',SK);add('GREATS',B+'Greats',SK)
+if os.path.exists('book.txt'):F.append(('MAP/BOOK',open('book.txt','rb').read()))
 o=b'NFL1'+struct.pack('<I',len(F))
 for n,d in F:o+=struct.pack('<HI',len(n),len(d))+n.encode()+d
 open(sys.argv[1],'wb').write(o);print(len(F),len(o));print(' '.join(n for n,d in F if n.startswith('ALL')))

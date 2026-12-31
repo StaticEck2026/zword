@@ -5,7 +5,7 @@ pub static SPEAKER: Mutex<Option<Speaker>> = Mutex::new(None);
 pub static LOUD: AtomicI32 = AtomicI32::new(60);
 pub struct App { pub ui: Ui, pub shot: Shot, pub game: Option<Game>, pack: Pack, crew: Option<Crew>, root: PathBuf, set: &'static str, pub time: fn() -> (u32, u32, u32, u32), pub why: Option<String> }
 impl App {
-    pub fn new(pack: Pack, root: PathBuf, time: fn() -> (u32, u32, u32, u32)) -> App { let _ = std::fs::create_dir_all(&root); let o = Opt::read(&std::fs::read_to_string(root.join("options.txt")).unwrap_or_default()); LOUD.store(o.loud as i32 * 10, Relaxed); SPEAKER.lock().unwrap().get_or_insert_default(); let mut a = App { ui: Ui::new(o), shot: Shot::new(), game: None, pack, crew: None, root, set: "", time, why: None }; a.count(); a.slots(); a }
+    pub fn new(pack: Pack, root: PathBuf, time: fn() -> (u32, u32, u32, u32)) -> App { let _ = std::fs::create_dir_all(&root); let o = Opt::read(&std::fs::read_to_string(root.join("options.txt")).unwrap_or_default()); LOUD.store(o.loud as i32 * 10, Relaxed); SPEAKER.lock().unwrap().get_or_insert_default(); let mut a = App { ui: Ui::new(o), shot: Shot::new(), game: None, pack, crew: None, root, set: "", time, why: None }; a.ui.book = crate::book::Book::new(&String::from_utf8_lossy(a.pack.get("MAP/BOOK"))); a.count(); a.slots(); a }
     fn count(&mut self) { let s = SETS[self.ui.opt.set].0; if self.set != s { self.set = s; self.ui.clubs = self.pack.squads(s) } self.ui.saves = saves(&self.root.join(SETS[self.ui.opt.set].0)) }
     // ---- careers: each has a folder with its file, the reports of its games and the game's own files
     fn home(&self) -> PathBuf { self.root.join(format!("career{}", self.ui.off.slot + 1)) }

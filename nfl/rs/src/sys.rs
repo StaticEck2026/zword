@@ -17,13 +17,13 @@ pub struct Exit(pub u8);
 pub struct Sys {
     pub v: Video, pub dirty: bool, pub root: PathBuf, pub port: Arc<Port>, pub ips: u64, pub real: bool, pub dark: bool, quick: bool,
     files: Vec<Option<Fh>>, blocks: Vec<Block>, strat: u16, pub psp: u16, pub dta: (u16, u16), find: Vec<PathBuf>,
-    pub next_tick: u64, pub next_frame: u64, pub pit: u32, pit_lo: Option<u8>, pub ch2: u32, ch2_lo: Option<u8>, pub p61: u8, pub t0: Option<std::time::Instant>, clk0: u64, pub epoch: (u32, u32, u32, u32),
+    pub next_tick: u64, pub next_frame: u64, film: (u64, bool), pub pit: u32, pit_lo: Option<u8>, pub ch2: u32, ch2_lo: Option<u8>, pub p61: u8, pub t0: Option<std::time::Instant>, clk0: u64, pub epoch: (u32, u32, u32, u32),
     pub notes: std::collections::BTreeMap<String, u32>, pub script: VecDeque<(u64, u8, u8)>, pub on_idle: Option<Box<dyn FnMut(&mut Vec<(u8, u8)>, &str) -> bool + Send>>, pub out: Vec<u8>, pub ov: Option<(u16, u16)>, pub irq: bool, pub stop_at: u64, pub texts: Option<(File, Vec<u8>)>, hold: u64, pub pace: f64, pub trace: bool, pub shots: Vec<(u64, String)>, pub parts: Vec<(usize, usize, usize, u32)>, pub log: Option<(std::io::BufWriter<File>, u64)>, pub fine: (u64, u64),
 }
 
 impl Sys {
     pub fn new(root: PathBuf, port: Arc<Port>) -> Sys {
-        Sys { v: Video::new(), texts: None, hold: 0, pace: 1.0, dirty: true, root, port, ips: 5_000_000, real: false, dark: false, quick: false, files: (0..5).map(|_| None).collect(), blocks: vec![], strat: 0, psp: 0x1a0, dta: (0x1a0, 0x80), find: vec![], next_tick: 0, next_frame: 0, pit: 65536, pit_lo: None, ch2: 65536, ch2_lo: None, p61: 0, t0: None, clk0: 0, epoch: (1986, 1, 26, 15 * 3600), notes: Default::default(), script: VecDeque::new(), on_idle: None, out: vec![], ov: None, irq: false, stop_at: u64::MAX, trace: false, shots: vec![], parts: vec![], log: None, fine: (u64::MAX, 0) }
+        Sys { v: Video::new(), texts: None, hold: 0, pace: 1.0, dirty: true, root, port, ips: 5_000_000, real: false, dark: false, quick: false, files: (0..5).map(|_| None).collect(), blocks: vec![], strat: 0, psp: 0x1a0, dta: (0x1a0, 0x80), find: vec![], next_tick: 0, next_frame: 0, film: (0, false), pit: 65536, pit_lo: None, ch2: 65536, ch2_lo: None, p61: 0, t0: None, clk0: 0, epoch: (1986, 1, 26, 15 * 3600), notes: Default::default(), script: VecDeque::new(), on_idle: None, out: vec![], ov: None, irq: false, stop_at: u64::MAX, trace: false, shots: vec![], parts: vec![], log: None, fine: (u64::MAX, 0) }
     }
     pub fn note(&mut self, s: String) { *self.notes.entry(s).or_insert(0) += 1; }
     fn find_path(&self, name: &str) -> Option<PathBuf> {
@@ -184,6 +184,8 @@ impl M {
             if want > have + 0.002 { std::thread::sleep(std::time::Duration::from_secs_f64((want - have).min(0.05))); } else if have > want + 0.25 { self.sys.t0 = Some(std::time::Instant::now()); self.sys.clk0 = self.clk; }
             let f = self.sys.port.mods.load(std::sync::atomic::Ordering::Relaxed); self.mem[0x417] = self.mem[0x417] & 0xf0 | f & 15;
         }
+        // a tap that was meant for the page before must not skip the play that begins now
+        if self.sys.real { let film = self.sys.v.mode != 3; if film && !self.sys.film.1 { self.sys.film.0 = self.clk + 3 * ips / 2; let t = self.p16(0x41c); self.q16(0x41a, t) } self.sys.film.1 = film; if film && self.clk < self.sys.film.0 { self.sys.port.keys.lock().unwrap().retain(|k| k.1 == 1) } }
         loop { let k = self.sys.port.keys.lock().unwrap().front().copied(); match k { Some((a, s)) => { if !self.put_key(a, s) { break; } self.sys.port.keys.lock().unwrap().pop_front(); } None => break } }
         while let Some(&(t, a, s)) = self.sys.script.front() { if t > self.clk || !self.put_key(a, s) { break; } self.sys.script.pop_front(); }
         if self.clk >= self.sys.next_frame {
