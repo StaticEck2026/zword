@@ -42,5 +42,5 @@ impl App {
             Cmd::Save => { let _ = std::fs::write(self.root.join("options.txt"), self.ui.opt.write()); LOUD.store(self.ui.opt.loud as i32 * 10, Relaxed); self.count(); if self.ui.page != Page::Game { if let Some(g) = &self.game { g.rest(true) } } }
             Cmd::Leave => return false } } true }
     fn voice(&self) { if let Some(s) = SPEAKER.lock().unwrap().as_mut() { s.to(self.game.as_ref().filter(|_| !self.ui.weekly()).map(|g| g.port.clone())) } }
-    pub unsafe fn draw(&mut self, g: &mut Gles, w: i32, h: i32) { if let Some(d) = &mut self.ui.d { g.show(d, w, h, self.ui.opt.crt) } }
+    pub unsafe fn draw(&mut self, g: &mut Gles, w: i32, h: i32) { if let Some(d) = &mut self.ui.d { g.show(d, w, h) } }
 }
