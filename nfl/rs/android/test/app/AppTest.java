@@ -46,6 +46,12 @@ public class AppTest {
         assertNotNull("no career", d); tap(538, 620); rounds(20); for (int i = 0; i < 4; i++) { key(KeyEvent.KEYCODE_BUTTON_R1); rounds(8); } m.onBackPressed(); rounds(20); assertFalse(m.left); tap(408, 620); java.io.File box = new java.io.File(d, "career1/box"); long t = System.currentTimeMillis(); while ((box.list() == null || box.list().length < 14) && System.currentTimeMillis() - t < 40000) rounds(5); System.out.println("week " + (System.currentTimeMillis() - t) + " ms"); assertEquals(14, box.list().length);
         rounds(30); for (int i = 0; i < 8; i++) { key(KeyEvent.KEYCODE_BUTTON_R1); rounds(8); } m.onBackPressed(); rounds(10); assertFalse(m.left);
     }
+    /** two clubs meet fifty times: begin, look away, come back, see every game, one report, and leave with the tablet's back key */
+    @Test public void fifty() throws Exception {
+        tap(844, 865); rounds(20); tap(904, 945); rounds(20); java.io.File f = null; long t = System.currentTimeMillis(); while (f == null && System.currentTimeMillis() - t < 90000) { rounds(5); for (java.io.File d : new java.io.File[] { m.getFilesDir(), new java.io.File(m.getFilesDir(), "game") }) if (new java.io.File(d, "fifty.txt").exists()) f = new java.io.File(d, "fifty.txt"); }
+        System.out.println("fifty " + (System.currentTimeMillis() - t) + " ms " + f); assertNotNull("no games", f); int n = 0; for (byte b : java.nio.file.Files.readAllBytes(f.toPath())) if (b == 12) n++; assertEquals(50, n);
+        tap(844, 865); rounds(20); tap(352, 328); rounds(20); tap(100, 700); rounds(20); m.onBackPressed(); rounds(10); assertFalse(m.left); m.onBackPressed(); rounds(10); assertFalse(m.left); m.onBackPressed(); long s = System.currentTimeMillis(); while (!m.left && System.currentTimeMillis() - s < 5000) { Thread.sleep(20); idle(); } assertTrue(m.left);
+    }
     @Test public void keys() throws Exception {
         long t = SystemClock.uptimeMillis();
         assertEquals(0x1e61, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_A, 0))); assertEquals(0x1f00, Main.typed(new KeyEvent(t, t, 0, KeyEvent.KEYCODE_S, 0, KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON)));
