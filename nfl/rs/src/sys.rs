@@ -8,14 +8,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 
 /// What the outside (screen, touch keys, sound) shares with the running game.
-pub struct Port { pub frame: Mutex<Frame>, pub keys: Mutex<VecDeque<(u8, u8)>>, pub wake: Condvar, pub tone: Mutex<VecDeque<(u64, f32)>>, pub stop: std::sync::atomic::AtomicBool, pub mods: std::sync::atomic::AtomicU8, pub waiting: std::sync::atomic::AtomicBool, pub rest: std::sync::atomic::AtomicBool, pub haste: std::sync::atomic::AtomicBool, pub now: std::sync::atomic::AtomicU64 }
+pub struct Port { pub frame: Mutex<Frame>, pub keys: Mutex<VecDeque<(u8, u8)>>, pub wake: Condvar, pub tone: Mutex<VecDeque<(u64, f32)>>, pub stop: std::sync::atomic::AtomicBool, pub mods: std::sync::atomic::AtomicU8, pub waiting: std::sync::atomic::AtomicBool, pub rest: std::sync::atomic::AtomicBool, pub haste: std::sync::atomic::AtomicU8, pub now: std::sync::atomic::AtomicU64 }
 impl Port { pub fn new() -> Arc<Port> { Arc::new(Port { frame: Mutex::new(Frame::default()), keys: Mutex::new(VecDeque::new()), wake: Condvar::new(), tone: Mutex::new(VecDeque::new()), stop: Default::default(), mods: Default::default(), waiting: Default::default(), rest: Default::default(), haste: Default::default(), now: Default::default() }) } }
 struct Fh { f: File, name: String }
 struct Block { seg: u16, size: u16, used: bool }
 pub struct Exit(pub u8);
 
 pub struct Sys {
-    pub v: Video, pub dirty: bool, pub root: PathBuf, pub port: Arc<Port>, pub ips: u64, pub real: bool, pub dark: bool, quick: bool,
+    pub v: Video, pub dirty: bool, pub root: PathBuf, pub port: Arc<Port>, pub ips: u64, pub real: bool, pub dark: bool, quick: u8,
     files: Vec<Option<Fh>>, blocks: Vec<Block>, strat: u16, pub psp: u16, pub dta: (u16, u16), find: Vec<PathBuf>,
     pub next_tick: u64, pub next_frame: u64, film: (u64, bool), pub pit: u32, pit_lo: Option<u8>, pub ch2: u32, ch2_lo: Option<u8>, pub p61: u8, pub t0: Option<std::time::Instant>, clk0: u64, pub epoch: (u32, u32, u32, u32),
     pub notes: std::collections::BTreeMap<String, u32>, pub script: VecDeque<(u64, u8, u8)>, pub on_idle: Option<Box<dyn FnMut(&mut Vec<(u8, u8)>, &str) -> bool + Send>>, pub out: Vec<u8>, pub ov: Option<(u16, u16)>, pub irq: bool, pub stop_at: u64, pub texts: Option<(File, Vec<u8>)>, hold: u64, pub pace: f64, pub trace: bool, pub shots: Vec<(u64, String)>, pub parts: Vec<(usize, usize, usize, u32)>, pub log: Option<(std::io::BufWriter<File>, u64)>, pub fine: (u64, u64),
@@ -23,7 +23,7 @@ pub struct Sys {
 
 impl Sys {
     pub fn new(root: PathBuf, port: Arc<Port>) -> Sys {
-        Sys { v: Video::new(), texts: None, hold: 0, pace: 1.0, dirty: true, root, port, ips: 5_000_000, real: false, dark: false, quick: false, files: (0..5).map(|_| None).collect(), blocks: vec![], strat: 0, psp: 0x1a0, dta: (0x1a0, 0x80), find: vec![], next_tick: 0, next_frame: 0, film: (0, false), pit: 65536, pit_lo: None, ch2: 65536, ch2_lo: None, p61: 0, t0: None, clk0: 0, epoch: (1986, 1, 26, 15 * 3600), notes: Default::default(), script: VecDeque::new(), on_idle: None, out: vec![], ov: None, irq: false, stop_at: u64::MAX, trace: false, shots: vec![], parts: vec![], log: None, fine: (u64::MAX, 0) }
+        Sys { v: Video::new(), texts: None, hold: 0, pace: 1.0, dirty: true, root, port, ips: 5_000_000, real: false, dark: false, quick: 0, files: (0..5).map(|_| None).collect(), blocks: vec![], strat: 0, psp: 0x1a0, dta: (0x1a0, 0x80), find: vec![], next_tick: 0, next_frame: 0, film: (0, false), pit: 65536, pit_lo: None, ch2: 65536, ch2_lo: None, p61: 0, t0: None, clk0: 0, epoch: (1986, 1, 26, 15 * 3600), notes: Default::default(), script: VecDeque::new(), on_idle: None, out: vec![], ov: None, irq: false, stop_at: u64::MAX, trace: false, shots: vec![], parts: vec![], log: None, fine: (u64::MAX, 0) }
     }
     pub fn note(&mut self, s: String) { *self.notes.entry(s).or_insert(0) += 1; }
     fn find_path(&self, name: &str) -> Option<PathBuf> {
@@ -180,7 +180,7 @@ impl M {
             if self.sys.port.stop.load(std::sync::atomic::Ordering::Relaxed) { std::panic::panic_any(Exit(255)); }
             while self.sys.port.rest.load(std::sync::atomic::Ordering::Relaxed) { std::thread::sleep(std::time::Duration::from_millis(15)); if self.sys.port.stop.load(std::sync::atomic::Ordering::Relaxed) { std::panic::panic_any(Exit(255)); } }
             self.sys.port.now.store((self.clk as f64 / ips as f64 * 1e6) as u64, std::sync::atomic::Ordering::Relaxed);
-            let quick = self.sys.port.haste.load(std::sync::atomic::Ordering::Relaxed); if quick != self.sys.quick { self.sys.quick = quick; self.sys.t0 = None; self.sys.clk0 = self.clk } let t0 = *self.sys.t0.get_or_insert_with(|| { std::time::Instant::now() }); let want = (self.clk - self.sys.clk0) as f64 / ips as f64 / (self.sys.pace * if quick { 12. } else { 1. }); let have = t0.elapsed().as_secs_f64();
+            let quick = self.sys.port.haste.load(std::sync::atomic::Ordering::Relaxed); if quick != self.sys.quick { self.sys.quick = quick; self.sys.t0 = None; self.sys.clk0 = self.clk } let t0 = *self.sys.t0.get_or_insert_with(|| { std::time::Instant::now() }); let want = (self.clk - self.sys.clk0) as f64 / ips as f64 / (self.sys.pace * quick.max(1) as f64); let have = t0.elapsed().as_secs_f64();
             if want > have + 0.002 { std::thread::sleep(std::time::Duration::from_secs_f64((want - have).min(0.05))); } else if have > want + 0.25 { self.sys.t0 = Some(std::time::Instant::now()); self.sys.clk0 = self.clk; }
             let f = self.sys.port.mods.load(std::sync::atomic::Ordering::Relaxed); self.mem[0x417] = self.mem[0x417] & 0xf0 | f & 15;
         }

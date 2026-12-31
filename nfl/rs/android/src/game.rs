@@ -56,7 +56,8 @@ impl Game {
     pub fn key(&self, a: u8, s: u8) { let mut k = self.port.keys.lock().unwrap(); if k.len() < 12 { k.push_back((a, s)) } }
     pub fn stop(&self) { self.port.stop.store(true, Relaxed) }
     pub fn rest(&self, on: bool) { self.port.rest.store(on, Relaxed) }
-    pub fn haste(&self, on: bool) { self.port.haste.store(on, Relaxed) }
+    /// goes quickly, or as quickly as it can
+    pub fn haste(&self, on: bool, most: bool) { self.port.haste.store(if most { 60 } else if on { 12 } else { 1 }, Relaxed) }
     /// takes over a new picture; false if there is none
     pub fn look(&self, s: &mut crate::ui::Shot) -> bool { let f = self.port.frame.lock().unwrap(); if f.n == s.n || f.chars.len() != 4000 && f.text { return false } s.n = f.n; s.text = f.text; if s.text { s.chars.copy_from_slice(&f.chars) } s.flags = f.coach; s.live.clone_from(&f.live); true }
 }

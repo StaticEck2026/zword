@@ -50,7 +50,7 @@ impl App {
             Ask::Club(k) => ([k, k], None, matches(&plays(&folder))) }; self.ui.found(two, now, all) }
     /// one round; false when the players leave the app
     pub fn round(&mut self, dt: f32) -> bool {
-        if let Some(g) = &self.game { g.look(&mut self.shot); g.haste(self.ui.haste);
+        if let Some(g) = &self.game { g.look(&mut self.shot); g.haste(self.ui.haste || self.ui.rush(), self.ui.dull());
             if g.fate.ended.load(Relaxed) { let why = g.fate.why.lock().unwrap().take(); if why.is_some() { self.why = why } let r = crew::sheet(&g.dir); self.game = None; self.over(r) } }
         if self.whistle() { if let Some(g) = self.game.take() { g.rest(false); g.stop(); let r = crew::sheet(&g.dir); self.over(r) } }
         self.crew();
