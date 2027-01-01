@@ -1,0 +1,13 @@
+[package]
+name = "hockey_android"
+version = "1.0.0"
+edition = "2021"
+[features]
+desk = []
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+hockey = { path = ".." }
+cpu = { path = "../cpu" }
+glow = "0.16"
+libc = "0.2"

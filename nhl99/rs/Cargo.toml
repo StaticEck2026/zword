@@ -1,0 +1,25 @@
+[package]
+name = "hockey"
+version = "0.1.0"
+edition = "2021"
+[lib]
+path = "src/lib.rs"
+[[bin]]
+name = "desk"
+path = "desk/main.rs"
+[[bin]]
+name = "talk"
+path = "desk/talk.rs"
+[dependencies]
+cpu = { path = "cpu" }
+game = { path = "game" }
+glow = "0.16"
+[profile.release]
+opt-level = 2
+debug = false
+panic = "abort"
+codegen-units = 16
+incremental = true
+[workspace]
+members = [".", "android"]
+default-members = ["."]

@@ -1,0 +1,13 @@
+# nothing taken from the game belongs in here
+code.bin
+rom/
+un/
+open/
+w/
+rs/game/src/gen/
+target/
+key.p12
+*.apk
+*.so
+*.z64
+__pycache__/
