@@ -134,7 +134,7 @@ func put(dt: float) -> void:
 		for w in wheels: w.rotation = Vector3(0, w.rotation.y, 0); w.basis = Basis(Vector3(0, 0, 1), -roll) * w.basis
 	spin = lerpf(spin, clampf(f.angle_to(g) * 6.0, -1.6, 1.6), 1.0 - exp(-dt * 5.0)); steer.basis = level * Basis(Vector3.UP, -spin)
 	var wave := 0.0; var look := 0.0
-	if shot in [0, 5]: wave = smoothstep(2.6, 3.1, t) * smoothstep(5.6, 5.1, t)
+	if shot in [0, 5]: var o := 1.3 if shot == 0 else 0.0; wave = smoothstep(2.6 - o, 3.1 - o, t) * smoothstep(5.6 - o, 5.1 - o, t) # while one sees his face
 	if shot in [0, 1, 5, 6]: var c: Vector3 = body.transform.affine_inverse() * main.cam.position - seat - Vector3(0, 1.4, 0); look = clampf(atan2(-c.z, c.x), -1.1, 1.1) * (1.0 if shot in [0, 5] else 0.6 * smoothstep(1.0, 2.0, t))
 	play.r.drive(dt, spin, look, wave); play.r.drive_bend(bones)
 	var open := smoothstep(0.2, 1.9, all) if shot == 0 else (1.0 if shot < 6 else smoothstep(0.0, 1.2, t) * (1.0 - smoothstep(6.4, 8.0, t))); if shot in [1, 2, 3, 4, 5]: open = 0.0
