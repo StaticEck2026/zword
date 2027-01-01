@@ -154,6 +154,9 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
   Helpers: `cc -O3 -march=native -shared -fPIC tripo/zb.c -o tripo/zb.so -lm` for the quick pictures of `tripo/look.py`; `app/saves.gd`, every save on one sheet; `app/keepfilm.gd`, saves of real matches from close by.
 * The referee (0.21) likewise, from `v/tripo/r.glb`: `judgecut.py` cuts him along his own seams, `judge.py` eases his fingers, gives him a clear visor and skates of our own, and writes `app/player_r.*`.
   His stripes are not painted: each corner of the shirt carries a count and the shader draws them, so that they stay sharp from close by. Without that file the app shows `referee.bin`.
+* The crowd (0.22) is four people made with Tripo – a young man, a big one, a woman and a child (`v/tripo/fans/*.glb`, not part of this repository). `fans.py` (`fans.py see` for the poses only) finds their joints, sets them
+  sitting, getting up, with their arms in the air and clapping, makes three finenesses of each (about 2700, 780 and 170 triangles), one shared picture per fineness and the masks by which `app/fan4.gdshader` dyes shirt, trim,
+  trousers, hair and skin; it writes `app/crowd4.bin` and `app/fans*`. Without them the app shows the one figure of `crowd.bin` in every seat.
   Helpers: `app/refsigns.gd`, every signal on one sheet; `app/reffilm.gd`, him in real matches from close by.
 * `marks.py` and `shirts.py` draw numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.

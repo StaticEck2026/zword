@@ -9,3 +9,5 @@ app/moves99.bin
 app/player_*.bin
 app/player_*.png*
 tripo/*.so
+app/crowd4.bin
+app/fans[0-9]_*
