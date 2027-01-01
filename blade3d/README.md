@@ -149,6 +149,9 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
   into the stance, `grasp.py` closes his gloves, `dress.py a|b|c` puts him right – whole skate blades, slimmer shoulders, folds and seams, clean gloves, wrists, a stick –
   and writes `app/player_*.bin` with its three pictures (light and dark, which colour of the team, folds), drawn by `app/player.gdshader`. It wants `v/tripo/{a,b,c}.glb`,
   `tripo/ras.c` built as `tripo/ras.so` and meshoptimizer for `tripo/lod.mjs`. Every line gets all three builds, by what the cards say. Without these files everybody is the figure of `app/skater.bin`.
+* The goalkeeper (0.20) likewise, from `v/tripo/g.glb`: `tripo/old_keeper.py` and `tripo/field.py` measure the own keeper and how thick the new one is, `keepcut.py` cuts him into jersey, trousers, pads, blocker,
+  trapper, mask, cage and face, `keepfit.py` leads each piece into the stance and onto the gear the rules know, `keep.py` closes and paints them and writes `app/player_g.*`. Without that file the app shows `keeper.bin`.
+  Helpers: `cc -O3 -march=native -shared -fPIC tripo/zb.c -o tripo/zb.so -lm` for the quick pictures of `tripo/look.py`; `app/saves.gd`, every save on one sheet; `app/keepfilm.gd`, saves of real matches from close by.
 * `marks.py` and `shirts.py` draw numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
   `cup.py` turns the cup.

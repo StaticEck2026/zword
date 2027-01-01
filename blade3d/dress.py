@@ -112,9 +112,9 @@ def stripes(s,a,red,white,name,edge=None):
     if edge is not None:                                                                          # as far from the hem everywhere
         h=np.array([np.quantile(edge[1][(((edge[0]/(2*pi)+.5)*n).astype(int)%n)==i],.01) for i in range(n)]);H_=np.c_[around(t,8)];q=np.linalg.lstsq(H_,h,rcond=None)[0];off=np.nanmedian(K-h[:,None],0);base=around(a,8)@q;print("     above the hem",np.round(off*1000,1));return [base+o for o in off]
     mid=np.linalg.lstsq(around(t[g],2),(K[:,1:3].mean(1))[g],rcond=None)[0];mid=around(a,2)@mid;return [mid+(med[i]-(med[1]+med[2])/2) for i in range(4)]
-def paint(k,P,T):
+def paint(k,P,T,ns=None,more={}):
     "the three pictures: look (light and dark, and own colours), kit (which colour of the team), fold (which way the surface turns)"
-    ns=NAMES[:7];F=[];off=0;tab=[]
+    ns=ns or NAMES[:7];F=[];off=0;tab=[]
     for i,n in enumerate(ns):
         c=P[n];real=c.s[c.f].max(1)==0;tab.append((n,real));F.append(c.uv[real])
     UV=np.concatenate(F).astype("f4");own=np.concatenate([np.full(r.sum(),i) for i,(n,r) in enumerate(tab)]);idm=np.zeros(N_*N_,"i4");ba=np.zeros((N_*N_,2),"f4");ctypes.CDLL("tripo/ras.so").ras(UV.ravel().ctypes.data_as(ctypes.c_void_p),len(UV),N_,idm.ctypes.data_as(ctypes.c_void_p),ba.ctypes.data_as(ctypes.c_void_p))
@@ -125,6 +125,7 @@ def paint(k,P,T):
     cav=1-.42*np.clip(hol/.0035,-.45,1.)
     for i,n in enumerate(ns):
         m=part==i;q=t[m];x,y,z=q.T
+        if n in more:M[m],look[m],H[m]=more[n](dict(P=P[n],own=tr[m]-sum(r.sum() for _,r in tab[:i]),real=tab[i][1],bw=bw[m],at=at[m],t=q,C=C[m],lum=lum[m],white=white[m],red=red[m],blue=blue[m],cav=cav[m]));continue
         if n in("jersey","sock","pants","glove"):
             w=white[m];rd=red[m];pr=blue[m]&(w<.05);ref=np.median(lum[m][pr]);a=np.where(pr,np.clip(lum[m]/ref,.3,1.7)**(.55 if n!="glove" else .75),1.)
             if n=="glove":

@@ -74,6 +74,8 @@ class Follow:
         return (w[t]*s.b[...,None]).sum(1)+n*s.h[:,None],n
 def normals(v,f):
     N=np.zeros_like(v)
+    if len(f)>200 and max(map(len,f))==3 and min(map(len,f))==3:
+        f=np.asarray(f);n=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]);N=np.stack([np.bincount(f.ravel(),np.repeat(n[:,k],3),len(v)) for k in range(3)],1);return N/(np.linalg.norm(N,axis=1)[:,None]+1e-12)
     for q in f:
         a=v[q];n=np.cross(a[1]-a[0],a[-1]-a[0]) if len(q)<4 else np.cross(a[2]-a[0],a[3]-a[1])
         for i in q:N[i]+=n

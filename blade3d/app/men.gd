@@ -12,6 +12,7 @@ const SHAVEN := [0.0, 0.9, 0.0, 0.28, 0.0, 0.92, 0.25, 0.0, 0.85, 0.0, 0.30]
 var rules: Object
 var men := []
 var three := FileAccess.file_exists("res://player_a.bin") # without them everybody is the one figure of skater.bin
+var goalie := FileAccess.file_exists("res://player_g.bin") # likewise the goalkeeper, else keeper.bin
 var fine := [] # the three builds of players: the all-round one, the quick lean one, the big one; each in three finenesses
 var keep := []
 var third := []
@@ -79,11 +80,11 @@ func dress(team: int, number: int, below: bool, body := -1) -> ShaderMaterial:
 	if not three: body = -1
 	var m := ShaderMaterial.new(); m.shader = load("res://man.gdshader" if body < 0 else "res://player.gdshader")
 	if body >= 0:
-		for k in [["look", "look"], ["painted", "kit"], ["fold_", "fold"]]: m.set_shader_parameter(k[0], load("res://player_%s_%s.png" % ["abc"[body], k[1]]))
+		for k in [["look", "look"], ["painted", "kit"], ["fold_", "fold"]]: m.set_shader_parameter(k[0], load("res://player_%s_%s.png" % ["abcg"[body], k[1]]))
 	var c := PackedColorArray(); var g := PackedFloat32Array()
 	for k in 48:
 		var n: String = KIND[k] if k < KIND.size() else "dark"; var h: String = REF[n] if team == 2 and REF.has(n) else (RED[n] if team == 1 and RED.has(n) else BLUE[n])
-		var face := (number * 5 + team * 3 + number / 8) % 8; var q := Color(h)
+		var face := (number * 5 + team * 3 + number / 8 + (3 if body == 3 and team == 1 else 0)) % 8; var q := Color(h)
 		if n == "skin": q = Color(SKINS[face])
 		elif n == "brow": q = Color(HAIRS[face])
 		elif n == "lip": q = Color(SKINS[face]).lerp(Color("a04438"), 0.42).darkened(0.08)
@@ -96,6 +97,7 @@ func dress(team: int, number: int, below: bool, body := -1) -> ShaderMaterial:
 # which of the three builds a player has: whoever is heaviest for his height is the big one, the lightest the lean one, so that every line has all of them
 var builds := {}
 func build(team: int, role: int, l: int) -> int:
+	if team < 2 and role == 0 and goalie: return 3
 	if team > 1 or role < 1: return -1
 	var key := team * 10 + l
 	if not builds.has(key):
@@ -118,7 +120,7 @@ func fill(r: Object) -> void:
 	if fine.is_empty():
 		if three: fine = [meshes("player_a.bin"), meshes("player_b.bin"), meshes("player_c.bin")]
 		else: var old := meshes("skater.bin"); fine = [old, old, old]
-		keep = meshes("keeper.bin"); third = meshes("referee.bin")
+		keep = meshes("player_g.bin" if goalie else "keeper.bin"); fine.append(keep); third = meshes("referee.bin")
 	for m in men: m.node.queue_free(); RenderingServer.free_rid(m.bones)
 	men = []
 	if not official.is_empty(): official.node.queue_free(); RenderingServer.free_rid(official.bones); official = {}
