@@ -6,3 +6,6 @@ app/.godot/
 app/lib/
 rules/target/
 app/moves99.bin
+app/player_*.bin
+app/player_*.png*
+tripo/*.so

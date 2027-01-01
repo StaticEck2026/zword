@@ -11,7 +11,8 @@ const HAIRS := ["3a2417", "6b4526", "1d1512", "241710", "a87c46", "2a1a12", "8a4
 const SHAVEN := [0.0, 0.9, 0.0, 0.28, 0.0, 0.92, 0.25, 0.0, 0.85, 0.0, 0.30]
 var rules: Object
 var men := []
-var fine := []
+var three := FileAccess.file_exists("res://player_a.bin") # without them everybody is the one figure of skater.bin
+var fine := [] # the three builds of players: the all-round one, the quick lean one, the big one; each in three finenesses
 var keep := []
 var third := []
 var official := {}
@@ -32,8 +33,9 @@ func row(f: FileAccess, type: int, n: int, size: int) -> Variant:
 func meshes(name: String) -> Array:
 	var list := []; var f := FileAccess.open("res://" + name, FileAccess.READ)
 	for k in f.get_32():
-		var n := f.get_32(); var q := f.get_32(); var a := []; a.resize(Mesh.ARRAY_MAX)
-		a[Mesh.ARRAY_VERTEX] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_NORMAL] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_TEX_UV] = row(f, TYPE_PACKED_VECTOR2_ARRAY, n, 8); a[Mesh.ARRAY_COLOR] = row(f, TYPE_PACKED_COLOR_ARRAY, n, 16); a[Mesh.ARRAY_BONES] = f.get_buffer(n * 16).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = f.get_buffer(n * 16).to_float32_array(); a[Mesh.ARRAY_INDEX] = f.get_buffer(q * 4).to_int32_array()
+		var n := f.get_32(); var two := n >> 30 == 1; n &= 0x3fffffff; var q := f.get_32(); var a := []; a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_NORMAL] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_TEX_UV] = row(f, TYPE_PACKED_VECTOR2_ARRAY, n, 8); if two: a[Mesh.ARRAY_TEX_UV2] = row(f, TYPE_PACKED_VECTOR2_ARRAY, n, 8)
+		a[Mesh.ARRAY_COLOR] = row(f, TYPE_PACKED_COLOR_ARRAY, n, 16); a[Mesh.ARRAY_BONES] = f.get_buffer(n * 16).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = f.get_buffer(n * 16).to_float32_array(); a[Mesh.ARRAY_INDEX] = f.get_buffer(q * 4).to_int32_array()
 		mark(a); var box := AABB(Vector3(-2.2, -0.2, -2.2), Vector3(4.4, 3.4, 4.4)); var clear_ := PackedInt32Array(); var rest := PackedInt32Array(); var c: PackedColorArray = a[Mesh.ARRAY_COLOR]; var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 		for i in range(0, t.size(), 3): (clear_ if int(c[t[i]].r * 48.0 + 0.5) == VISOR else rest).append_array(t.slice(i, i + 3))
 		a[Mesh.ARRAY_INDEX] = rest; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = box; list.append(m)
@@ -66,9 +68,19 @@ func tag(m: ShaderMaterial, team: int, role: int, l: int) -> void:
 func mark(a: Array) -> void:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
 	for i in v.size(): var k := b[i * 4]; c[i] = Color(c[i].r, c[i].g, clampf(v[i].y * 0.5, 0.0, 1.0), 0.32 if k == 7 else (0.57 if k == 10 else (0.22 if k == 5 or k == 6 else (0.45 if k == 8 or k == 9 else 0.0))))
+	if a[Mesh.ARRAY_TEX_UV2] != null: # a player with pictures: the whole glove goes with the hand, and nothing else
+		for i in v.size():
+			var k := int(c[i].r * 48.0 + 0.5); var s := 0.0 if v[i].x > 0.0 else 0.25
+			if k == 14 or k == 3 or k == 9 and absf(v[i].x) > 0.3: c[i].a = 0.32 + s
+			elif absf(c[i].a - 0.32) < 0.01: c[i].a = 0.22
+			elif absf(c[i].a - 0.57) < 0.01: c[i].a = 0.45
 	a[Mesh.ARRAY_COLOR] = c
-func dress(team: int, number: int, below: bool) -> ShaderMaterial:
-	var m := ShaderMaterial.new(); m.shader = load("res://man.gdshader"); var c := PackedColorArray(); var g := PackedFloat32Array()
+func dress(team: int, number: int, below: bool, body := -1) -> ShaderMaterial:
+	if not three: body = -1
+	var m := ShaderMaterial.new(); m.shader = load("res://man.gdshader" if body < 0 else "res://player.gdshader")
+	if body >= 0:
+		for k in [["look", "look"], ["painted", "kit"], ["fold_", "fold"]]: m.set_shader_parameter(k[0], load("res://player_%s_%s.png" % ["abc"[body], k[1]]))
+	var c := PackedColorArray(); var g := PackedFloat32Array()
 	for k in 48:
 		var n: String = KIND[k] if k < KIND.size() else "dark"; var h: String = REF[n] if team == 2 and REF.has(n) else (RED[n] if team == 1 and RED.has(n) else BLUE[n])
 		var face := (number * 5 + team * 3 + number / 8) % 8; var q := Color(h)
@@ -81,6 +93,16 @@ func dress(team: int, number: int, below: bool) -> ShaderMaterial:
 	if below: m.render_priority = -3
 	return m
 
+# which of the three builds a player has: whoever is heaviest for his height is the big one, the lightest the lean one, so that every line has all of them
+var builds := {}
+func build(team: int, role: int, l: int) -> int:
+	if team > 1 or role < 1: return -1
+	var key := team * 10 + l
+	if not builds.has(key):
+		var by := []; for k in range(1, 6): var c := card(team, k, l); by.append([float(c[3]) - 90.0 - (float(c[2]) - 186.0) * 0.5 + (4.0 if k < 3 else 0.0), k])
+		by.sort(); var o := {}; for k in 5: o[by[k][1]] = [1, 1, 0, 0, 2][k] if (team + l) % 2 == 0 else [1, 0, 0, 2, 2][k]
+		builds[key] = o
+	return builds[key][role]
 # tall and small, light and heavy ones, as it says on his card
 func size(team: int, role: int, l: int) -> Vector2:
 	if team > 1: return Vector2(1.0, 0.0)
@@ -93,18 +115,22 @@ func hall() -> Node:
 	return n
 func fill(r: Object) -> void:
 	rules = r
-	if fine.is_empty(): fine = meshes("skater.bin"); keep = meshes("keeper.bin"); third = meshes("referee.bin")
+	if fine.is_empty():
+		if three: fine = [meshes("player_a.bin"), meshes("player_b.bin"), meshes("player_c.bin")]
+		else: var old := meshes("skater.bin"); fine = [old, old, old]
+		keep = meshes("keeper.bin"); third = meshes("referee.bin")
 	for m in men: m.node.queue_free(); RenderingServer.free_rid(m.bones)
 	men = []
 	if not official.is_empty(): official.node.queue_free(); RenderingServer.free_rid(official.bones); official = {}
 	for i in rules.count() + (1 if rules.count() > 9 else 0):
-		var t: int = rules.team(i); var node := Node3D.new(); add_child(node); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var man := {"node": node, "bones": s, "level": -1, "line": 0, "set": keep if rules.role(i) == 0 else (third if t == 2 else fine)}
+		var t: int = rules.team(i); var node := Node3D.new(); add_child(node); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var man := {"node": node, "bones": s, "level": -1, "line": 0, "kind": build(t, rules.role(i), 0)}; man["set"] = keep if rules.role(i) == 0 else (third if t == 2 else fine[man.kind])
 		for below in [false, true]:
-			var o := MeshInstance3D.new(); o.material_override = dress(t, cell(t, rules.role(i), 0) if t < 2 else 0, below); o.mesh = man.set[2 if below else 1]; node.add_child(o)
+			var o := MeshInstance3D.new(); o.material_override = dress(t, cell(t, rules.role(i), 0) if t < 2 else 0, below, man.kind); o.mesh = man.set[2 if below else 1]; node.add_child(o)
 			if below: o.scale = Vector3(1, -1, 1)
 			RenderingServer.instance_attach_skeleton(o.get_instance(), s); man["low" if below else "body"] = o
 		man["pane"] = pane(node)
-		for other in [false, true]: var o := MeshInstance3D.new(); o.mesh = man.set[2]; node.add_child(o); hall().cast(o, other); o.extra_cull_margin = 3.0; RenderingServer.instance_attach_skeleton(o.get_instance(), s)
+		man["cast"] = []
+		for other in [false, true]: var o := MeshInstance3D.new(); o.mesh = man.set[2]; man.cast.append(o); node.add_child(o); hall().cast(o, other); o.extra_cull_margin = 3.0; RenderingServer.instance_attach_skeleton(o.get_instance(), s)
 		var sh := MeshInstance3D.new(); sh.mesh = PlaneMesh.new(); sh.mesh.size = Vector2(6.4, 6.4); sh.position.y = 0.006; var q := ShaderMaterial.new(); q.shader = load("res://shade.gdshader"); q.render_priority = 1; sh.material_override = q; node.add_child(sh); man["shadow"] = q
 		var z := size(t, rules.role(i), 0); man["tall"] = z.x; for o in [man.body, man.low]:
 			o.material_override.set_shader_parameter("bulk", z.y)
@@ -128,17 +154,17 @@ var bench := []
 func sit() -> void:
 	rules.sit(); for m in bench: m.node.queue_free(); RenderingServer.free_rid(m.bones)
 	bench = []; for i in 10:
-		var node := Node3D.new(); add_child(node); node.transform = rules.bench_place(i); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var o := MeshInstance3D.new(); o.material_override = dress(i / 5, 26 + i % 6 if i < 5 else 9 + (i % 5) * 2 % 6, false); node.add_child(o); bench.append({"node": node, "bones": s, "body": o, "level": -1, "pane": pane(node)})
+		var node := Node3D.new(); add_child(node); node.transform = rules.bench_place(i); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var o := MeshInstance3D.new(); o.material_override = dress(i / 5, 26 + i % 6 if i < 5 else 9 + (i % 5) * 2 % 6, false, i % 3); node.add_child(o); bench.append({"node": node, "bones": s, "body": o, "level": -1, "kind": i % 3, "pane": pane(node)})
 	rules.bench_run(0.1, 0.0, 0.0); for i in 10: rules.bench_bend(i, bench[i].bones)
 func show_bench(cam: Camera3D, dt: float, up: Vector3) -> void:
 	var seen := false; for m in bench: seen = seen or cam.is_position_in_frustum(m.node.position + Vector3(0, 0.9, 0))
 	if not seen: return
 	rules.bench_run(dt, up.x, up.y); for i in bench.size():
 		var w: int = rules.bench_for(i); var n := -1; if w >= 0: n = cell(rules.team(w), rules.role(w), 1 - rules.line(w))
-		if n >= 0 and n != bench[i].get("cell", -1): bench[i].cell = n; bench[i].level = -1; bench[i].right = card(rules.team(w), rules.role(w), 1 - rules.line(w))[4] == "R"; bench[i].body.material_override = dress(i / 5, n, false); var z := size(rules.team(w), rules.role(w), 1 - rules.line(w)); bench[i].tall = z.x; bench[i].body.material_override.set_shader_parameter("bulk", z.y); tag(bench[i].body.material_override, rules.team(w), rules.role(w), 1 - rules.line(w))
+		if n >= 0 and n != bench[i].get("cell", -1): bench[i].cell = n; bench[i].level = -1; bench[i].right = card(rules.team(w), rules.role(w), 1 - rules.line(w))[4] == "R"; bench[i].kind = maxi(build(rules.team(w), rules.role(w), 1 - rules.line(w)), 0); bench[i].body.material_override = dress(i / 5, n, false, bench[i].kind); var z := size(rules.team(w), rules.role(w), 1 - rules.line(w)); bench[i].tall = z.x; bench[i].body.material_override.set_shader_parameter("bulk", z.y); tag(bench[i].body.material_override, rules.team(w), rules.role(w), 1 - rules.line(w))
 		bench[i].node.transform = tall(rules.bench_place(i), bench[i].get("tall", 1.0))
 		var m: Dictionary = bench[i]; var far: float = (m.node.position - cam.position).length(); var l := 0 if far < 5.5 else (1 if far < 9.0 else 2); rules.bench_bend(i, m.bones)
-		if l != m.level: m.level = l; m.body.mesh = handed(fine, l, m.get("right", false)); put_pane(m.pane, fine[l], m.bones); RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
+		if l != m.level: m.level = l; m.body.mesh = handed(fine[m.kind], l, m.get("right", false)); put_pane(m.pane, fine[m.kind][l], m.bones); RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
 
 var cleared := false
 var clear := 0.0 # nobody is shown nearer than this to a fight camera
@@ -148,6 +174,10 @@ func show_men(eye: Vector3) -> void:
 		var far: float = (m.node.position - eye).length(); var l := 0 if far < 5.5 else (1 if far < 26.0 else 2)
 		if clear > 0.0 or cleared: m.node.visible = far > clear
 		if i < men.size() and rules.line(i) != m.line: # another man has come over the boards
-			m.line = rules.line(i); m.level = -1; var t: int = rules.team(i); var n := cell(t, rules.role(i), m.line); var z := size(t, rules.role(i), m.line); m.tall = z.x; for o in [m.low, m.body]: o.material_override = dress(t, n, o == m.low); o.material_override.set_shader_parameter("bulk", z.y); tag(o.material_override, t, rules.role(i), m.line)
+			m.line = rules.line(i); m.level = -1; var t: int = rules.team(i); var n := cell(t, rules.role(i), m.line); var z := size(t, rules.role(i), m.line); m.tall = z.x
+			m.kind = build(t, rules.role(i), m.line)
+			if m.kind >= 0 and m.set != fine[m.kind]:
+				m.set = fine[m.kind]; for o in [m.low] + m.cast: o.mesh = m.set[2]; RenderingServer.instance_attach_skeleton(o.get_instance(), m.bones)
+			for o in [m.low, m.body]: o.material_override = dress(t, n, o == m.low, m.kind); o.material_override.set_shader_parameter("bulk", z.y); tag(o.material_override, t, rules.role(i), m.line)
 		if l != m.level: m.level = l; m.body.mesh = handed(m.set, l, rules.right(i)); put_pane(m.pane, m.set[l], m.bones); RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
 	cleared = clear > 0.0

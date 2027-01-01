@@ -145,6 +145,10 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
   after looking at photographs of real kit; none of them is in here. Visor and throat guard are a clear mesh of their own (`app/visor.gdshader`), the name on a
   man's back is set from the letters in `app/abc.png` (`shirts.py`).
   Height, weight, skin, hair and beard differ from player to player (`app/men.gd`).
+* The players in the app are three men of different build made with Tripo (not part of this repository). `trip.py` takes one apart into what he wears and leads him
+  into the stance, `grasp.py` closes his gloves, `dress.py a|b|c` puts him right – whole skate blades, slimmer shoulders, folds and seams, clean gloves, wrists, a stick –
+  and writes `app/player_*.bin` with its three pictures (light and dark, which colour of the team, folds), drawn by `app/player.gdshader`. It wants `v/tripo/{a,b,c}.glb`,
+  `tripo/ras.c` built as `tripo/ras.so` and meshoptimizer for `tripo/lod.mjs`. Every line gets all three builds, by what the cards say. Without these files everybody is the figure of `app/skater.bin`.
 * `marks.py` and `shirts.py` draw numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
   `cup.py` turns the cup.

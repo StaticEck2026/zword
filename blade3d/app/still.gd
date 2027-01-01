@@ -6,7 +6,7 @@ func dark(n: int) -> void:
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var n := 0
 	for w in a.slice(1):
-		var q: PackedStringArray = w.split(":"); hud.set_ = {"touch": 0, "swap": false, "sound": false, "eight": true, "view": int(q[1]), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}; play.view = int(q[1]); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.paused = false; hud.menu = false; play.begin(); r.look_on(true)
+		var q: PackedStringArray = w.split(":"); hud.set_ = {"reel": true, "touch": 0, "swap": false, "sound": false, "eight": true, "view": int(q[1]), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}; play.view = int(q[1]); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.paused = false; hud.menu = false; play.begin(); r.look_on(true)
 		for i in int(q[2]):
 			r.run(1.0 / 60.0, Vector2.ZERO, 0)
 			if r.stage() == 1: r.go_on()

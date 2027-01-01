@@ -16,23 +16,23 @@ func clear() -> void:
 	for o in cloth: o.visible = false
 	fists = {}; lying = []; bared = {}; worn = {}
 
-func piece(what: int, right: bool) -> ArrayMesh:
-	var key := what * 2 + int(right and what == 1)
+func piece(what: int, right: bool, kind: int) -> ArrayMesh:
+	var key := kind * 10 + what * 2 + int(right and what == 1)
 	if not pieces.has(key):
-		var bone: int = {1: 17, 2: 7, 4: 10}[what]; var a: Array = men.handed(men.fine, 1, right and what == 1).surface_get_arrays(0); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var c: PackedColorArray = a[Mesh.ARRAY_COLOR]; var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]; var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var at := Vector3.ZERO if what == 1 else Vector3(0.7496 * (1 if what == 2 else -1), 0.9896, 0.0102)
+		var bone: int = {1: 17, 2: 7, 4: 10}[what]; var a: Array = men.handed(men.fine[kind], 1, right and what == 1).surface_get_arrays(0); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var c: PackedColorArray = a[Mesh.ARRAY_COLOR]; var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]; var u2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]; var o2 := PackedVector2Array(); var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var at := Vector3.ZERO if what == 1 else Vector3(0.522 * (1 if what == 2 else -1), 1.080, 0.235)
 		var o := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedInt32Array()]; var seen := {}
 		for i in range(0, t.size(), 3):
 			var all := true
-			for k in 3: var j := t[i + k]; var cls := int(c[j].r * 48.0 + 0.5); all = all and b[j * 4] == bone and (what == 1 or cls in [1, 14, 15, 16])
+			for k in 3: var j := t[i + k]; var cls := int(c[j].r * 48.0 + 0.5); all = all and (b[j * 4] == bone if what == 1 else cls in [3, 14] and b[j * 4] == bone and (v[j].x > 0.0) == (what == 2))
 			if not all: continue
 			for k in 3:
 				var j := t[i + k]
-				if not seen.has(j): seen[j] = o[0].size(); o[0].append(v[j] - at); o[1].append(n[j]); o[2].append(Color(c[j].r, c[j].g, 0.9, 0.0)); o[3].append(u[j])
+				if not seen.has(j): seen[j] = o[0].size(); o[0].append(v[j] - at); o[1].append(n[j]); o[2].append(Color(c[j].r, c[j].g, 0.9, 0.0)); o[3].append(u[j]); o2.append(u2[j])
 				o[4].append(seen[j])
-		var q := []; q.resize(Mesh.ARRAY_MAX); q[Mesh.ARRAY_VERTEX] = o[0]; q[Mesh.ARRAY_NORMAL] = o[1]; q[Mesh.ARRAY_COLOR] = o[2]; q[Mesh.ARRAY_TEX_UV] = o[3]; q[Mesh.ARRAY_INDEX] = o[4]; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q); pieces[key] = m
+		var q := []; q.resize(Mesh.ARRAY_MAX); q[Mesh.ARRAY_VERTEX] = o[0]; q[Mesh.ARRAY_NORMAL] = o[1]; q[Mesh.ARRAY_COLOR] = o[2]; q[Mesh.ARRAY_TEX_UV] = o[3]; q[Mesh.ARRAY_TEX_UV2] = o2; q[Mesh.ARRAY_INDEX] = o[4]; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q); pieces[key] = m
 	return pieces[key]
 
-func skin(i: int, below: bool) -> ShaderMaterial: var r: Object = men.rules; return men.dress(r.team(i), men.cell(r.team(i), r.role(i), r.line(i)), below)
+func skin(i: int, below: bool, kind := -1) -> ShaderMaterial: var r: Object = men.rules; return men.dress(r.team(i), men.cell(r.team(i), r.role(i), r.line(i)), below, kind)
 func show_scrap() -> void:
 	var r: Object = men.rules
 	for i in men.men.size():
@@ -66,7 +66,7 @@ func over_head(r: Object) -> void:
 	# every ring of cloth has corners of its own, so that the stripes at the hem stay sharp; the inside too, where one looks into it
 	for inside in 2: for j in size.x - 1:
 		var cls: float = 0.0 if inside == 1 else {size.x - 3: 1.0, size.x - 4: 2.0, size.x - 5: 1.0}.get(j, 0.0); var first := v.size()
-		for e in 2: for i in size.y: var q := (j + e) * size.y + i; var o := p[n + q]; v.append(p[q]); w.append(-o if inside == 1 else o); c.append(Color(cls / 32.0, 0.34 if inside == 1 else 0.72 + 0.25 * o.y, 1.0, 0.25))
+		for e in 2: for i in size.y: var q := (j + e) * size.y + i; var o := p[n + q]; v.append(p[q]); w.append(-o if inside == 1 else o); c.append(Color(cls / 48.0, 0.34 if inside == 1 else 0.72 + 0.25 * o.y, 1.0, 0.25))
 		for i in size.y:
 			var q := first + i; var e := first + (i + 1) % size.y; var u := q + size.y; var x := e + size.y
 			t.append_array([q, e, u, e, x, u] if inside == 1 else [q, u, e, e, u, x])
@@ -82,5 +82,5 @@ func on_ice(r: Object) -> void:
 	if n < lying.size() / 2: lying = []
 	for k in range(lying.size() / 2, n):
 		var g: Vector2i = r.gear_of(k)
-		for low in [false, true]: var o := MeshInstance3D.new(); o.mesh = piece(g.y, r.right(g.x)); o.material_override = skin(g.x, low); add_child(o); lying.append(o)
+		for low in [false, true]: var o := MeshInstance3D.new(); var kind: int = maxi(men.men[g.x].kind, 0); o.mesh = piece(g.y, r.right(g.x), kind); o.material_override = skin(g.x, low, kind); add_child(o); lying.append(o)
 	for k in n: var t: Transform3D = r.gear_at(k); lying[k * 2].transform = t; lying[k * 2 + 1].transform = Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3.ZERO) * t
