@@ -5,14 +5,15 @@ extends Node
 const LIST := {
 	"high": ["CAMERA", "HEIGHT", -11.0, 12.0, 0.0, 0.1], "far": ["CAMERA", "DISTANCE", 0.25, 2.5, 1.0, 0.01], "turn": ["CAMERA", "ANGLE ROUND THE PLAY", -180.0, 180.0, 0.0, 1.0], "tilt": ["CAMERA", "LOOK UP AND DOWN", -25.0, 25.0, 0.0, 0.5], "zoom": ["CAMERA", "ZOOM", 0.4, 3.0, 1.0, 0.01], "persp": ["CAMERA", "PERSPECTIVE", 0.35, 2.4, 1.0, 0.01], "ahead": ["CAMERA", "LOOKS AHEAD", 0.0, 3.0, 1.0, 0.05], "quick": ["CAMERA", "FOLLOWS HOW FAST", 0.2, 4.0, 1.0, 0.05],
 	"dof": ["LENS", "DEPTH OF FIELD", 0.0, 1.0, 0.0, 0.01], "focus": ["LENS", "FOCUS NEARER - FURTHER", -15.0, 25.0, 0.0, 0.25], "sharp": ["LENS", "SHARP ZONE IN METRES", 0.5, 25.0, 6.0, 0.25], "edge": ["LENS", "DARK EDGES", 0.0, 1.0, 0.0, 0.01], "colour": ["LENS", "COLOUR", 0.0, 2.0, 1.0, 0.01], "contrast": ["LENS", "CONTRAST", 0.6, 1.5, 1.0, 0.01], "shake": ["LENS", "SHAKE ON HARD HITS", 0.0, 3.0, 1.0, 0.05],
-	"mirror": ["ICE", "REFLECTION", 0.0, 3.0, 1.0, 0.02], "low": ["ICE", "REFLECTION SEEN FROM LOW", 0.0, 2.0, 1.0, 0.02], "sheen": ["ICE", "LAMPS IN THE ICE", 0.0, 3.0, 1.0, 0.02], "scratch": ["ICE", "ROUGHNESS", 0.0, 4.0, 1.0, 0.02], "wet": ["ICE", "WET ICE", 0.0, 1.0, 0.0, 0.01], "shadow": ["ICE", "SHADOWS", 0.0, 2.0, 1.0, 0.02], "bright": ["ICE", "BRIGHTNESS OF THE ICE", 0.6, 1.3, 1.0, 0.01], "only": ["ICE", "SHOW ONLY THE REFLECTION", 0.0, 1.0, 0.0, 1.0],
+	"mirror": ["ICE", "REFLECTION", 0.0, 3.0, 1.0, 0.02], "low": ["ICE", "REFLECTION SEEN FROM LOW", 0.0, 2.0, 1.0, 0.02], "sheen": ["ICE", "LAMPS IN THE ICE", 0.0, 3.0, 1.0, 0.02], "scratch": ["ICE", "ROUGHNESS", 0.0, 4.0, 1.0, 0.02], "wet": ["ICE", "WET ICE", 0.0, 1.0, 0.0, 0.01], "shadow": ["ICE", "SHADOWS", 0.0, 2.0, 1.0, 0.02], "bright": ["ICE", "BRIGHTNESS OF THE ICE", 0.6, 1.3, 1.0, 0.01], "only": ["ICE", "SHOW ONLY THE REFLECTION", 0.0, 1.0, 0.0, 1.0], "cuts": ["ICE", "HOW CLEARLY WEAR SHOWS", 0.0, 2.0, 1.0, 0.02],
 	"lines": ["LINES", "SKATE LINES", 0.0, 2.0, 1.0, 0.02], "wide": ["LINES", "WIDTH", 0.3, 3.0, 1.0, 0.02], "long": ["LINES", "HOW MANY STAY", 0.0, 1.0, 1.0, 0.01], "dark": ["LINES", "WHITE - DARK", 0.0, 1.0, 0.5, 0.01], "snow": ["LINES", "SNOW WHEN THEY STOP", 0.0, 2.0, 1.0, 0.05],
 	"bounce": ["PUCK", "HOW HIGH IT BOUNCES", 0.0, 2.0, 1.0, 0.02], "wild": ["PUCK", "HOW WILD IT IS", 0.0, 2.0, 1.0, 0.02], "rebound": ["PUCK", "REBOUNDS OFF THE GOALKEEPER", 0.0, 2.0, 1.0, 0.02],
 	"fog": ["FOG", "ICY FOG", 0.0, 1.0, 0.0, 1.0], "fogthick": ["FOG", "HOW THICK", 0.0, 3.0, 1.0, 0.02], "foghigh": ["FOG", "HOW HIGH, IN METRES", 0.2, 4.0, 1.0, 0.05], "fogpatch": ["FOG", "EVEN - IN SWATHES", 0.0, 1.0, 0.7, 0.01], "fogdrift": ["FOG", "HOW FAST IT DRIFTS", 0.0, 4.0, 1.0, 0.05], "foglight": ["FOG", "HOW MUCH LIGHT IT CATCHES", 0.0, 3.0, 1.0, 0.02], "fogcold": ["FOG", "WHITE - BLUE", 0.0, 1.0, 0.4, 0.01], "fogfine": ["FOG", "FINENESS, FEWER IS FASTER", 4.0, 24.0, 12.0, 1.0],
 	"doll": ["RAGDOLL", "RAGDOLL FALLS", 0.0, 1.0, 1.0, 1.0], "dollhold": ["RAGDOLL", "LIMP - TENSE", 0.0, 3.0, 1.0, 0.02], "dollblow": ["RAGDOLL", "HOW HARD HITS THROW HIM", 0.0, 3.0, 1.0, 0.02], "dollslide": ["RAGDOLL", "HOW FAR HE SLIDES", 0.2, 4.0, 1.0, 0.02], "dollpull": ["RAGDOLL", "GRAVITY", 0.3, 2.0, 1.0, 0.02], "dollstiff": ["RAGDOLL", "LOOSE - STIFF JOINTS", 0.0, 3.0, 1.0, 0.02],
+	"weight": ["PHYSICS", "HOW HARD CHECKS HIT", 0.0, 2.5, 1.0, 0.02], "give": ["PHYSICS", "HOW FAR BODIES GIVE WAY", 0.0, 2.5, 1.0, 0.02], "slips": ["PHYSICS", "HOW OFTEN AN EDGE IS LOST", 0.0, 10.0, 1.0, 0.1], "soft": ["PHYSICS", "HOW FAR STICKS BEND", 0.0, 2.5, 1.0, 0.02], "brittle": ["PHYSICS", "HOW OFTEN STICKS BREAK", 0.0, 30.0, 1.0, 0.5], "pegs": ["PHYSICS", "HOW EASILY THE NET COMES OFF", 0.0, 3.0, 1.0, 0.05], "pane": ["PHYSICS", "HOW FAR THE GLASS BENDS", 0.0, 3.0, 1.0, 0.05], "wearrate": ["PHYSICS", "HOW FAST THE ICE WEARS", 0.0, 5.0, 1.0, 0.05], "wearbase": ["PHYSICS", "WORN FROM THE START", 0.0, 1.0, 0.0, 0.01],
 	"led": ["BOARDS", "LED BOARDS", 0.0, 1.0, 1.0, 1.0], "ledbright": ["BOARDS", "BRIGHTNESS", 0.3, 1.3, 1.0, 0.01], "ledspeed": ["BOARDS", "SPEED", 0.3, 3.0, 1.0, 0.05], "leddots": ["BOARDS", "SINGLE LAMPS FROM CLOSE BY", 0.0, 1.5, 1.0, 0.05], "ledlight": ["BOARDS", "THEIR LIGHT ON THE ICE", 0.0, 3.0, 1.0, 0.02],
 	"house": ["LIGHT", "HALL", 0.3, 1.3, 1.0, 0.01], "show": ["LIGHT", "COLOURED LIGHTS AT A GOAL", 0.0, 2.0, 1.0, 0.02], "lamp": ["LIGHT", "RED LAMP AT A GOAL", 0.0, 2.0, 1.0, 0.02], "time": ["LIGHT", "SPEED OF THE GAME", 0.05, 1.5, 1.0, 0.05]}
-const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "PUCK", "FOG", "BOARDS", "LIGHT", "RAGDOLL", "FILE"]
+const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "PUCK", "FOG", "BOARDS", "LIGHT", "RAGDOLL", "PHYSICS", "FILE"]
 const VIEWS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE", "SKY CAM"]
 const OWN := "user://tuning.txt"
 var v := {}
@@ -71,8 +72,8 @@ func export_(which: int) -> String:
 # ---------------------------------------------------------------- into the picture
 func use() -> void:
 	if main == null: return
-	var i: ShaderMaterial = main.material("ice"); for k in ["mirror", "low", "sheen", "scratch", "bright", "only"]: i.set_shader_parameter(k, v[k])
-	if main.play and main.play.r: main.play.r.temper(v.bounce, v.wild, v.rebound); limp()
+	var i: ShaderMaterial = main.material("ice"); for k in ["mirror", "low", "sheen", "scratch", "bright", "only", "cuts"]: i.set_shader_parameter(k, v[k])
+	if main.play and main.play.r: main.play.r.temper(v.bounce, v.wild, v.rebound); limp(); nature()
 	mist()
 	i.set_shader_parameter("damp", v.wet); RenderingServer.global_shader_parameter_set("shadow", v.shadow); RenderingServer.global_shader_parameter_set("house", v.house)
 	var on: bool = v.dof > 0.0 or v.edge > 0.0 or v.colour != 1.0 or v.contrast != 1.0
@@ -81,6 +82,7 @@ func use() -> void:
 		lens.visible = on; depth.render_target_update_mode = SubViewport.UPDATE_ALWAYS if v.dof > 0.0 else SubViewport.UPDATE_DISABLED
 		for k in ["dof", "edge", "colour", "contrast"]: lens.material.set_shader_parameter(k, v[k])
 func limp() -> void: main.play.r.limp(v.doll > 0.5, v.dollhold, v.dollblow, 1.0 / v.dollslide, v.dollpull, v.dollstiff)
+func nature() -> void: main.play.r.nature(v.wearrate, v.wearbase, v.pegs, v.weight, v.slips, v.brittle, v.soft, v.give)
 func mist() -> void:
 	if v.fog < 0.5: if fog != null: fog.visible = false
 	if v.fog < 0.5: return

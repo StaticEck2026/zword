@@ -5,6 +5,7 @@ use rink_core::{doll::{self, Feel}, bot, rink, roster, body::*, extra::*, law, g
 mod gear;
 mod hood;
 mod editors;
+mod hall;
 
 struct Rink;
 #[gdextension]
@@ -12,7 +13,7 @@ unsafe impl ExtensionLibrary for Rink {}
 
 #[derive(GodotClass)]
 #[class(base=RefCounted)]
-struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, half: bool, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]>, kept: Option<(Game, Vec<Body>)>, reel: editors::Reel, stand: rink_core::edit::Stage }
+struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, half: bool, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]>, kept: Option<(Game, Vec<Body>)>, reel: editors::Reel, stand: rink_core::edit::Stage, nets: Vec<Option<hall::Net>>, supple: (f32, f32) }
 fn vec(v: V3) -> Vector3 { Vector3::new(v.x, v.y, v.z) }
 /// from the figure's axes (z up, looking along -y) to Godot's
 fn turned_over(v: V3) -> Vector3 { Vector3::new(v.x, v.z, -v.y) }
@@ -21,15 +22,15 @@ fn turned_over(v: V3) -> Vector3 { Vector3::new(v.x, v.z, -v.y) }
 fn follow(g: &mut Game, bodies: &mut [Body], joints: &Joints, feel: &Feel, dt: f32, thuds: &mut Vec<[f32; 6]>) {
     let there = solid::gather((0..=g.men.len()).map(|i| { let (p, f) = g.place(i); (g.man(i), &bodies[i], p, f) }));
     for i in 0..=g.men.len() { let (p, f) = g.place(i); bodies[i].among(i, g.man(i), p, f, &there); let puck = (g.holder == Some(i)).then(|| g.puck_at()); bodies[i].step(g.man(i), p, f, puck, g.left, dt, &MAN, joints); if i < g.men.len() {
-        let mut bars = vec![]; if bodies[i].doll().is_some() { for k in 0..g.limbs.len().min(g.men.len()) { let (q, a) = g.place(k); if k != i && (q - p).len() < 2.4 { doll::bars(&g.limbs[k], q, a, g.men[k].v, &mut bars); } } doll::goals(v3(p.x, -p.y, 0.0), &mut bars); }
+        let mut bars = vec![]; if bodies[i].doll().is_some() { for k in 0..g.limbs.len().min(g.men.len()) { let (q, a) = g.place(k); if k != i && (q - p).len() < 2.4 { doll::bars(&g.limbs[k], q, a, g.men[k].v, &mut bars); } } doll::goals(v3(p.x, -p.y, 0.0), &g.cage, &mut bars); }
         bodies[i].limp(g.man(i), p, f, dt, joints, feel, &bars);
         // how he lands: the hardest of what met the ice or the boards in this frame
         if let Some(d) = bodies[i].doll() && let Some(h) = d.hits.iter().max_by(|a, b| a.0.total_cmp(&b.0)) && thuds.len() < 16 { thuds.push([44.0, h.0, i as f32, h.1.x, h.1.z, -h.1.y]); } } }
-    let n = g.men.len(); let was = std::mem::take(&mut g.limbs); g.limbs = (0..n).map(|i| bodies[i].limbs(was.get(i).map(|w| (w, dt)))).collect();
+    let n = g.men.len(); g.rods = (0..n).map(|i| bodies[i].rod_at()).collect(); let was = std::mem::take(&mut g.limbs); g.limbs = (0..n).map(|i| bodies[i].limbs(was.get(i).map(|w| (w, dt)))).collect();
 }
 #[godot_api]
 impl IRefCounted for Rules {
-    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], half: false, driver: None, gear: vec![], feel: Feel::default(), thuds: vec![], kept: None, reel: Default::default(), stand: Default::default() } }
+    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], half: false, driver: None, gear: vec![], feel: Feel::default(), thuds: vec![], kept: None, reel: Default::default(), stand: Default::default(), nets: vec![], supple: (1.0, 1.0) } }
 }
 #[godot_api]
 impl Rules {
@@ -145,7 +146,7 @@ impl Rules {
     #[func] fn restart(&mut self) { self.g.drop_puck(); }
     /// time passes. stick: x along the rink, y across; held: 1 A, 2 B, 4 C
     #[func] fn run(&mut self, dt: f64, stick: Vector2, held: i64) {
-        let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; let was: Vec<_> = self.g.men.iter().map(|m| (m.line, m.act, m.t)).collect(); let kit: Vec<_> = (0..self.g.men.len()).map(|i| self.kit(i as i64)).collect(); self.g.dolls = self.feel.on; for (m, b) in self.g.men.iter_mut().zip(self.bodies.iter_mut()) { b.lead(m); } self.g.run(dt as f32, pad); self.changing(&was, dt as f32); self.throw(&kit, dt as f32);
+        let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; let was: Vec<_> = self.g.men.iter().map(|m| (m.line, m.act, m.t)).collect(); let kit: Vec<_> = (0..self.g.men.len()).map(|i| self.kit(i as i64)).collect(); self.g.dolls = self.feel.on; for (m, b) in self.g.men.iter_mut().zip(self.bodies.iter_mut()) { b.lead(m); b.nature(self.supple.0, self.supple.1); } self.g.run(dt as f32, pad); self.changing(&was, dt as f32); self.throw(&kit, dt as f32);
         follow(&mut self.g, &mut self.bodies, &self.joints, &self.feel, dt as f32, &mut self.thuds);
     }
     /// falling by themselves: on or off, how strong the muscles are, how hard blows throw, how well they slide, how heavy, how stiff
@@ -156,7 +157,9 @@ impl Rules {
     #[func] fn limp_now(&self, i: i64) -> bool { self.bodies[i as usize].doll().is_some() }
     #[func] fn count(&self) -> i64 { self.g.men.len() as i64 }
     #[func] fn team(&self, i: i64) -> i64 { self.g.man(i as usize).team as i64 }
-    #[func] fn bones(&self) -> i64 { BONES.len() as i64 }
+    #[func] fn bones(&self) -> i64 { BONES.len() as i64 + 2 }
+    /// how far his stick is bent, in metres
+    #[func] fn flex(&self, i: i64) -> f64 { self.bodies[i as usize].flex() as f64 }
     #[func] fn place(&self, i: i64) -> Transform3D { let (p, f) = self.g.place(i as usize); let (f, l) = (V2::turned(f), V2::turned(f).left()); Transform3D::new(Basis::from_cols(Vector3::new(l.x, 0.0, l.y), Vector3::UP, Vector3::new(f.x, 0.0, f.y)), Vector3::new(p.x, 0.0, p.y)) }
     /// moves the bones of a skater for the picture
     #[func] fn bend(&self, i: i64, skeleton: Rid) {
@@ -216,7 +219,7 @@ impl Rules {
         let mut o = PackedFloat32Array::new(); let puck = self.g.puck.p;
         for (t, how, who) in self.g.told.drain(..) {
             let m = &self.g.men[who.min(self.g.men.len() - 1)]; let mut at = v3(m.p.x, 0.0, m.p.y);
-            let k = match t { Tell::Puck(q) => { if who == 0 || q != Touch::Board { at = puck; } match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5, Touch::Blade => 42, Touch::Skate => 43, Touch::Leg | Touch::Trunk => 25 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41 };
+            let k = match t { Tell::Puck(q) => { at = puck; match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5, Touch::Blade => 42, Touch::Skate => 43, Touch::Leg | Touch::Trunk | Touch::Pad => 25 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41, Tell::Goalpost(_) => 45, Tell::Frame(_) => 46, Tell::Slip => 47, Tell::Snap => 48, Tell::Clack => 49, Tell::Against => { let (d, inw) = rink_core::rink::wall(m.p); at = v3(m.p.x - inw.x * d, 1.35, m.p.y - inw.y * d); 50 } };
             for v in [k as f32, how, who as f32, at.x, at.y, at.z] { o.push(v); }
         } for t in self.thuds.drain(..) { for v in t { o.push(v); } } o
     }
@@ -229,16 +232,18 @@ impl Rules {
 impl Rules {
     /// pieces that left the hands in this step begin to fly where they were
     fn throw(&mut self, was: &[i64], dt: f32) {
-        for (i, w) in was.iter().enumerate() { let now = self.kit(i as i64); if now == 0 && *w != 0 { self.gear.clear(); } for (bit, bone) in [(1i64, 17usize), (2, 7), (4, 10)] { if now & bit != 0 && w & bit == 0 {
+        for (i, w) in was.iter().enumerate() { let now = self.kit(i as i64); if now == 0 && *w != 0 { self.gear.retain(|g| g.what > 4); } for (bit, bone) in [(1i64, 17usize), (2, 7), (4, 10)] { if now & bit != 0 && w & bit == 0 {
             let (m, o) = self.bodies[i].bones[bone]; let v = self.g.men[i].v; let man = self.place(i as i64); let b = Basis::from_cols(turned_over(m.0), turned_over(m.2), -turned_over(m.1)); let side = man.basis.col_a() * if (bone == 10) != (bone == 17 && !self.g.men[i].card.right) { -1.0 } else { 1.0 };
+            if bit == 1 && self.g.men[i].bare > 0 { let at = man * Transform3D::new(b, turned_over(o)); let go = Vector3::new(v.x, 0.0, v.y); let on = man.basis.col_c(); self.gear.push(gear::Gear::new(i, 16, at, go + on * 7.5 + side * 1.6 + Vector3::UP * 1.3, on)); self.gear.push(gear::Gear::new(i, 8, at, go * 0.9 + on * 1.3 + side * 2.3 + Vector3::UP * 0.6, on)); continue; }
             self.gear.push(gear::Gear::new(i, bit as u8, man * Transform3D::new(b, turned_over(o)), Vector3::new(v.x, 0.0, v.y) + side * if bit == 1 { 2.3 } else { 1.7 } + Vector3::UP * if bit == 1 { 0.7 } else { 1.0 }, man.basis.col_c()));
         } } }
+        if self.g.draw > 0 && self.g.pause == 0 { self.gear.retain(|g| g.what <= 4); }
         for g in self.gear.iter_mut() { g.run(dt); }
     }
     fn bones_of(&self, body: &Body, skeleton: Rid) {
         let mut r = RenderingServer::singleton();
-        for (k, (m, o)) in body.bones.iter().enumerate() {
-            let t = *o - *m * self.joints.at[k]; let b = Basis::from_cols(turned_over(m.0), turned_over(m.2), -turned_over(m.1)); r.skeleton_bone_set_transform(skeleton, k as i32, Transform3D::new(b, turned_over(t)));
+        let bow = body.bow(); for (k, (m, o)) in body.bones.iter().chain(&bow).enumerate() {
+            let t = *o - *m * self.joints.at[k.min(17)]; let b = Basis::from_cols(turned_over(m.0), turned_over(m.2), -turned_over(m.1)); r.skeleton_bone_set_transform(skeleton, k as i32, Transform3D::new(b, turned_over(t)));
         }
     }
 }

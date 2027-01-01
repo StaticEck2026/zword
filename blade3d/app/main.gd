@@ -39,11 +39,13 @@ func cast(o: GeometryInstance3D, other: bool) -> void:
 	o.layers = 1 << 19
 	if o is MeshInstance3D and o.has_meta("only"): o.set_surface_override_material(o.get_meta("only"), throw[1 if other else 0])
 	else: o.material_override = throw[1 if other else 0]
-func hide_all_but(o: MeshInstance3D, name_: String) -> void:
+func nothing() -> ShaderMaterial:
 	if clear_ == null: clear_ = ShaderMaterial.new(); clear_.shader = Shader.new(); clear_.shader.code = "shader_type spatial; render_mode unshaded; void vertex(){ VERTEX = vec3(0.0); }"
+	return clear_
+func hide_all_but(o: MeshInstance3D, name_: String) -> void:
 	for i in o.mesh.get_surface_count():
 		if o.mesh.surface_get_material(i).resource_name == name_: o.set_meta("only", i)
-		else: o.set_surface_override_material(i, clear_)
+		else: o.set_surface_override_material(i, nothing())
 # everything that shines, or the plain picture for a slow tablet
 func shine(on: bool) -> void:
 	RenderingServer.global_shader_parameter_set("lamps", 1.0 if on else 0.0); material("ice").set_shader_parameter("casts", on); material("ice").set_shader_parameter("cast", above.get_texture()); above.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED

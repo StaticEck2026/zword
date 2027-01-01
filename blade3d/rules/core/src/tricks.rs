@@ -56,7 +56,7 @@ impl Game {
         self.time.stats[self.men[i].team as usize].passes += 1; self.men[i].go(Act::Leave); self.say(Tell::Pass, 0.5, i);
     }
     /// a stick or a pair of legs in the way of a pass
-    pub(crate) fn barred(&self, i: usize, to: V2) -> bool { let from = self.puck.flat(); let d = to - from; let l = d.len(); if l < 4.0 { return false; } let u = d * (1.0 / l); let team = self.men[i].team; self.men.iter().any(|o| o.team != team && o.role != 0 && { let q = o.p - from; let t = q.dot(u); let e = reach(o) - from; let s = e.dot(u); (0.12 * l..0.88 * l).contains(&t) && (q - u * t).len() < 0.75 || (0.12 * l..0.88 * l).contains(&s) && (e - u * s).len() < 0.85 }) }
+    pub(crate) fn barred(&self, i: usize, to: V2) -> bool { let from = self.puck.flat(); let d = to - from; let l = d.len(); if l < 4.0 { return false; } let u = d * (1.0 / l); let team = self.men[i].team; self.men.iter().enumerate().any(|(k, o)| k != i && o.role != 0 && (o.p - to).len() > 0.3 && if o.team == team { let q = o.p - from; let t = q.dot(u); (0.12 * l..0.88 * l).contains(&t) && (q - u * t).len() < 0.45 } else { let q = o.p - from; let t = q.dot(u); let e = reach(o) - from; let s = e.dot(u); (0.12 * l..0.88 * l).contains(&t) && (q - u * t).len() < 0.75 || (0.12 * l..0.88 * l).contains(&s) && (e - u * s).len() < 0.85 }) }
     // ---------------------------------------------------------------- before the goal
     /// a shot is on its way: whoever stands before the goal and can get his blade to it holds it there
     pub(crate) fn tips(&mut self, by: usize, called: bool) {
@@ -106,7 +106,7 @@ impl Game {
                 if m.t == 22 && self.holder == Some(i) && self.foe_near(i, 1.5).is_some() && self.dice.next() < 0.20 - 0.15 * self.men[i].card.hands { self.loose(i, v2(0.0, 0.0)); } true }
             Act::Wrap => { if self.pause > 0 { self.men[i].go(Act::Free); } else { self.wraps(i); } true }
             Act::Tip => { let m = &mut self.men[i]; let to = wrap((m.spot - m.p).angle() - m.face); if to.abs() > 0.5 { m.face = wrap(m.face + to.clamp(-0.10, 0.10)); m.drive = m.face; } if m.wind > 0 && m.t + 2 >= m.wind && m.t <= m.wind + 3 { self.tip(i); } let m = &mut self.men[i]; if m.t > m.wind + 10 { m.go(Act::Free); } true }
-            Act::Hip => { let m = &mut self.men[i]; if m.wind == 0 && m.t == 24 { m.v = m.v * 0.5; m.rest = 26; m.go(Act::Reel); } true }
+            Act::Hip => { let m = &mut self.men[i]; if m.wind == 0 && m.t == 24 { m.v = m.v * 0.5; m.rest = 26; m.kind = 0; m.go(Act::Reel); } true }
             _ => true }
     }
     /// after the sticks: those who have thrown themselves after it
@@ -118,7 +118,7 @@ impl Game {
                 Some(h) if self.men[h].team != self.men[i].team && self.men[h].role != 0 => {
                     if self.men[i].wind == 0 && near < 0.55 { if self.dice.next() < 0.18 + 0.18 * hands { let d = f * 5.0 + f.left() * (3.0 * turn); self.loose(h, d); self.men[i].wind = 1; self.say(Tell::Pick, 1.0, i); continue; } }
                     // not the puck but his feet
-                    if self.men[i].wind == 0 && self.men[i].t > 6 && off(a, b, self.men[h].p) < 0.34 && self.men[h].safe == 0 { if self.dice.next() < 0.06 { self.men[i].wind = 2; self.loose(h, v2(0.0, 0.0)); let o = &mut self.men[h]; o.blow = v2(0.0, 0.0); o.low = true; o.push = 0.0; o.go(Act::Down { back: false }); self.say(Tell::Fall, 5.0, h); self.last = h; self.temper(i, h, 6.0); self.foul(i, h, TRIPPING, 1.0); } } }
+                    if self.men[i].wind == 0 && self.men[i].t > 6 && off(a, b, self.men[h].p) < 0.34 && self.men[h].safe == 0 { if self.dice.next() < 0.06 { self.men[i].wind = 2; self.loose(h, v2(0.0, 0.0)); let o = &mut self.men[h]; o.blow = v2(0.0, 0.0); o.low = true; o.slid = false; o.push = 0.0; o.go(Act::Down { back: false }); self.say(Tell::Fall, 5.0, h); self.last = h; self.temper(i, h, 6.0); self.foul(i, h, TRIPPING, 1.0); } } }
                 None if near < 0.30 && self.puck.p.y < 0.25 && self.men[i].wind == 0 && self.puck.netted == 0 && self.last != i => { let v = f * (3.0 + self.puck.v.len() * 0.3) + f.left() * (3.0 * turn); self.puck.send(v3(v.x, 0.0, v.y), 6.0); self.had(i); self.gone(i); self.men[i].wind = 1; self.say(Tell::Puck(Touch::Blade), 5.0, i); }
                 _ => {} }
         }

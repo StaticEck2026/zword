@@ -12,7 +12,7 @@ pub enum Kind { Fly, Kick(i8), Stack(i8), Glove, Block, Body, Stick(i8), Dive,
 pub enum Part { Body, Pads, Glove, Blocker, Stick }
 /// hands: to his left, and high
 #[derive(Clone, Debug)]
-pub struct Guard { pub glove: V2, pub block: V2, to: V2, seen: u32, age: u16, late: u16, off: V2, past: u32, pub held: u16, lead: f32, pub good: f32, pub far: f32 }
+pub struct Guard { pub glove: V2, pub block: V2, to: V2, seen: u32, age: u16, late: u16, off: V2, pub past: u32, pub held: u16, lead: f32, pub good: f32, pub far: f32 }
 impl Guard { pub fn aim_at(&mut self, x: f32, h: f32) { self.to = v2(x, h); } }
 impl Default for Guard { fn default() -> Guard { Guard { glove: GLOVE, block: BLOCK, to: GLOVE, seen: 0, age: 0, late: 0, off: v2(0.0, 0.0), past: 0, held: 0, lead: 0.1, good: 0.5, far: 0.0 } } }
 pub const GLOVE: V2 = v2(0.50, 0.74);
@@ -132,8 +132,8 @@ pub fn stop(g: &mut Game, i: usize, was: V3) {
     if a.0 > front && b.0 <= front {
         let k = (a.0 - front) / (a.0 - b.0); let (x, h) = (mix(a.1, b.1, k), mix(a.2, b.2, k)); if x.abs() > 1.6 { return; }
         let part = cover(m, x, h); // between the legs: open, but he closes them more often than not
-        let part = if part.is_none() && x.abs() < 0.08 && h < 0.46 && g.dice.next() < 0.68 { Some(Part::Pads) } else { part }; // not seen in time, it slips past an arm or a skate now and then; never through the middle of him
-        let blind = m.guard.age < m.guard.late; let leak = if g.law.solo.is_some() { 0.06 } else { 0.020 } + if blind && (x.abs() > 0.17 || h < 0.4) { if g.quick { 0.16 } else { 0.07 } } else { 0.0 };
+        let part = if part.is_none() && x.abs() < 0.08 && h < 0.46 && g.dice.next() < 0.46 { Some(Part::Pads) } else { part }; // not seen in time, it slips past an arm or a skate now and then; never through the middle of him
+        let blind = m.guard.age < m.guard.late; let leak = if g.law.solo.is_some() { 0.15 } else { 0.045 } + if blind && (x.abs() > 0.17 || h < 0.4) { if g.quick { 0.26 } else { 0.13 } } else { 0.0 };
         if let Some(p) = part && g.dice.next() > leak { let to = m.p + f * (front + 0.04) + l * x; g.puck.p = v3(to.x, h, to.y); saved(g, i, p, x, pace); } else { g.men[i].guard.past = g.shot + 1;
             // mostly it only brushes him; now and then it squeezes through under him and trickles on: somebody may still get there first
             if part.is_some() { let r = g.puck.luck.next(); let k = if g.puck.luck.next() < 0.24 { (4.0 + 5.0 * r) / pace.max(9.0) } else { 0.75 + 0.2 * r }; let turn = g.puck.luck.both() * if k < 0.7 { 0.28 } else { 0.05 }; let v = g.puck.pace(); let (s, c) = turn.sin_cos(); let up = g.puck.v.y * k; g.puck.v = v3((v.x * c - v.y * s) * k, up, (v.x * s + v.y * c) * k); if k < 0.7 { g.puck.hop(0.4 * r, 9.0 * r); } g.say(Tell::Save, pace * 0.35, i); } } return;
@@ -150,6 +150,10 @@ pub(crate) fn saved(g: &mut Game, i: usize, part: Part, x: f32, pace: f32) {
     let ahead = v.x * f.x + v.z * f.y; let v = if ahead < 0.8 { v + v3(f.x, 0.0, f.y) * (0.8 - ahead) } else { v }; p.send(v3(v.x, v.y.clamp(0.0, 4.2), v.z), 12.0 * r2); let b = p.luck.next(); if b < hop * p.temper.wild { p.hop(0.3 + 1.6 * r3 * p.temper.wild, 3.0 + 16.0 * r1 * r1); }
     g.to = None; g.shot += 1; g.quick = false; g.say(Tell::Save, pace, i); let gd = &mut g.men[i].guard; gd.past = 0;
     if !matches!(g.men[i].act, Act::Save(_)) { let m = &mut g.men[i]; m.act = Act::Save(match part { Part::Pads => Fly, Part::Glove => Glove, Part::Blocker => Block, Part::Stick => Stick(e as i8), Part::Body => Body }); m.t = 4; } g.men[i].rest = 8;
+}
+/// it had slipped past his front, but something of him was in its way after all
+pub(crate) fn brushed(g: &mut Game, i: usize, s: Struck) {
+    let m = &g.men[i]; if m.rest > 0 { g.shot += 1; return; } let on = g.puck.p.x.abs() < GOAL && (s.was.x * m.p.x) > 0.0; if on && s.was.len() > 6.0 { g.saves[m.team as usize] += 1; } g.to = None; g.shot += 1; g.quick = false; g.men[i].guard.past = 0; g.men[i].rest = 2; g.say(Tell::Save, s.hard, i);
 }
 /// he has it: wait for a free man, or keep it until the whistle
 fn hold(g: &mut Game, i: usize) {

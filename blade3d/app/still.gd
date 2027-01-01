@@ -76,6 +76,7 @@ func _initialize() -> void:
 			"match": hud.open(true); hud.choose(2, 1)
 		if do_ == "sheet": hud.summary(true); await wait(70)
 		if do_ == "interval":
+			if q.size() > 8: r.wear_all(float(q[8])); play.floor_.show_ice()
 			r.news(); play.recess(true); play.after = 5.0; while play.interval.shot < int(q[5]) or play.interval.t < float(q[6]): play.interval._process(1.0 / 20.0)
 		if do_ == "over":
 			hud.show_ = 0.0; for i in int(q[5]): r.run(1.0 / 60.0, Vector2.ZERO, 0); r.news(); play.aftermath(1.0 / 60.0)

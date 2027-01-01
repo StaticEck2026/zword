@@ -6,6 +6,7 @@ const TRACKS := 2400
 var r: Object
 var hud: Control
 var men: Node3D
+var floor_: Node3D # net, goals, glass, wear
 var puck: MeshInstance3D
 var below: MeshInstance3D
 var spot: MeshInstance3D
@@ -64,6 +65,7 @@ func _ready() -> void:
 	if not ClassDB.class_exists("Rules"): hud.trouble = "THE RUST PART DOES NOT RUN ON THIS DEVICE"; return
 	r = ClassDB.instantiate("Rules")
 	if FileAccess.file_exists("res://moves99.bin"): r.reel_load(FileAccess.get_file_as_bytes("res://moves99.bin"))
+	floor_ = Node3D.new(); floor_.set_script(load("res://rink.gd")); add_child(floor_); floor_.start(get_parent(), r)
 	men = Node3D.new(); men.set_script(load("res://men.gd")); add_child(men); scrap = Node3D.new(); scrap.set_script(load("res://scrap.gd")); add_child(scrap); sky = Node3D.new(); sky.set_script(load("res://skycam.gd")); add_child(sky)
 	for under in [false, true]:
 		var p := MeshInstance3D.new(); p.mesh = CylinderMesh.new(); p.mesh.top_radius = 0.088; p.mesh.bottom_radius = 0.088; p.mesh.height = 0.046; p.mesh.radial_segments = 28; p.mesh.rings = 1; var m := ShaderMaterial.new(); m.shader = Shader.new()
@@ -80,7 +82,7 @@ func _ready() -> void:
 	tracks = MultiMesh.new(); tracks.transform_format = MultiMesh.TRANSFORM_3D; tracks.use_colors = true; var q := PlaneMesh.new(); q.size = Vector2(0.022, 1.0); line_look = ShaderMaterial.new(); line_look.shader = Shader.new(); line_look.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; uniform float strong = 1.0; uniform float wide = 1.0; uniform float dark = 0.5; void vertex(){ VERTEX.x *= wide; } void fragment(){ vec3 c = dark > 0.5 ? mix(COLOR.rgb, vec3(0.010, 0.024, 0.095), dark * 2.0 - 1.0) : mix(vec3(0.97, 0.99, 1.0), COLOR.rgb, dark * 2.0); ALBEDO = c; ALPHA = clamp(COLOR.a * strong, 0.0, 1.0); }"; q.material = line_look; tracks.mesh = q; tracks.instance_count = TRACKS
 	for i in TRACKS: tracks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)); tracks.set_instance_color(i, Color(0, 0, 0, 0))
 	var tm := MultiMeshInstance3D.new(); tm.multimesh = tracks; tm.position.y = 0.003; tm.custom_aabb = AABB(Vector3(-32, -1, -14), Vector3(64, 2, 28)); add_child(tm)
-	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop", "siren", "alarm", "shatter", "crowd", "cheer", "ooh", "boo", "clap", "organ0", "organ1", "organ2", "punch0", "punch1", "thump", "whoosh", "stick", "glove", "rip", "blade", "skate"]: snd[n] = load("res://snd/%s.wav" % n)
+	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop", "siren", "alarm", "shatter", "crowd", "cheer", "ooh", "boo", "clap", "organ0", "organ1", "organ2", "punch0", "punch1", "thump", "whoosh", "stick", "glove", "rip", "blade", "skate", "clack", "snap", "rattle", "frame", "slip"]: snd[n] = load("res://snd/%s.wav" % n)
 	for i in 14: var v := AudioStreamPlayer.new(); add_child(v); voices.append(v)
 	hall = AudioStreamPlayer.new(); var h: AudioStreamWAV = snd["hall"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); hall.stream = h; hall.volume_db = -22.0; add_child(hall); hall.play()
 	murmur = AudioStreamPlayer.new(); h = snd["crowd"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); murmur.stream = h; murmur.volume_db = -20.0; add_child(murmur); murmur.play()
@@ -142,15 +144,26 @@ func fit() -> void:
 	for s in snow: s.queue_free()
 	snow = []
 	for i in r.count() + 1:
-		feet.append([Vector3.INF, Vector3.INF]); var s := CPUParticles3D.new(); s.amount = 70; s.lifetime = 0.55; s.emitting = false; s.local_coords = false; s.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; s.emission_box_extents = Vector3(0.35, 0.02, 0.35); s.gravity = Vector3(0, -7, 0); s.spread = 24.0; s.scale_amount_min = 0.5; s.scale_amount_max = 1.5; s.randomness = 0.6
-		var b := QuadMesh.new(); b.size = Vector2(0.10, 0.10); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo = true; m.render_priority = 4; var gt := GradientTexture2D.new(); gt.gradient = Gradient.new(); gt.gradient.set_color(0, Color.WHITE); gt.gradient.set_color(1, Color(1, 1, 1, 0)); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(1.0, 0.5); gt.width = 32; gt.height = 32; m.albedo_texture = gt; b.material = m; s.mesh = b; var g := Gradient.new(); g.set_color(0, Color(0.97, 0.99, 1.0, 0.95)); g.set_color(1, Color(0.90, 0.95, 1.0, 0.0)); s.color_ramp = g; add_child(s); snow.append(s)
+		feet.append([Vector3.INF, Vector3.INF]); var s := CPUParticles3D.new(); s.amount = 130; s.lifetime = 0.46; s.emitting = false; s.local_coords = false; s.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; s.emission_box_extents = Vector3(0.05, 0.015, 0.34); s.gravity = Vector3(0, -7.5, 0); s.flatness = 0.72; s.spread = 13.0; s.randomness = 0.6; s.damping_min = 2.0; s.damping_max = 7.0; s.angle_max = 360.0
+		var b := QuadMesh.new(); b.size = Vector2(0.15, 0.15); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo = true; m.render_priority = 4; m.albedo_texture = crumbs(); b.material = m; s.mesh = b; var g := Gradient.new(); g.set_color(0, Color(0.97, 0.99, 1.0, 0.95)); g.set_color(1, Color(0.90, 0.95, 1.0, 0.0)); s.color_ramp = g; add_child(s); snow.append(s)
+# dust with crumbs of ice in it, drawn once
+var dust: ImageTexture
+func crumbs() -> ImageTexture:
+	if dust != null: return dust
+	var n := 64; var g := RandomNumberGenerator.new(); g.seed = 5; var a := PackedFloat32Array(); a.resize(n * n)
+	for y in n: for x in n: var d := Vector2(x - n * 0.5 + 0.5, y - n * 0.5 + 0.5).length() / (n * 0.5); a[y * n + x] = 0.20 * pow(maxf(1.0 - d, 0.0), 1.6)
+	for i in 46:
+		var q := Vector2.from_angle(g.randf() * TAU) * (pow(g.randf(), 0.7) * n * 0.42) + Vector2(n, n) * 0.5; var s := g.randf_range(0.8, 2.6)
+		for y in range(maxi(int(q.y - 4), 0), mini(int(q.y + 5), n)): for x in range(maxi(int(q.x - 4), 0), mini(int(q.x + 5), n)): a[y * n + x] = maxf(a[y * n + x], clampf(s + 0.5 - (Vector2(x, y) - q).length(), 0.0, 1.0) * g.randf_range(0.85, 1.0))
+	var b := PackedByteArray(); for v in a: b.append_array([255, 255, 255, int(clampf(v, 0.0, 1.0) * 255.0)])
+	var im := Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, b); im.generate_mipmaps(); dust = ImageTexture.create_from_image(im); return dust
 func begin() -> void:
 	recess(false); leds.restart(); leds.say("BLUE", "AGAINST RED - HERE WE GO!", "BLUE", 4.0, 12, "STICKS"); flying = []; beacon.off(); show_t = minf(show_t, 0.01)
 	if own.size() == 2: r.start(own[0], own[1])
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
 	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); tune.limp(); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
-	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); r.reel_switch(hud.set_.reel); boxing = []; fit()
+	tune.nature(); r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); r.reel_switch(hud.set_.reel); boxing = []; fit()
 	focus = Vector2(-2, 0); lead = 0.0; sound("whistle", -8.0)
 
 func sound(n: String, db := 0.0, pitch := 1.0) -> void:
@@ -199,18 +212,29 @@ func hear() -> void:
 			0:
 				sound("board", far + clampf(how * 0.8 - 16.0, -18.0, 0.0), p); shake = maxf(shake, how * 0.004)
 				if how > 9.0: chip(at, how * 0.2)
-			1: sound("glass", far + clampf(how * 0.8 - 15.0, -16.0, 0.0), p); shake = maxf(shake, how * 0.006)
+			1: sound("glass", far + clampf(how * 0.8 - 15.0, -16.0, 0.0), p); shake = maxf(shake, how * 0.006); floor_.hit(at, clampf(how * 0.0006, 0.0, 0.018) * tune.v.pane, 11.0)
 			2:
 				sound("post", far + clampf(how - 18.0, -12.0, 0.0), p)
 				if how > 12.0: yell("ooh", -5.0); crowd.rise(2, 0.4, 1.0)
-			3: sound("net", far - 6.0, p); stretch(at, how * 0.4)
+				r.net_knock(int(at.x > 0.0), Vector3(how * 0.03 * signf(at.x), 0.0, 0.0))
+			3: sound("net", far - 6.0, p)
 			4:
 				sound("ice", far + clampf(how * 2.6 - 17.0, -17.0, -2.0), p * clampf(1.12 - how * 0.03, 0.9, 1.1))
 				if how > 1.6: chip(at, how)
-			5: sound("net", far); stretch(at, how)
+			5: sound("net", far)
+			45: # the goal comes off
+				sound("frame", far, p * 0.9); sound("check", far - 3.0, 0.8); shake = maxf(shake, 0.14); hud.call_out("THE NET IS OFF!", 1.9); yell("ooh", -6.0); crowd.rise(2, 0.45, 1.6); hud.buzz(70)
+			46: sound("frame", far + clampf(how * 1.3 - 14.0, -16.0, -3.0), p * 1.08)
+			47: # lost an edge
+				sound("slip", far - 1.0, p); spill(who, 1.0); if you: hud.buzz(40)
+			48: # the stick breaks
+				sound("snap", far, p); hud.note("%s BREAKS THE STICK" % hud.man(who), 2.4); yell("ooh", -9.0); if you: hud.buzz(50)
+			49: sound("clack", far + clampf(how * 0.9 - 13.0, -12.0, -3.0), p * randf_range(0.92, 1.1))
+			50: # somebody against the boards and the glass
+				sound("rattle", far + clampf(how * 1.6 - 15.0, -15.0, 0.0), p * clampf(1.1 - how * 0.012, 0.9, 1.1)); shake = maxf(shake, minf(how * 0.010, 0.13)); floor_.hit(Vector3(at.x, 1.9, at.z), clampf(how * 0.0085, 0.006, 0.075) * tune.v.pane, 4.6)
 			42: sound("blade", far + clampf(how * 0.7 - 11.0, -11.0, -1.0), p); if how > 6.0: chip(at, how * 0.4)
 			44:
-				if how > 30.0 and thud <= 0.0: thud = 0.09; sound("fall", far + clampf(how * 0.08 - 16.0, -14.0, -2.0), p * 0.86); shake = maxf(shake, minf(how, 160.0) * 0.0004); chip(at, minf(how * 0.03, 5.0))
+				if how > 22.0 and thud <= 0.0: thud = 0.09; sound("fall", far + clampf(how * 0.08 - 16.0, -14.0, -2.0), p * 0.86); shake = maxf(shake, minf(how, 160.0) * 0.0004); chip(at, minf(how * 0.03, 5.0))
 			43: sound("skate", far + clampf(how * 0.6 - 10.0, -10.0, -2.0), p)
 			6: sound("shot", far - 2.0, p)
 			7: sound("slap", far, p); shake = maxf(shake, 0.04)
@@ -223,7 +247,7 @@ func hear() -> void:
 			14: sound("spray", far - 5.0, p)
 			15: sound("push%d" % (randi() % 3), far - (14.0 if you else 20.0) + how, p)
 			16: sound("pick", far - 12.0, 0.8)
-			18: stretch(r.puck().origin, maxf(swift, 6.0)); show_t = 4.2; show_s = int(how); show_x = r.puck().origin.x; sound("horn", -8.0); sound("alarm", -10.0); beacon.fire(show_x); hud.goal(int(how)); told_boards(int(how)); hud.buzz(250); crowd.rise(int(how), 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if int(how) == 0 else -9.0); if int(how) == 1: yell("boo", -10.0)
+			18: show_t = 4.2; show_s = int(how); show_x = r.puck().origin.x; sound("horn", -8.0); sound("alarm", -10.0); beacon.fire(show_x); hud.goal(int(how)); told_boards(int(how)); hud.buzz(250); crowd.rise(int(how), 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if int(how) == 0 else -9.0); if int(how) == 1: yell("boo", -10.0)
 			19: sound("whistle", -9.0)
 			20: sound("click", -16.0)
 			26: sound("siren", -6.0); hud.call_out(["", "END OF THE 1ST", "END OF THE 2ND", "END OF THE 3RD", "ALL OVER"][r.period()] if r.stage() == 1 else "FINAL SIREN", 2.4); leds.say("THAT IS THE %s!" % (["", "1ST PERIOD", "2ND PERIOD", "3RD PERIOD", "OVERTIME"][clampi(r.period(), 1, 4)]) if r.stage() == 1 else "FINAL SIREN!", "BLUE %d - RED %d" % [r.score(0), r.score(1)], "YELLOW", 7.0, 13, "PUCK", false); hud.buzz(200); yell("cheer", -9.0); crowd.rise(2, 0.6, 3.0)
@@ -262,15 +286,19 @@ func draw_all(dt: float) -> void:
 	if scene: trail.visible = false; cross.visible = false; return
 	fall_of_hats(dt)
 	if cup.visible: var at_: Transform3D = r.place(party); cup.transform = Transform3D(at_.basis, at_ * (r.hands(party) + Vector3(0, -0.04, 0)))
-	var p: Transform3D = r.puck(); var high := p.origin.y; var at := p.origin; puck.transform = Transform3D(p.basis, at + Vector3(0, 0.024, 0)); netting(0.0 if paused else dt * tune.v.time); below.transform = Transform3D(Basis.from_scale(Vector3(1, -1, 1)) * p.basis, Vector3(at.x, -high - 0.030, at.z)); spot.position = Vector3(at.x + high * 0.10, 0.007, at.z - high * 0.12); var u_ := p.basis.y; var thin := lerpf(0.42, 1.0, absf(u_.y)); spot.rotation.y = atan2(-u_.z, u_.x) if absf(u_.y) < 0.98 else 0.0; spot.scale = Vector3(thin, 1.0, 1.0) * (1.0 + high * 0.45); spot.material_override.set_shader_parameter("high", high)
+	var p: Transform3D = r.puck(); var high := p.origin.y; var at := p.origin; puck.transform = Transform3D(p.basis, at + Vector3(0, 0.024, 0)); floor_.run(0.0 if paused else dt * tune.v.time, interval != null and interval.on); below.transform = Transform3D(Basis.from_scale(Vector3(1, -1, 1)) * p.basis, Vector3(at.x, -high - 0.030, at.z)); spot.position = Vector3(at.x + high * 0.10, 0.007, at.z - high * 0.12); var u_ := p.basis.y; var thin := lerpf(0.42, 1.0, absf(u_.y)); spot.rotation.y = atan2(-u_.z, u_.x) if absf(u_.y) < 0.98 else 0.0; spot.scale = Vector3(thin, 1.0, 1.0) * (1.0 + high * 0.45); spot.material_override.set_shader_parameter("high", high)
 	var v: Vector3 = r.puck_speed(); swift = maxf(v.length(), swift - 60.0 * dt); var fast: float = v.length() if r.holder() < 0 else 0.0; trail.visible = fast > 13.0
 	if trail.visible: var back := -v.normalized(); trail.position = Vector3(at.x, maxf(0.012, high + 0.02), at.z); trail.look_at(trail.position - back, Vector3.UP); trail.scale = Vector3(1, 1, clampf(fast * 0.045, 0.3, 1.6)); trail.material_override.set_shader_parameter("strong", clampf((fast - 13.0) / 18.0, 0.0, 0.6))
 	var y: int = r.you(); var w: Transform3D = r.place(y); ring.position = Vector3(w.origin.x, 0.009, w.origin.z); ring.visible = r.hero() < 0; ring.material_override.set_shader_parameter("t", turn); ring.material_override.set_shader_parameter("power", r.power()); ring.material_override.set_shader_parameter("hit", r.flash(y)); ring.scale = Vector3.ONE * (1.0 + 0.7 * r.flash(y)); var a: Vector3 = r.aim(); cross.visible = a != Vector3.ZERO; cross.position = a - Vector3(signf(a.x) * 0.25, 0, 0)
 	for i in r.count() + (0 if men.official.is_empty() else 1):
-		var act: String = r.act(i); var vel: Vector3 = r.velocity(i); var pace := vel.length(); var hard: bool = not paused and pace > 2.2 and (act == "Stop" or act.begins_with("Down")); var s: CPUParticles3D = snow[i]; s.emitting = hard and tune.v.snow > 0.0; if hard: s.scale_amount_max = 1.5 * tune.v.snow; s.scale_amount_min = 0.5 * tune.v.snow
-		var pl: Transform3D = r.place(i)
-		if hard: s.position = pl.origin + vel.normalized() * 0.35 + Vector3(0, 0.05, 0); s.direction = (vel.normalized() + Vector3(0, 0.55, 0)).normalized(); s.initial_velocity_min = pace * 0.35 + 1.0; s.initial_velocity_max = pace * 0.7 + 2.0
-		if act.begins_with("Down"): continue
+		var act: String = r.act(i); var vel: Vector3 = r.velocity(i); var pace := vel.length(); var pl: Transform3D = r.place(i); var down := act.begins_with("Down"); var bite: float = 0.0 if paused else clampf(pace * 0.16, 0.0, 1.0) if act == "Stop" and pace > 1.2 else clampf(pace * 0.06, 0.0, 0.5) if down and pace > 2.0 else clampf((r.carve(i) - 0.42) * 1.3, 0.0, 0.42)
+		if spilt.size() > i and spilt[i] > 0.0: spilt[i] -= dt; bite = maxf(bite, 0.8)
+		var s: CPUParticles3D = snow[i]; var k_: float = bite * tune.v.snow; s.emitting = k_ > 0.03
+		if s.emitting: # a fan from the whole length of the blades, the way he was going
+			var d := vel / maxf(pace, 0.01); var turn_: bool = not down and act != "Stop"; var out := d
+			if turn_: var right := Vector3(-d.z, 0, d.x); out = (d * 0.55 + right * (-1.0 if r.bent(i) > 0.0 else 1.0) * 0.85).normalized() # out of the bend
+			s.transform = Transform3D(Basis(out, Vector3.UP, out.cross(Vector3.UP)), pl.origin + out * (0.20 if turn_ else 0.30) + Vector3(0, 0.03, 0)); s.direction = Vector3(1.0, lerpf(0.10, 0.17, bite), 0.0); s.initial_velocity_min = 0.6 + pace * lerpf(0.5, 0.95, bite); s.initial_velocity_max = 1.4 + pace * lerpf(0.9, 1.5, bite); s.scale_amount_min = 0.40 * k_ + 0.40; s.scale_amount_max = 1.2 * k_ + 0.95; s.color = Color(1, 1, 1, clampf(0.55 + bite, 0.0, 1.0))
+		if down: continue
 		var f: PackedVector3Array = r.marks(i)
 		for k in 2:
 			var q: Vector3 = pl * f[k]; var was: Vector3 = feet[i][k]
@@ -278,7 +306,7 @@ func draw_all(dt: float) -> void:
 			q.y = 0.0; if was == Vector3.INF or (q - was).length() > 2.5: feet[i][k] = q; continue
 			var d := q - was; var l := d.length()
 			if l > 0.24:
-				tracks.set_instance_transform(mark, Transform3D(Basis(Vector3(d.z / l * (2.6 if act == "Stop" else 1.0), 0, -d.x / l), Vector3.UP, d), (q + was) * 0.5)); tracks.set_instance_color(mark, Color(0.52, 0.63, 0.80, 0.42)); mark = (mark + 1) % maxi(12, int(TRACKS * tune.v.long)); feet[i][k] = q
+				tracks.set_instance_transform(mark, Transform3D(Basis(Vector3(d.z / l * (3.4 if act == "Stop" else 1.0 + 1.6 * clampf(r.carve(i) - 0.35, 0.0, 1.0)), 0, -d.x / l), Vector3.UP, d), (q + was) * 0.5)); tracks.set_instance_color(mark, Color(0.52, 0.63, 0.80, 0.42)); mark = (mark + 1) % maxi(12, int(TRACKS * tune.v.long)); feet[i][k] = q
 
 # the measured way of the old camera: a sixteenth of the way nearer every tick, a quiet zone round the middle, looking ahead towards the goal under attack
 func camera(dt: float) -> void:
@@ -425,6 +453,10 @@ func fall_of_hats(dt: float) -> void:
 		caps.set_instance_transform(i, Transform3D(Basis.from_euler(f[4]).scaled(Vector3.ONE * (1.25 if f[2] < 0.0 else 0.0)), f[0])); caps.set_instance_color(i, f[5]); i += 1
 	if gone: flying = []
 # a pane bursts
+var spilt := [] # who throws up snow for a moment, and how long yet
+func spill(who: int, how: float) -> void:
+	if spilt.size() != snow.size(): spilt = []; for i in snow.size(): spilt.append(0.0)
+	if who < spilt.size(): spilt[who] = 0.22 * how
 # a few crumbs of ice where the puck lands or is struck
 var chips := []
 func chip(at: Vector3, how: float) -> void:
@@ -432,17 +464,7 @@ func chip(at: Vector3, how: float) -> void:
 	if chips.is_empty():
 		for i in 5: var s := CPUParticles3D.new(); s.amount = 14; s.lifetime = 0.42; s.one_shot = true; s.emitting = false; s.explosiveness = 0.96; s.gravity = Vector3(0, -8.0, 0); s.direction = Vector3.UP; s.spread = 62.0; s.scale_amount_min = 0.35; s.mesh = snow[0].mesh; s.material_override = snow[0].material_override; s.color = snow[0].color; s.color_ramp = snow[0].color_ramp; add_child(s); chips.append(s)
 	var c: CPUParticles3D = chips.pop_front(); chips.append(c); c.position = Vector3(at.x, 0.02, at.z); var k := clampf(how * 0.12, 0.2, 1.0); c.scale_amount_max = 0.9 * tune.v.snow * k + 0.3; c.initial_velocity_min = 0.4; c.initial_velocity_max = 0.8 + 2.2 * k; c.restart()
-# the net gives where the puck goes in, swings back and hangs still again
-var pulled := [0.0, 0.0] # how far, how fast
 var swift := 0.0 # how fast the puck was just now
-func stretch(at: Vector3, how: float) -> void:
-	var v: Vector3 = r.puck_speed(); var d := Vector3(signf(at.x), 0.0, 0.0); if v.length() > 1.0 and v.x * at.x > 0.0: d = (d + v.normalized()).normalized()
-	var n: ShaderMaterial = get_parent().material("net"); var to := at + d * clampf(0.9 - (absf(at.x) - 27.127), 0.0, 0.9) / maxf(absf(d.x), 0.4); n.set_shader_parameter("at", Vector3(to.x, clampf(to.y, 0.12, 1.15), clampf(to.z, -0.9, 0.9))); n.set_shader_parameter("way", d); pulled[1] = clampf(how * 0.16, 0.6, 4.6)
-func netting(dt: float) -> void:
-	if pulled[0] == 0.0 and pulled[1] == 0.0: return
-	var h := minf(dt, 0.05) / 4.0; for i in 4: pulled[1] += (-240.0 * pulled[0] - 7.5 * pulled[1]) * h; pulled[0] += pulled[1] * h
-	if absf(pulled[0]) < 0.002 and absf(pulled[1]) < 0.03: pulled = [0.0, 0.0]
-	get_parent().material("net").set_shader_parameter("deep", pulled[0])
 func burst(at: Vector3) -> void:
 	var p := Vector3(clampf(at.x, -30.4, 30.4), 1.9, clampf(at.z, -12.9, 12.9)); var main := get_parent(); main.crack(p)
 	var s := CPUParticles3D.new(); s.amount = 130; s.lifetime = 1.5; s.one_shot = true; s.explosiveness = 0.97; s.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; s.emission_box_extents = Vector3(0.9, 0.8, 0.12) if absf(p.z) > 12.0 else Vector3(0.12, 0.8, 0.9); s.gravity = Vector3(0, -9.0, 0); s.direction = Vector3(-signf(p.x) if absf(p.x) > 29.0 else 0.0, 0.25, -signf(p.z) if absf(p.z) > 11.0 else 0.0); s.spread = 65.0; s.initial_velocity_min = 0.6; s.initial_velocity_max = 5.0; s.angular_velocity_min = -500.0; s.angular_velocity_max = 500.0; s.angle_max = 360.0; s.particle_flag_rotate_y = true; s.scale_amount_min = 0.4; s.scale_amount_max = 1.6

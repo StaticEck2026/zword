@@ -43,7 +43,7 @@ impl Game {
     /// everybody learns which goal is his now; benches and penalty boxes stay where they are
     fn change_ends(&mut self) { for i in 0..self.men.len() { let w = self.way(self.men[i].team); self.men[i].way = w; } }
     /// on with the next period
-    pub fn go_on(&mut self) { if self.time.stage != Stage::Break { return; } self.time.period += 1; self.law.fought = 0; self.time.clock = if self.time.period > 3 { self.time.len.min(OVERTIME) } else { self.time.len }; self.change_ends(); self.time.stage = Stage::Play; self.time.broken = false; self.spot = v2(0.0, 0.0); self.pause = 0; for m in self.men.iter_mut() { m.shift = m.shift.max(1200); } self.drop_puck(); }
+    pub fn go_on(&mut self) { if self.time.stage != Stage::Break { return; } self.time.period += 1; self.law.fought = 0; self.time.clock = if self.time.period > 3 { self.time.len.min(OVERTIME) } else { self.time.len }; self.change_ends(); self.time.stage = Stage::Play; self.time.broken = false; self.wear.fresh(); self.spot = v2(0.0, 0.0); self.pause = 0; for m in self.men.iter_mut() { m.shift = m.shift.max(1200); } self.drop_puck(); }
     /// the winners round their captain, who lifts the cup; `way`: which way he looks, 1 or -1
     pub fn trophy(&mut self, way: f32) -> Option<usize> {
         if self.time.stage != Stage::Done || self.score[0] == self.score[1] { return None; } let won = if self.score[0] > self.score[1] { 0 } else { 1 }; let mut n = 0; let mut k = 0; let mut who = None; self.holder = None; self.puck.p = v3(0.0, 0.0, 9.0); self.puck.v = v3(0.0, 0.0, 0.0); self.puck_was = self.puck.p;
@@ -103,11 +103,11 @@ impl Game {
     pub(crate) fn shifts(&mut self) {
         if self.time.out > 0 { self.time.out -= 1; if self.time.out == 0 && self.pause == 0 { let at = self.puck.flat(); if at.x.abs() > 14.0 && self.holder.is_some() { self.time.out = 40; } else { let x = if at.x.abs() < 7.62 { 0.0 } else { at.x.signum() * 6.0 }; self.again(v2(x, if x == 0.0 { 0.0 } else if at.y < 0.0 { -6.706 } else { 6.706 }), 90); } } }
         if !self.full || self.pause > 0 { return; } let at = self.puck.flat(); let had = self.holder.map(|h| self.men[h].team);
-        for m in self.men.iter_mut() { m.shift += 1; } if !self.time.changes { return; }
+        for m in self.men.iter_mut() { m.shift += 1; } if !self.time.changes && !self.men.iter().any(|m| m.bare > 0) { return; }
         for i in 0..self.men.len() {
             let m = &self.men[i]; if m.role == 0 { continue; } let s = m.attack(); let far = (at - m.p).len();
             if m.leaving { if self.holder == Some(i) || self.to == Some(i) || self.you == i || !m.standing() { self.men[i].leaving = false; } else if (self.gate(i) - m.p).len() < 0.6 && m.free() { let m = &mut self.men[i]; m.leaving = false; m.from = m.p; m.spot = v2(m.p.x, -SEAT); m.v = v2(0.0, 0.0); m.go(Act::Vault { out: false }); } continue; }
-            let team = m.team; if m.shift > SHIFT && i != self.you && self.holder != Some(i) && self.to != Some(i) && m.free() && far > 9.0 && (had == Some(team) && at.x * s > -4.0 || at.x * s > 9.0) && !self.men.iter().any(|o| o.team == team && (o.leaving || !o.standing())) { self.men[i].leaving = true; }
+            let team = m.team; if self.time.changes && m.shift > SHIFT && i != self.you && self.holder != Some(i) && self.to != Some(i) && m.free() && far > 9.0 && (had == Some(team) && at.x * s > -4.0 || at.x * s > 9.0) && !self.men.iter().any(|o| o.team == team && (o.leaving || !o.standing())) { self.men[i].leaving = true; }
         }
     }
     /// at a whistle the tired ones stay off, and whoever is hurt

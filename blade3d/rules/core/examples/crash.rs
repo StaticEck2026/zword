@@ -1,0 +1,5 @@
+//! how hard do they run into the goals?
+use rink_core::{bot, game::*, math::*, rink::*};
+fn main() { let mut all = vec![]; for seed in [9u32, 140, 271, 402, 533, 664] { let mut g = Game::teams(5, 5, true); g.dice = Dice(seed); g.laws(true, true, true); g.watch = true; g.match_of(600 * 60); let mut was = vec![v2(0.0, 0.0); g.men.len()];
+    for _ in 0..600 * 60 { for (k, m) in g.men.iter().enumerate() { was[k] = m.v; } let y = g.you; g.step(bot::think(&g, y)); g.told.clear(); for (k, m) in g.men.iter().enumerate() { if m.role == 0 || m.outside() { continue; } let q = m.p - v2(m.p.x.signum() * (GOAL + 0.42), 0.0); let e = v2(q.x / 1.02, q.y / 1.42).len(); let lost = (m.v - was[k]).len(); if e < 1.03 && lost > 1.5 { all.push((lost, m.standing(), q.x * m.p.x.signum() < -0.5)); } } } }
+    all.sort_by(|a, b| b.0.total_cmp(&a.0)); println!("{} in an hour", all.len()); for q in all.iter().take(40) { print!("{:.1}{}{} ", q.0, if q.1 { "" } else { "v" }, if q.2 { "f" } else { "" }); } println!(); }

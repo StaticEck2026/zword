@@ -18,9 +18,9 @@ func names() -> Array:
 	for k in tune().LIST: if tune().LIST[k][0] == tune().PAGES[page]: n.append(k)
 	if tune().PAGES[page] == "RAGDOLL": n.append("knock")
 	return n
-func row(i: int) -> Rect2: var b := box(); var n := maxi(names().size(), 6); var q := minf(74.0, (b.size.y - 186) / n); return Rect2(b.position.x + 14, b.position.y + 110 + i * q, b.size.x - 28, q - 6)
+func row(i: int) -> Rect2: var b := box(); var n := maxi(names().size(), 6); var q := minf(74.0, (b.size.y - 212) / n); return Rect2(b.position.x + 14, b.position.y + 136 + i * q, b.size.x - 28, q - 6)
 func last() -> int: return tune().PAGES.size() - 1 # the page with the files
-func tab(i: int) -> Rect2: var b := box(); return Rect2(b.position.x + 10 + (i % 5) * 95.6, b.position.y + 16 + (i / 5) * 44, 92, 40) # in two rows
+func tab(i: int) -> Rect2: var b := box(); return Rect2(b.position.x + 10 + (i % 4) * 119.5, b.position.y + 14 + (i / 4) * 40, 116, 36) # in three rows
 func track(q: Rect2) -> Rect2: return Rect2(q.position.x + 52, q.position.y + q.size.y * 0.56, q.size.x - 104, q.size.y * 0.40)
 func foot(i: int) -> Rect2: var b := box(); return Rect2(b.position.x + 14 + i * 158, b.end.y - 62, 152, 40)
 func tell(t: String, sec := 9.0) -> void: said = t; said_t = sec; h.play.sound("click", -10.0)
@@ -76,8 +76,8 @@ func input(e: InputEvent) -> bool:
 			return p.x > h.size.x * 0.5 and not small_
 		hold[e.index] = ""
 		if small_: small_ = false; return true
-		if p.y < b.position.y + 104: for i in last() + 1: if tab(i).grow(2).has_point(p): page = i; row_ = 0; ask_ = 0.0; h.play.sound("click", -14.0)
-		if p.y < b.position.y + 104: return true
+		if p.y < b.position.y + 132: for i in last() + 1: if tab(i).grow(2).has_point(p): page = i; row_ = 0; ask_ = 0.0; h.play.sound("click", -14.0)
+		if p.y < b.position.y + 132: return true
 		for i in 3: if foot(i).grow(6).has_point(p): bottom(i); return true
 		var n := names()
 		for i in maxi(n.size(), 6 if page == last() else 0):

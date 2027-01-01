@@ -16,3 +16,8 @@ pub fn wall(p: V2) -> (f32, V2) {
     let (a, b) = (ROUND - q.x, ROUND - q.y);
     if a < b { (a, v2(-s.x, 0.0)) } else { (b, v2(0.0, -s.y)) }
 }
+/// Where between two posts of the glass a place at the boards lies: 0 and 1 at a post, and how wide the pane is. As the arena is modelled
+pub fn pane(p: V2) -> (f32, f32) {
+    let (cx, cy) = (LONG - ROUND, WIDE - ROUND); let (ax, ay) = (p.x.abs() - cx, p.y.abs() - cy); let (along, long) = if ax > 0.0 && ay > 0.0 { (ay.atan2(ax) * ROUND, std::f32::consts::FRAC_PI_2 * ROUND) } else if ROUND - ax < ROUND - ay { (p.y + cy, 2.0 * cy) } else { (p.x + cx, 2.0 * cx) };
+    let n = (long / 1.22).round(); let w = long / n; ((along / w).rem_euclid(1.0), w)
+}

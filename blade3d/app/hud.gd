@@ -283,7 +283,7 @@ func _draw() -> void:
 		var h := held(); var real := [0, 2, 1] if set_.swap else [0, 1, 2]
 		for i in 3: if not (set_.touch == 1 and i == 0 and play.boxing.is_empty()) and (not lab.on or lab.small_): dot(s[i][0], s[i][1], h >> real[i] & 1 == 1, "ABC"[i], names[real[i]], [BLUE, BLUE, RED][i])
 		if r.dare() >= 0: dot(s[3][0], s[3][1] + 3.0 * sin(clock * 9.0), h >> 3 & 1 == 1, "!", "FIGHT", Color("e08a00"))
-		elif shields(): dot(s[3][0], s[3][1], h >> 3 & 1 == 1, "D", "SHIELD" if has else "BLOCK", Color("1b8f5a"))
+		elif shields() and (not lab.on or lab.small_): dot(s[3][0], s[3][1], h >> 3 & 1 == 1, "D", "SHIELD" if has else "BLOCK", Color("1b8f5a"))
 		# the stick: a puck in a face-off circle
 		var o := home if thumb >= 0 else Vector2(176, size.y - 196); var al := 1.0 if thumb >= 0 else 0.62; draw_circle(o, 96, Color(WHITE, 0.20 * al)); draw_arc(o, 94, 0, TAU, 64, Color(RED, 0.85 * al), 7.0, true)
 		for q in 4: var d := Vector2.from_angle(q * PI / 2); draw_line(o + d * 94, o + d * 110, Color(RED, 0.85 * al), 7.0)

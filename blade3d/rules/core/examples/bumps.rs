@@ -1,0 +1,16 @@
+//! What comes of bodies meeting: hits, falls, stumbles, pucks lost, in fifteen minutes of play
+use rink_core::{body::{*, solid}, bot, game::*, math::*};
+use std::collections::BTreeMap;
+fn main() {
+    let bodies = std::env::var("BODIES").is_ok(); let n = if bodies { 8u32 } else { 12 }; let all: Vec<BTreeMap<String, f32>> = std::thread::scope(|q| (0..4).map(|c| q.spawn(move || (0..n).filter(|k| k % 4 == c).map(|k| one(k, bodies)).collect::<Vec<_>>())).collect::<Vec<_>>().into_iter().flat_map(|h| h.join().unwrap()).collect());
+    let mut sum: BTreeMap<String, f32> = BTreeMap::new(); for m in &all { for (k, v) in m { *sum.entry(k.clone()).or_default() += v; } } for (k, v) in &sum { if !k.starts_with('~') { println!("  {k:<46}{:7.1}", v / n as f32); } else { let c = sum[&k.replace('~', "")]; println!("  {k:<46}{:7.2}", v / c); } }
+}
+fn one(seed: u32, bodies: bool) -> BTreeMap<String, f32> {
+    let mut g = Game::teams(5, 5, true); g.dice = Dice(seed * 977 + 5); g.laws(true, true, true); g.watch = true; g.match_of(900 * 60); let mut o: BTreeMap<String, f32> = BTreeMap::new(); let mut add = |k: &str, v: f32| *o.entry(k.to_string()).or_default() += v;
+    // with the bodies the sticks can meet: a third of the match, and everything times three
+    let j = Joints::new(&MAN); let mut b: Vec<Body> = g.men.iter().map(|_| Body::new()).collect(); let (len, times) = if bodies { (300, 3.0) } else { (900, 1.0) }; let mut add = |k: &str, v: f32| add(k, v * times);
+    for _ in 0..len * 60 { let was: Vec<(Act, V2)> = g.men.iter().map(|m| (m.act, m.v)).collect(); let had = g.holder; let y = g.you; let pad = bot::think(&g, y); g.step(pad); if bodies { let there = solid::gather(g.men.iter().zip(&b).map(|(m, b)| (m, b, m.p, m.face))); for i in 0..g.men.len() { let m = &g.men[i]; b[i].among(i, m, m.p, m.face, &there); b[i].step(m, m.p, m.face, (g.holder == Some(i)).then_some(g.puck.p), 0.0, TICK, &MAN, &j); } g.rods = b.iter().map(|b| b.rod_at()).collect(); let was = std::mem::take(&mut g.limbs); g.limbs = (0..b.len()).map(|i| b[i].limbs(was.get(i).map(|w| (w, TICK)))).collect(); } let met = g.told.iter().any(|q| matches!(q.0, Tell::Check | Tell::Bump | Tell::Fall));
+        for q in g.told.drain(..) { match q.0 { Tell::Check => { add("checks", 1.0); add("~checks", q.1); } Tell::Bump => add("bumps heard", 1.0), Tell::Fall => { add("falls", 1.0); add("~falls", q.1); } Tell::Goal(_) => add("goals", 1.0), Tell::Penalty => add("penalties", 1.0), Tell::Goalpost(_) => add("nets off", 1.0), Tell::Slip => add("edges lost", 1.0), Tell::Snap => add("sticks broken", 1.0), Tell::Clack => add("sticks clash", 1.0), Tell::Slap => add("slaps", 1.0), _ => {} } }
+        for (k, m) in g.men.iter().enumerate() { if m.role == 0 { continue; } if m.act != was[k].0 { match m.act { Act::Spin => add("staggers", 1.0), Act::Reel => add("reels", 1.0), Act::Recoil => add("bounced off", 1.0), Act::Boards => add("into the boards", 1.0), Act::Heels => add("over the hip", 1.0), Act::Down { .. } if g.pause == 0 => add("down", 1.0), _ => {} } } }
+        if let Some(h) = had && g.holder != Some(h) && g.men[h].role != 0 && met && g.pause == 0 { add("puck lost in a bump", 1.0); } if had.is_some() { add("s with the puck", 1.0 / 60.0); } } o
+}

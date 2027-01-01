@@ -90,3 +90,13 @@ save("glove",hall(band(noise(.2),110,1300)*env(.2,.003,.028)*2.4+ring(.2,(88,140
 x=t(.62);z=band(noise(.62),900,7500);k=np.repeat(rng.uniform(.1,1.,64),int(R*.62)//64+1)[:len(x)];save("rip",hall(z*k*np.minimum(x/.03,1)*np.exp(-np.maximum(x-.34,0)/.09),.3,.5),.75)
 save("blade",hall(ring(.11,(560,1130,1890,2740),.016)*1.1+band(noise(.11),420,4200)*env(.11,.0006,.009)*2.2,.4,.6),.85)      # off somebody's stick
 save("skate",hall(ring(.16,(1480,2630,3910),.035)*.55+band(noise(.16),600,5600)*env(.16,.0005,.008)*2.2,.4,.6),.8)          # off the steel
+# ---- 0.24: wood on wood, a stick that breaks, a pane that shivers, the iron of a goal on its pegs, a skate that slides away
+rng=np.random.default_rng(24)
+save("clack",hall(ring(.10,(690,1430,2260,3700),.016)+band(noise(.10),500,5200)*env(.10,.0006,.007)*1.6,.35,.5),.85)
+x=t(.34);c=ring(.34,(520,1190,2050,3300),.030)*1.3+band(noise(.34),700,7500)*env(.34,.0004,.012)*3.2
+for at,a in((.011,.8),(.026,.55),(.047,.3)):k=int(R*at);c[k:]+=a*(band(noise(.34),1200,7000)*env(.34,.0004,.006)*2.4)[:len(c)-k]
+save("snap",hall(c,.5,.9),.98)
+x=t(.85);w=sum(np.sin(2*np.pi*f*x+i)*np.exp(-x/d) for i,(f,d) in enumerate(((17.3*9,.30),(212,.22),(341,.16),(506,.12))));g=np.exp(-x/.26)*(.5+.5*np.sign(np.sin(2*np.pi*19*x+.4*np.sin(2*np.pi*3*x))))
+save("rattle",hall(w*1.1+band(noise(.85),600,3600)*g*env(.85,.002,.22)*.9+ring(.85,(74,121),.08)*.9,.5,1.),.9)
+x=t(.8);save("frame",hall(ring(.8,(182,407,731,1120,1690),.17)*1.1+band(noise(.8),150,2600)*env(.8,.001,.045)*1.6+.25*band(noise(.8),900,4200)*np.exp(-x/.3)*(np.sin(2*np.pi*23*x)>0),.5,1.),.95)
+x=t(.5);save("slip",hall(band(noise(.5),1400,7600)*np.minimum(x/.012,1)*np.exp(-x/.13)*(1+.6*np.sin(2*np.pi*(160*x-90*x*x))),.3,.5),.7)

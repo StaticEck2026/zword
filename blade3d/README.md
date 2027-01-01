@@ -65,12 +65,27 @@ They were tuned to habits measured in the classic, two computers against each ot
 `rules/core/src/puck.rs` moves the puck as a rigid disc: it has a place, a speed, a turn and a spin, and nothing about its path is played back.
 
 - On the ice it touches with four points of its rim. Flat it glides, on its edge it bites, rolls in a curve and falls over in the end.
-- Boards, posts, bar and net each give back their own share. The net bulges where it is hit.
+- Boards, posts, bar and net each give back their own share. The net is a cloth and bulges where it is hit.
 - Blades, skates, legs and bodies are where the drawn players have them, so a shot goes off what you see. A puck too hard to be caught goes off the stick instead.
 - The goalkeeper's pads, blocker, glove and body give rebounds of different kinds.
 - The debug mode has a page PUCK: how high it bounces, how wild it is, and the rebounds off the goalkeeper.
 
 `rules/core/tests/puck.rs` checks that it gains no more than a trace of energy from nothing (0.4 J per kg at most), stays inside the boards and the net, and comes to lie flat; `touches.rs` counts what happens to it in whole matches.
+
+## What bodies, sticks, glass, net and ice do to each other (0.24)
+Nothing of this is played back; it comes out of weight, speed and angle.
+
+- **Through nothing** (`puck.rs`, `keeper.rs`): the puck is followed along its whole way in every sixtieth of a second, against posts, pads, blades, legs and boards that move themselves. A slapshot cannot jump over what is in its way.
+- **Checks** (`bump.rs`): what two men bring along – weight, speed, angle, whether he saw it coming and how he stands – decides between a sway, a stumble, a fall and nothing. Sticks that meet clack and push each other aside.
+- **Giving way** (`shock.rs`): one who is hit stays on his feet and in his movement, but the part that was hit gives way, the rest follows, and he takes himself back. Who goes headlong into the boards takes it with forearms and stick.
+- **Sticks** (`rod.rs`): the shaft bends with the load of a shot, a slapshot bends it most; it lies along the boards instead of going through them; rarely one breaks, both pieces stay on the ice and he plays on without until he gets another.
+- **Edges**: nobody turns tighter than his skates hold, he leans into the bend, a hockey stop throws snow ahead of the blades; very rarely an edge is lost.
+- **Glass** (`app/rink.gd`, `app/glass.gdshader`): a pane that is hit bends, swings and catches the light.
+- **Nets** (`cage.rs`, `cloth.rs`): the netting is a cloth of threads, tied to the frame and to the skirt, that catches the puck. A man who runs into the goal hard enough takes it off its pegs; play is stopped and the referee pushes or pulls it back.
+- **Ice** (`wear.rs`, `chewed.py`): every stride scrapes it. Worn ice is rougher, slower, and lets the puck hop and stand on its edge; one sees where. The ice machine leaves it new.
+
+The debug mode has a page PHYSICS for all of it. `tests/bump.rs`, `cage.rs`, `net.rs`, `wear.rs`, `shock.rs` look after it, part `t` of `app/try.gd` does so in the running game;
+`cargo run --release --example bumps` counts what becomes of bumps (`BODIES=1`: with sticks that can meet), `through` how deep the puck gets into anything, `crash` shows single bumps.
 
 ## The LED boards
 The boards round the rink are one long LED wall (`app/leds.gd`, `led.gdshader`): eight sections, 1328 x 48 lamps each, reflected in the ice and lighting it. Twenty animations bring the texts in, each with its own way of changing over: SLIDE, ROLL, ICE MACHINE, PUCK, SKATER, SLAPSHOT, TYPE, SCRAMBLE, FLIP, DROP, WAVE, ZOOM, GATES, BLINDS, CHEQUER, SNOW, CRACKED ICE, STRIPES, SPIN and RUN. All sponsors are made up. A goal takes the wall over: GOAL! all the way round, then the scorer's number and name, how many he has tonight, who helped, and the score, over stripes, flames, fireworks, confetti, pucks or lamps.
@@ -168,7 +183,7 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
 * `marks.py` and `shirts.py` draw numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
   `cup.py` turns the cup.
-* `machine.py` makes the ice machine, `frost.py` the scratches in the ice (`app/frost.png`).
+* `machine.py` makes the ice machine, `frost.py` the scratches in the ice (`app/frost.png`), `chewed.py` what it looks like when it is worn (`app/chewed.png`).
 * `rules/core/` is the game itself, plain Rust without Godot: skating, puck, sticks, the other players, who keep their positions (`bot.rs`), the goalkeepers (`keeper.rs`: where they stand, how fast they see a shot,
   eleven kinds of save; what they stop is what the body covers at that moment), what surrounds the play (`extra.rs`: clock, periods, goals and helpers, line changes, what becomes of a check), the referee and his rules (`law.rs`), who plays and how good each one is (`roster.rs`) and the body (`body.rs`:
   every stance is worked out live, so that feet, hands and stick follow what the player does; `moves.rs`: the rarer moves; `climb.rs`: over the boards; right-handers are worked out as in a mirror). `cargo test --release` in there.

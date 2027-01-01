@@ -38,11 +38,23 @@ func meshes(name: String) -> Array:
 		var n := f.get_32(); var two := n >> 30 == 1; n &= 0x3fffffff; var q := f.get_32(); var a := []; a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_NORMAL] = row(f, TYPE_PACKED_VECTOR3_ARRAY, n, 12); a[Mesh.ARRAY_TEX_UV] = row(f, TYPE_PACKED_VECTOR2_ARRAY, n, 8); if two: a[Mesh.ARRAY_TEX_UV2] = row(f, TYPE_PACKED_VECTOR2_ARRAY, n, 8)
 		a[Mesh.ARRAY_COLOR] = row(f, TYPE_PACKED_COLOR_ARRAY, n, 16); a[Mesh.ARRAY_BONES] = f.get_buffer(n * 16).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = f.get_buffer(n * 16).to_float32_array(); a[Mesh.ARRAY_INDEX] = f.get_buffer(q * 4).to_int32_array()
-		mark(a); var box := AABB(Vector3(-2.2, -0.2, -2.2), Vector3(4.4, 3.4, 4.4)); var clear_ := PackedInt32Array(); var rest := PackedInt32Array(); var c: PackedColorArray = a[Mesh.ARRAY_COLOR]; var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		mark(a); if bends(name): bendable(a)
+		var box := AABB(Vector3(-2.2, -0.2, -2.2), Vector3(4.4, 3.4, 4.4)); var clear_ := PackedInt32Array(); var rest := PackedInt32Array(); var c: PackedColorArray = a[Mesh.ARRAY_COLOR]; var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 		for i in range(0, t.size(), 3): (clear_ if int(c[t[i]].r * 48.0 + 0.5) == VISOR else rest).append_array(t.slice(i, i + 3))
 		a[Mesh.ARRAY_INDEX] = rest; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = box; list.append(m)
 		if not clear_.is_empty(): glass[m] = part_of(a, clear_); glass[m].custom_aabb = box
 	return list
+
+# the shaft below the lower hand hangs on two more bones, so that it can bend like a bow. A goalkeeper's does not
+func bends(name: String) -> bool: return name in ["skater.bin", "player_a.bin", "player_b.bin", "player_c.bin"]
+func bendable(a: Array) -> void:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	for i in v.size():
+		if b[i * 4] != 17: continue
+		var d := -v[i].y; var one := smoothstep(0.40, 0.84, d); var two := smoothstep(0.78, 1.22, d)
+		for k in 4: b[i * 4 + k] = 17 + mini(k, 2); w[i * 4 + k] = [1.0 - one, one - one * two, one * two, 0.0][k]
+		# the first bone of a corner still says that it belongs to the stick
+	a[Mesh.ARRAY_BONES] = b; a[Mesh.ARRAY_WEIGHTS] = w
 
 const VISOR := 26
 var glass := {} # what is clear of a figure's mesh, as a mesh of its own
@@ -151,8 +163,8 @@ func handed(set_: Array, l: int, right: bool) -> ArrayMesh:
 	if not right: return set_[l]
 	if not other_.has(set_[l]):
 		var a: Array = set_[l].surface_get_arrays(0); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		for i in v.size(): if b[i * 4] == 17: v[i].x = -v[i].x; n[i].x = -n[i].x
-		for i in range(0, t.size(), 3): if b[t[i] * 4] == 17: var k := t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = k
+		for i in v.size(): if b[i * 4] >= 17: v[i].x = -v[i].x; n[i].x = -n[i].x
+		for i in range(0, t.size(), 3): if b[t[i] * 4] >= 17: var k := t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = k
 		a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_INDEX] = t; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = set_[l].custom_aabb; other_[set_[l]] = m
 	return other_[set_[l]]
 

@@ -85,6 +85,7 @@ impl Reels {
             Act::Hit(k) => { let left = (k == 2) != flip; let n = ["SHOUL_", "ELBOW_", "CRSCHK_"][(c / 2) as usize % 3]; let hit = if n == "CRSCHK_" || n != "CRSCHK_" && !left { 2.0 } else { 5.0 }; play(find(&lr(n, left)), &[(0.0, hit - 1.0), (4.0, hit), (24.0, hit + 5.5)]) }
             Act::Hip => play(find(&lr("HIP_", sl)), &[(0.0, 1.0), (20.0, 5.5), (36.0, 9.0)]),
             Act::Recoil => play(pick(&["HIHIT_F", "STUMBL1", "STUMBL5"], c), &[(0.0, 1.0), (24.0, 7.0)]),
+            Act::Reel if m.kind == 32 => None,
             Act::Reel => play(pick(&["HIHIT_F", "HIHIT_R", "HIHIT_L", "STUMBL1", "STUMBL5"], c), &[(0.0, 1.0), (25.0, 7.5)]),
             Act::Block if m.kind & 1 == 0 => with(play(pick(&["BLOC_KNL", "BLOC_F"], c), &[(0.0, 1.0), (10.0, 5.0), (40.0, 9.0), (60.0, 15.0)]), (0, 0.0, 1.0)),
             Act::Block => play(find(&lr("BLOC_", (m.kind & 2 == 0) != flip)), &[(0.0, 1.0), (14.0, 7.0), (46.0, 9.5), (70.0, 22.0)]),

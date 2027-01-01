@@ -17,17 +17,17 @@ func clear() -> void:
 	fists = {}; lying = []; bared = {}; worn = {}
 
 func piece(what: int, right: bool, kind: int) -> ArrayMesh:
-	var key := kind * 10 + what * 2 + int(right and what == 1)
+	var key := kind * 10 + what * 2 + int(right and what in [1, 8, 16])
 	if not pieces.has(key):
-		var bone: int = {1: 17, 2: 7, 4: 10}[what]; var a: Array = men.handed(men.fine[kind], 1, right and what == 1).surface_get_arrays(0); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var c: PackedColorArray = a[Mesh.ARRAY_COLOR]; var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]; var u2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]; var o2 := PackedVector2Array(); var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var at := Vector3.ZERO if what == 1 else Vector3(0.522 * (1 if what == 2 else -1), 1.080, 0.235)
+		var bone: int = {1: 17, 2: 7, 4: 10, 8: 17, 16: 17}[what]; var a: Array = men.handed(men.fine[kind], 1, right and what in [1, 8, 16]).surface_get_arrays(0); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var c: PackedColorArray = a[Mesh.ARRAY_COLOR]; var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array(); var u2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array(); var o2 := PackedVector2Array(); var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var at := Vector3.ZERO if what in [1, 8, 16] else Vector3(0.522 * (1 if what == 2 else -1), 1.080, 0.235)
 		var o := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedInt32Array()]; var seen := {}
 		for i in range(0, t.size(), 3):
 			var all := true
-			for k in 3: var j := t[i + k]; var cls := int(c[j].r * 48.0 + 0.5); all = all and (b[j * 4] == bone if what == 1 else cls in [3, 14] and b[j * 4] == bone and (v[j].x > 0.0) == (what == 2))
+			for k in 3: var j := t[i + k]; var cls := int(c[j].r * 48.0 + 0.5); all = all and (b[j * 4] >= bone and (what == 1 or (v[j].y > -0.83) == (what == 8)) if what in [1, 8, 16] else cls in [3, 14] and b[j * 4] == bone and (v[j].x > 0.0) == (what == 2))
 			if not all: continue
 			for k in 3:
 				var j := t[i + k]
-				if not seen.has(j): seen[j] = o[0].size(); o[0].append(v[j] - at); o[1].append(n[j]); o[2].append(Color(c[j].r, c[j].g, 0.9, 0.0)); o[3].append(u[j]); o2.append(u2[j])
+				if not seen.has(j): seen[j] = o[0].size(); o[0].append(v[j] - at); o[1].append(n[j]); o[2].append(Color(c[j].r, c[j].g, 0.9, 0.0)); o[3].append(u[j] if not u.is_empty() else Vector2.ZERO); o2.append(u2[j] if not u2.is_empty() else Vector2.ZERO)
 				o[4].append(seen[j])
 		var q := []; q.resize(Mesh.ARRAY_MAX); q[Mesh.ARRAY_VERTEX] = o[0]; q[Mesh.ARRAY_NORMAL] = o[1]; q[Mesh.ARRAY_COLOR] = o[2]; q[Mesh.ARRAY_TEX_UV] = o[3]; q[Mesh.ARRAY_TEX_UV2] = o2; q[Mesh.ARRAY_INDEX] = o[4]; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q); pieces[key] = m
 	return pieces[key]

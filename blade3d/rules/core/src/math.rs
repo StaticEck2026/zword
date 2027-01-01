@@ -13,7 +13,7 @@ macro_rules! ops { ($t:ident, $($f:ident),*) => {
     impl Neg for $t { type Output = $t; fn neg(self) -> $t { $t { $($f: -self.$f),* } } }
     impl AddAssign for $t { fn add_assign(&mut self, o: $t) { *self = *self + o; } }
     impl $t {
-        pub fn dot(self, o: $t) -> f32 { let mut s = 0.0; $(s += self.$f * o.$f;)* s }
+        pub fn dot(self, o: $t) -> f32 { let mut s = -0.0; $(s += self.$f * o.$f;)* s }
         pub fn len(self) -> f32 { self.dot(self).sqrt() }
         pub fn unit(self) -> $t { let n = self.len(); if n < 1e-9 { self } else { self * (1.0 / n) } }
         pub fn mix(self, o: $t, k: f32) -> $t { self + (o - self) * k }
