@@ -17,3 +17,12 @@ are left alone and a picture is put between every two: every limb, the puck, the
 (`rs/src/gfx.rs`, `halfway`), and `rs/src/screen.rs` decides which picture is on the screen in which beat. A cut to another
 camera gets no picture in between. The steps of time are all the same length (`EVEN` in `emit.py`).
 `smooth.py` measures how evenly things move over the screen. `THIRTY=1` gives the old way for comparison.
+
+## Remix: the arena
+
+A modern hall instead of the game's own stands, scoreboard and roof, modelled in Blender and not taken from the game:
+`arena/paint.py` paints the surfaces and the boards of light (made-up sponsors only), `arena/people.py` models and renders forty
+spectators in four poses, `arena/build.py` builds the hall with Blender (`bpy`), `arena/pack.py` packs it all into `rs/src/hall.bin`.
+`rs/src/hall.rs` draws it. Steps and seats, 12,000 people who sit, clap and jump up at a goal, two rings of light boards, a cube
+with the live picture, the score and the clock. Shirts and seats have the home team's colours (`colours` in `rs/src/gfx.rs`).
+`rs/src/gfx.rs` (`watch`) recognises the game's stands by their place and leaves them out. `OLDHALL=1` brings them back for comparison.

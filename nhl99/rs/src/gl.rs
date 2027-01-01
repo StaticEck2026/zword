@@ -6,7 +6,7 @@ type Key = ((u32, u32), u8, u32, bool, bool, bool, [bool; 2]);
 /// `set` is what was last handed to the program; it keeps that, so only what is new has to go there
 struct Prog { p: Program, u: Vec<Option<UniformLocation>>, set: Option<(Look, [f32; 4])>, easy: [[f32; 4]; 2] }
 const U: [&str; 17] = ["s0", "s1", "prim", "env", "lod", "lk0", "lk1", "mh0", "mh1", "hi0", "hi1", "soft", "wide", "fogc", "blc", "in0", "in1"];
-pub struct Gl { g: Context, tex: HashMap<u64, (Texture, u64, i32, i32)>, smp: Vec<Sampler>, pub own: bool, pub draws: u64, prog: HashMap<Key, Prog>, va: VertexArray, vb: Buffer, buf: HashMap<u32, Shot>, show: (Program, VertexArray), sign: Option<Fence>, pub n: u64 }
+pub struct Gl { g: Context, tex: HashMap<u64, (Texture, u64, i32, i32)>, smp: Vec<Sampler>, pub own: bool, pub draws: u64, prog: HashMap<Key, Prog>, va: VertexArray, vb: Buffer, buf: HashMap<u32, Shot>, show: (Program, VertexArray), sign: Option<Fence>, arena: Option<crate::hall::Arena>, /** the address of what was shown last */ last: u32, pub n: u64 }
 /// where pictures in between are drawn (no picture of the game's lies at this address)
 pub const ASIDE: u32 = 4;
 struct Shot { z: Renderbuffer, ms: Option<(Framebuffer, Renderbuffer)>, f: Framebuffer, t: Texture, w: i32, h: i32, k: i32 }
@@ -21,9 +21,11 @@ impl Gl {
         g.enable_vertex_attrib_array(0); g.vertex_attrib_pointer_f32(0, 4, FLOAT, false, 32, 0); g.enable_vertex_attrib_array(1); g.vertex_attrib_pointer_f32(1, 2, FLOAT, false, 32, 16); g.enable_vertex_attrib_array(2); g.vertex_attrib_pointer_f32(2, 4, UNSIGNED_BYTE, true, 32, 24); g.enable_vertex_attrib_array(3); g.vertex_attrib_pointer_f32(3, 1, FLOAT, false, 32, 28);
         let show = (build(&g, "#version 300 es\nout vec2 u;void main(){vec2 p=vec2(float((gl_VertexID&1)<<2),float((gl_VertexID&2)<<1));u=(p*0.5-0.5)*vec2(0.988,0.99)+0.5;gl_Position=vec4(p-1.0,0.0,1.0);}", "#version 300 es\nprecision highp float;in vec2 u;out vec4 o;uniform sampler2D t;void main(){o=vec4(texture(t,u).rgb,1.0);}"), g.create_vertex_array().unwrap());
         let mut smp = vec![]; for soft in [NEAREST, LINEAR] { for a in [REPEAT, CLAMP_TO_EDGE, MIRRORED_REPEAT] { for b in [REPEAT, CLAMP_TO_EDGE, MIRRORED_REPEAT] { let s = g.create_sampler().unwrap(); for (k, v) in [(TEXTURE_MIN_FILTER, soft), (TEXTURE_MAG_FILTER, soft), (TEXTURE_WRAP_S, a), (TEXTURE_WRAP_T, b)] { g.sampler_parameter_i32(s, k, v as i32) } smp.push(s) } } }
-        Gl { g, smp, own: std::env::var("BYHAND").is_ok(), draws: 0, tex: HashMap::new(), prog: HashMap::new(), va, vb, buf: HashMap::new(), show, sign: None, n: 0 }
+        Gl { g, smp, own: std::env::var("BYHAND").is_ok(), draws: 0, tex: HashMap::new(), prog: HashMap::new(), va, vb, buf: HashMap::new(), show, sign: None, arena: None, last: 0, n: 0 }
     } }
     pub fn ctx(&self) -> &Context { &self.g }
+    /// the picture that the screens of the arena may show
+    pub fn seen(&mut self, fb: u32) { unsafe { self.solve(fb) } self.last = fb & 0x7fffff }
     unsafe fn target(&mut self, to: u32, w: i32, h: i32, ms_: i32) {
         if self.buf.get(&to).is_some_and(|b| b.w == w && b.h == h && b.k == ms_) { return } let g = &self.g;
         if let Some(b) = self.buf.remove(&to) { g.delete_framebuffer(b.f); g.delete_texture(b.t); g.delete_renderbuffer(b.z); if let Some((f, r)) = b.ms { g.delete_framebuffer(f); g.delete_renderbuffer(r) } }
@@ -46,6 +48,10 @@ impl Gl {
             let k = &d.look; if d.to == 0 { continue } if d.to != to { to = d.to; let b = &self.buf[&to]; g.bind_framebuffer(FRAMEBUFFER, Some(b.ms.map_or(b.f, |m| m.0))) }
             let z = |v: i32| (v as f32 * h as f32 / d.h).round() as i32; let zx = |v: i32| if v <= 2 { 0 } else if v as f32 >= d.w - 2.0 { w } else { ((v as f32 / d.w - 0.5) / wide * w as f32 + w as f32 * 0.5).round() as i32 }; let c = k.clip; g.scissor(zx(c[0]), h - z(c[3]), (zx(c[2]) - zx(c[0])).max(0), (z(c[3]) - z(c[1])).max(0));
             if d.what == What::Wipe { g.depth_mask(true); g.clear_depth_f32(1.0); g.clear(DEPTH_BUFFER_BIT); continue }
+            if d.what == What::Hall {
+                let v = k.view; let v = [v[0] / d.w * 2.0 / wide, v[1] / d.h * 2.0, (v[2] / d.w * 2.0 - 1.0) / wide, 1.0 - v[3] / d.h * 2.0]; let live = self.buf.get(&self.last).filter(|_| self.last != d.to).map(|b| b.t);
+                self.arena.get_or_insert_with(|| crate::hall::Arena::new(g, build)).draw(g, &f.hall[d.from], v, live); g.bind_vertex_array(Some(self.va)); g.bind_buffer(ARRAY_BUFFER, Some(self.vb)); (now, pen, bound) = (None, None, [(0, None); 2]); continue
+            }
             // whole texels stay whole where a picture is laid flat on the screen
             let soft = k.smooth && !k.flat; let mut how = [None; 2]; let mut dots = [(1, 1); 2]; for i in 0..2 { if let Some(e) = self.tex.get(&k.tex[i].id) { dots[i] = (e.2, e.3); if !self.own { how[i] = k.tex[i].plain(e.2, e.3) } } } let plain = how.map(|h| h.is_some());
             let key = if k.cyc >= 2 { ((0, 0), k.cyc, 0, false, k.tex[0].id != 0, false, [plain[0], false]) } else { (k.comb, k.cyc, k.mode & 0xffff_7003, k.mist, k.tex[0].id != 0, k.tex[1].id != 0, plain) };
@@ -69,7 +75,7 @@ impl Gl {
     unsafe fn solve(&self, fb: u32) { let g = &self.g; if let Some(b) = self.buf.get(&(fb & 0x7fffff)) { if let Some(m) = b.ms { g.bind_framebuffer(READ_FRAMEBUFFER, Some(m.0)); g.bind_framebuffer(DRAW_FRAMEBUFFER, Some(b.f)); g.blit_framebuffer(0, 0, b.w, b.h, 0, 0, b.w, b.h, COLOR_BUFFER_BIT, NEAREST) } } }
     /// the finished picture onto the real screen
     pub fn show(&mut self, fb: u32, x: i32, y: i32, w: i32, h: i32, black: bool) { unsafe {
-        self.solve(fb); let g = &self.g; g.bind_framebuffer(FRAMEBUFFER, None); g.clear_color(0.0, 0.0, 0.0, 1.0); g.clear(COLOR_BUFFER_BIT); if black { return } if let Some(b) = self.buf.get(&(fb & 0x7fffff)) { g.viewport(x, y, w, h); g.use_program(Some(self.show.0)); g.bind_vertex_array(Some(self.show.1)); g.bind_texture(TEXTURE_2D, Some(b.t)); g.draw_arrays(TRIANGLES, 0, 3) }
+        self.solve(fb); self.last = fb & 0x7fffff; let g = &self.g; g.bind_framebuffer(FRAMEBUFFER, None); g.clear_color(0.0, 0.0, 0.0, 1.0); g.clear(COLOR_BUFFER_BIT); if black { return } if let Some(b) = self.buf.get(&(fb & 0x7fffff)) { g.viewport(x, y, w, h); g.use_program(Some(self.show.0)); g.bind_vertex_array(Some(self.show.1)); g.bind_texture(TEXTURE_2D, Some(b.t)); g.draw_arrays(TRIANGLES, 0, 3) }
     } }
     /// leaves a sign behind the picture, to see when the chip gets there
     pub fn mark(&mut self) { unsafe { if let Some(f) = self.sign.take() { self.g.delete_sync(f) } self.sign = self.g.fence_sync(SYNC_GPU_COMMANDS_COMPLETE, 0).ok() } }

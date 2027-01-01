@@ -1,4 +1,5 @@
 //! Reads the game's drawing lists and turns them into plain triangles, textures and settings for the graphics chip.
+use crate::hall::Hall;
 use crate::sys::Sys;
 use std::collections::HashMap;
 #[derive(Clone, Copy, Default, Debug)] #[repr(C)] pub struct Vert { pub p: [f32; 4], pub uv: [f32; 2], pub c: [u8; 4], /** mist */ pub f: f32 }
@@ -6,15 +7,25 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, Default, PartialEq, Debug)] pub struct Tex { pub id: u64, pub lo: [f32; 2], pub hi: [i32; 2], pub mask: [i32; 2], pub how: [i32; 2], pub k: [f32; 2] }
 /// everything that decides how triangles are painted; `mode` are the console's own mixing and depth bits
 #[derive(Clone, Copy, Default, PartialEq, Debug)] pub struct Look { pub comb: (u32, u32), pub cyc: u8, pub mode: u32, pub smooth: bool, pub tex: [Tex; 2], pub prim: u32, pub env: u32, pub fog: u32, pub bl: u32, pub lod: u8, pub clip: [i32; 4], pub view: [f32; 4], pub zv: [f32; 2], pub flat: bool, pub deep: bool, pub mist: bool }
-#[derive(Clone, Copy, PartialEq, Debug)] pub enum What { Paint, /** wipe the depths */ Wipe }
+#[derive(Clone, Copy, PartialEq, Debug)] pub enum What { Paint, /** wipe the depths */ Wipe, /** the arena of the remix, `from` says which entry of `hall` */ Hall }
 pub struct Draw { pub what: What, pub look: Look, pub from: usize, pub n: usize, pub to: u32, pub w: f32, pub h: f32 }
-#[derive(Default)] pub struct Frame { pub v: Vec<Vert>, pub d: Vec<Draw>, pub new: Vec<(u64, u32, u32, Vec<u8>)>, pub n: u64 }
-impl Frame { pub fn done(&mut self) { self.v.clear(); self.d.clear(); self.new.clear() } }
+#[derive(Default)] pub struct Frame { pub v: Vec<Vert>, pub d: Vec<Draw>, pub new: Vec<(u64, u32, u32, Vec<u8>)>, pub n: u64, /** the arena, each time it is to be drawn */ pub hall: Vec<Hall> }
+impl Frame { pub fn done(&mut self) { self.v.clear(); self.d.clear(); self.new.clear(); self.hall.clear() } }
 #[derive(Clone, Copy, Default)] struct Tile { fmt: u8, siz: u8, line: u16, tmem: u16, pal: u8, cm: [u8; 2], mask: [u8; 2], shift: [u8; 2], lo: [u16; 2], hi: [u16; 2] }
 type M = [[f32; 4]; 4];
 #[derive(Clone, Copy, Default)] struct Lamp { c: [f32; 3], d: [f32; 3], /** as the model sees it */ m: [f32; 3] }
 /// where everything stood in a picture: the matrices by their places in memory, the cameras and the flat things in their order
 #[derive(Default)] struct Snap { m: HashMap<u32, M>, cam: Vec<M>, flat: Vec<(u64, [f32; 4])> }
+/// the game's stands are placed by this matrix, and nothing else is
+const LOW: M = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 8.0, 0.0, 1.0]];
+#[derive(Default)] struct Stands { on: bool, own: bool, high: bool, low: bool, up: bool, due: bool, score: [i16; 2], goal: u64, wild: f32 }
+/// the two colours of each team, for the shirts in the stands, the seats and the boards of light
+fn colours(t: usize) -> ([f32; 3], [f32; 3]) {
+    const C: [(u32, u32); 47] = [(0x00685e, 0x532a78), (0xf0b020, 0x181818), (0xc01828, 0x202020), (0xc8202c, 0xf0b428), (0xc8102e, 0x202020), (0xc8102e, 0x181818), (0x6c2240, 0x286090), (0x00704c, 0xb09048), (0xc8102e, 0xe8e8e8), (0x1c3c78, 0xe87028), (0xc01c30, 0x10284c), (0x4c2c80, 0xa0a4a8),
+        (0xa81c30, 0x1c3478), (0xf0b020, 0x10284c), (0xc8102e, 0x181818), (0x0c5090, 0xf07820), (0x1440a0, 0xc8202c), (0xc01c30, 0xb89050), (0xf06020, 0x181818), (0x7c2838, 0x1c5048), (0xf0b020, 0x181818), (0x143c84, 0xf0b428), (0x007078, 0x181818), (0x143c84, 0xe0e0e8), (0x143c84, 0xe8e8f0), (0x1c2c50, 0xa02838), (0x1c5090, 0xb08850),
+        (0x1c3c84, 0xc8202c), (0xc8202c, 0x1c3c84), (0xc8202c, 0xf0f0f0), (0xc8202c, 0x208040), (0xc8202c, 0xf0f0f0), (0x1c3c84, 0xc8202c), (0xe8e8f0, 0xc8202c), (0x1c50a0, 0xf0f0f0), (0x1c3c98, 0xc8202c), (0x202020, 0xc8202c), (0x1c60b0, 0x208040), (0xc8202c, 0xf0f0f0), (0x20a0b8, 0xf0c838), (0xc8202c, 0x1c3478), (0xc8202c, 0xf0f0f0), (0xc8202c, 0x1c3c98), (0x1c3c98, 0xc8202c), (0xf0c020, 0x1c50a0), (0xc8202c, 0xf0f0f0), (0x1c3478, 0xc8202c)];
+    let f = |c: u32| [c >> 16 & 255, c >> 8 & 255, c & 255].map(|v| v as f32 / 255.0); let (a, b) = C[t.min(46)]; (f(a), f(b))
+}
 /// halfway between two places: turned evenly, its size kept; None when that is no movement but a jump
 fn halfway(a: &M, b: &M, far: f32) -> Option<M> {
     let len = |v: &[f32; 4]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt(); let d: [f32; 3] = std::array::from_fn(|j| a[3][j] - b[3][j]); if d.iter().map(|v| v * v).sum::<f32>() > far * far { return None }
@@ -32,10 +43,10 @@ fn still(a: &M, b: &M) -> Option<M> {
 const MEN: u32 = 0x6dc70; const MAN: u32 = 0x1bf0;
 /// how far something moves from one picture to the next at most; beyond that it was put elsewhere
 const FAR: f32 = 320.0;
-pub struct Gfx { seg: [u32; 16], tm: Box<[u8; 4096]>, tl: [Tile; 8], vb: [Vert; 128], mv: M, pr: M, mp: M, stack: Vec<M>, moved: bool, lamps: [Lamp; 12], nl: usize, mist: [f32; 2], view: [f32; 4], zv: [f32; 2], img: (u8, u32, u32), geo: u32, h: u32, l: u32, comb: (u32, u32), prim: u32, env: u32, fog: u32, bl: u32, fill: u32, lod: u8, pz: f32, clip: [i32; 4], sc: [f32; 2], tile: u8, texon: bool, known: HashMap<u64, ()>, tk: Option<[Tex; 2]>, pub f: Frame, cimg: u32, zimg: u32, last: Option<Look>, w: f32, hgt: f32, half: u32, pub odd: u64, /** the picture that belongs between the last one and this; its number is that of `f` when there is one */ pub mid: Frame, tween: bool, old: Snap, now: Snap, seen_cam: Vec<M>, nflat: usize, jump: bool, pub tasks: u64, pub jumps: u64, /** for looking at how evenly things move */ pub log: Option<Vec<(bool, u32, f32, f32, f32)>>, pub lost: u64, pub seen: HashMap<(u32, u32), u32> }
+pub struct Gfx { seg: [u32; 16], tm: Box<[u8; 4096]>, tl: [Tile; 8], vb: [Vert; 128], mv: M, pr: M, mp: M, stack: Vec<M>, moved: bool, lamps: [Lamp; 12], nl: usize, mist: [f32; 2], view: [f32; 4], zv: [f32; 2], img: (u8, u32, u32), geo: u32, h: u32, l: u32, comb: (u32, u32), prim: u32, env: u32, fog: u32, bl: u32, fill: u32, lod: u8, pz: f32, clip: [i32; 4], sc: [f32; 2], tile: u8, texon: bool, known: HashMap<u64, ()>, tk: Option<[Tex; 2]>, pub f: Frame, cimg: u32, zimg: u32, last: Option<Look>, w: f32, hgt: f32, half: u32, pub odd: u64, /** the picture that belongs between the last one and this; its number is that of `f` when there is one */ pub mid: Frame, tween: bool, old: Snap, now: Snap, seen_cam: Vec<M>, stands: Stands, nflat: usize, jump: bool, pub tasks: u64, pub jumps: u64, /** for looking at how evenly things move */ pub log: Option<Vec<(bool, u32, f32, f32, f32)>>, pub lost: u64, pub seen: HashMap<(u32, u32), u32> }
 const ONE: M = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
 fn mul(a: &M, b: &M) -> M { let mut o = [[0.0; 4]; 4]; for i in 0..4 { for j in 0..4 { o[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j] + a[i][3] * b[3][j] } } o }
-impl Default for Gfx { fn default() -> Self { Gfx { seg: [0; 16], tm: Box::new([0; 4096]), tl: [Tile::default(); 8], vb: [Vert::default(); 128], mv: ONE, pr: ONE, mp: ONE, stack: vec![], moved: true, lamps: [Lamp::default(); 12], nl: 0, mist: [0.0; 2], view: [160.0, 120.0, 160.0, 120.0], zv: [511.0, 511.0], img: (0, 0, 0), geo: 0, h: 0, l: 0, comb: (0, 0), prim: 0, env: 0, fog: 0, bl: 0, fill: 0, lod: 0, pz: 0.0, clip: [0, 0, 320, 240], sc: [1.0; 2], tile: 0, texon: false, known: HashMap::new(), tk: None, f: Frame::default(), cimg: 0, zimg: 1, last: None, w: 320.0, hgt: 240.0, half: 0, odd: 0, mid: Frame::default(), tween: false, old: Snap::default(), now: Snap::default(), seen_cam: vec![], nflat: 0, jump: false, tasks: 0, jumps: 0, log: None, lost: 0, seen: HashMap::new() } } }
+impl Default for Gfx { fn default() -> Self { Gfx { seg: [0; 16], tm: Box::new([0; 4096]), tl: [Tile::default(); 8], vb: [Vert::default(); 128], mv: ONE, pr: ONE, mp: ONE, stack: vec![], moved: true, lamps: [Lamp::default(); 12], nl: 0, mist: [0.0; 2], view: [160.0, 120.0, 160.0, 120.0], zv: [511.0, 511.0], img: (0, 0, 0), geo: 0, h: 0, l: 0, comb: (0, 0), prim: 0, env: 0, fog: 0, bl: 0, fill: 0, lod: 0, pz: 0.0, clip: [0, 0, 320, 240], sc: [1.0; 2], tile: 0, texon: false, known: HashMap::new(), tk: None, f: Frame::default(), cimg: 0, zimg: 1, last: None, w: 320.0, hgt: 240.0, half: 0, odd: 0, mid: Frame::default(), tween: false, old: Snap::default(), now: Snap::default(), seen_cam: vec![], stands: Stands::default(), nflat: 0, jump: false, tasks: 0, jumps: 0, log: None, lost: 0, seen: HashMap::new() } } }
 fn hash(h: &mut u64, d: &[u8]) { let mut c = d.chunks_exact(8); for w in &mut c { *h = (*h ^ u64::from_le_bytes(w.try_into().unwrap())).wrapping_mul(0x9e37_79b9_7f4a_7c15); *h ^= *h >> 29 } for b in c.remainder() { *h = (*h ^ *b as u64).wrapping_mul(0x100_0000_01b3) } }
 fn c5(v: u16) -> [u8; 4] { let e = |x: u16| { let x = (x & 31) as u8; x << 3 | x >> 2 }; [e(v >> 11), e(v >> 6), e(v >> 1), if v & 1 != 0 { 255 } else { 0 }] }
 /// how much wider than four by three things are still worth drawing
@@ -107,15 +118,33 @@ impl Gfx {
         let (wd, hd) = (self.w / 2.0, self.hgt / 2.0); let v = |x: f32, y: f32, s, t| Vert { p: [x / wd - 1.0, 1.0 - y / hd, 0.0, 1.0], uv: [s, t], c, f: 0.0 }; let (a, b, d, e) = (v(x0, y0, uv[0], uv[1]), v(x1, y0, uv[2], uv[1]), v(x0, y1, uv[0], uv[3]), v(x1, y1, uv[2], uv[3])); let look = self.look(tile, true); self.put(look, &[a, b, d, b, e, d])
     }
     fn tri(&mut self, w: u32) {
+        if self.stands.own || self.stands.high { return }
         let mut v = [16, 8, 0].map(|s| self.vb[(w >> s & 255) as usize / 2]); if !faces(&v, self.geo) { return }
         if self.geo & 0x200000 == 0 { let c = v[0].c; v[1].c = c; v[2].c = c } let look = self.look(self.tile, false); self.put(look, &v)
     }
     fn settle(&mut self) {
-        if !self.moved { return } self.moved = false; self.mp = mul(&self.mv, &self.pr); let m = self.mv;
+        if !self.moved { return } self.moved = false; self.stands.own = self.stands.on && self.mv == LOW; self.mp = mul(&self.mv, &self.pr); let m = self.mv;
         for l in self.lamps.iter_mut() { let v: [f32; 3] = std::array::from_fn(|i| m[i][0] * l.d[0] + m[i][1] * l.d[1] + m[i][2] * l.d[2]); let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt(); l.m = if n > 0.0 { v.map(|x| x / n) } else { v } }
     }
+    /// looks at what is coming: the game's stands, roof and cube make room for the arena of the remix, its banners stay
+    fn watch(&mut self, s: &Sys, q: u32, n: u32) {
+        let t = &mut self.stands; if t.own { if !t.low { t.low = true; self.build(s, false) } return } t.high = false; if self.mv != ONE { return self.raise(s) }
+        let (mut a, mut b) = ([i32::MAX; 3], [i32::MIN; 3]); for i in 0..n { for j in 0..3 { let v = s.lh(q + i * 16 + j * 2) as i16 as i32; let j = j as usize; a[j] = a[j].min(v); b[j] = b[j].max(v) } }
+        let cube = a[1] >= 2330 && b[0].max(-a[0]) <= 1700 && b[2].max(-a[2]) <= 1700 && (a[1] < 4080 || b[0].max(-a[0]) < 640 && b[2].max(-a[2]) < 900 && b[1] > 5800); let wall = a[2].abs() >= 6500 && b[2].abs() >= 6500 && a[1] > 900 && b[1] < 2300 && b[0] < 1000 && a[0] > -1000; let roof = a[1] >= 5600;
+        if cube || wall || roof { t.high = true; t.due = true } else if a[1] < 4150 { self.raise(s) }
+    }
+    /// roof and cube come after everything that hangs behind them
+    fn raise(&mut self, s: &Sys) { if self.stands.due { self.stands.due = false; if !self.stands.up { self.stands.up = true; self.build(s, true) } } }
+    fn build(&mut self, s: &Sys, top: bool) {
+        let m = self.pr; let t = &mut self.stands; let h = |a: u32| s.lh(a) as i16; let up = [m[0][1], m[1][1], m[2][1]]; let l = up.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+        // somebody scored when a number on the board has gone up by one
+        let now = [h(0x908fa), h(0x90938)]; if self.tween { } else if now != t.score { if now[0] == t.score[0] + 1 && now[1] == t.score[1] { t.goal = s.frame + 420; t.wild = 1.0 } else if now[1] == t.score[1] + 1 && now[0] == t.score[0] { t.wild = 0.0 } t.score = now }
+        let goal = s.frame < t.goal; if !self.tween { let aim = if goal { 1.0 } else { 0.12 }; t.wild += (aim - t.wild) * 0.012 } let (shirt, trim) = colours(h(0x89a56) as usize);
+        let hall = Hall { m, eye: crate::hall::eye(&m), up: up.map(|v| v / l), time: (s.frame + !self.tween as u64) as f32, shirt, trim, wild: t.wild, goal, top, score: now, clock: h(0x9411c), period: h(0x94118), names: [0x8fe90, 0x9034c].map(|a| std::array::from_fn(|i| s.lb(a + i as u32))) };
+        let (mut look, from) = (self.look(self.tile, false), self.f.hall.len()); look.tex = Default::default(); self.f.hall.push(hall); self.last = None; self.f.d.push(Draw { what: What::Hall, look, from, n: 0, to: self.cimg, w: self.w, h: self.hgt });
+    }
     fn points(&mut self, s: &Sys, q: u32, n: u32, e: u32) {
-        self.settle(); let m = self.mp; let lit = self.geo & 0x20000 != 0; let sc = self.sc;
+        self.settle(); if self.stands.on { self.watch(s, q, n) } let m = self.mp; let lit = self.geo & 0x20000 != 0; let sc = self.sc;
         for i in 0..n {
             let k = (e.wrapping_sub(n).wrapping_add(i) & 127) as usize; let o = q + i * 16; let f = |d: u32| s.lh(o + d) as f32; let (x, y, z) = (f(0), f(2), f(4)); let p: [f32; 4] = std::array::from_fn(|j| x * m[0][j] + y * m[1][j] + z * m[2][j] + m[3][j]);
             let mut uv = [f(8) * sc[0] / 32.0, f(10) * sc[1] / 32.0]; let mut c = [0, 1, 2, 3].map(|j| s.lb(o + 12 + j));
@@ -153,7 +182,7 @@ impl Gfx {
         self.now.m.clear(); self.now.cam.clear(); self.now.flat.clear(); self.pass(s, task); std::mem::swap(&mut self.now, &mut self.old); if !fill { self.old.cam.clear() }
     }
     fn pass(&mut self, s: &Sys, task: u32) {
-        self.seen_cam.clear(); self.nflat = 0; self.f.n += 1; self.last = None; self.tk = None; self.stack.clear(); self.moved = true; self.geo = 0; self.nl = 0; let mut st = vec![]; let mut p = s.lw(task + 0x30) & 0x7fffff;
+        { let t = &mut self.stands; t.on = s.remix && crate::sys::half() == 2; (t.own, t.high, t.low, t.up, t.due) = (false, false, false, false, false) } self.seen_cam.clear(); self.nflat = 0; self.f.n += 1; self.last = None; self.tk = None; self.stack.clear(); self.moved = true; self.geo = 0; self.nl = 0; let mut st = vec![]; let mut p = s.lw(task + 0x30) & 0x7fffff;
         for _ in 0..400000 {
             let (a, b) = (s.lw(p), s.lw(p + 4)); p += 8; let op = (a >> 24) as u8;
             if !matches!(op, 5 | 6 | 7 | 1 | 0xde | 0xdf | 0xe6..=0xe9 | 0xdc | 0xda | 0xd8 | 0xd9 | 0xdb) { self.tk = None }

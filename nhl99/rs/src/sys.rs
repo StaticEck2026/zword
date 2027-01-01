@@ -15,7 +15,7 @@ pub struct Sys {
     vi: (u32, u32, u32), vin: u32, pub fb: u32, pub fbn: u32, pub black: bool, pub mode: u32, pub features: u32, pub yscale: f32,
     pub pad: [Pad; PADS], pub rumble: [bool; PADS], pub paks: [Vec<u8>; PADS], pub sram: Vec<u8>, pub saved: bool,
     task: u32, pub ai_rate: u32, ai: VecDeque<u32>, pub sound: Vec<[i16; 2]>, pub frame: u64, pub log: bool,
-    pub gfx: Option<Box<dyn FnMut(&mut Sys, u32)>>, pub snd: Option<Box<dyn FnMut(&mut Sys, u32)>>, pub tasks: [u64; 2], pub broke: u32, pub rate: u32, timers: Vec<Timer>, lag: u32, looks: u32, /** even steps in the match and a picture between every two: sixty a second instead of thirty */ pub brisk: bool,
+    pub gfx: Option<Box<dyn FnMut(&mut Sys, u32)>>, pub snd: Option<Box<dyn FnMut(&mut Sys, u32)>>, pub tasks: [u64; 2], pub broke: u32, pub rate: u32, timers: Vec<Timer>, lag: u32, looks: u32, /** even steps in the match and a picture between every two: sixty a second instead of thirty */ pub brisk: bool, /** the arena of the remix instead of the game's */ pub remix: bool,
 }
 /// the first words of the menus and of the match
 const HALF: [[u32; 4]; 2] = [[0x9082000c, 0x90a3000c, 0x38420004, 0x2c470001], [0x808200b4, 0x00821021, 0xa04500b5, 0x908200c3]];
@@ -69,7 +69,7 @@ fn resched(c: &mut C, st: St) {
 pub fn boot(rom: Vec<u8>) {
     let m = Box::leak(vec![0u64; RAM / 8 + 8].into_boxed_slice()).as_mut_ptr() as *mut u8;
     let s = Box::new(Sys { rom, m, th: vec![Th { addr: 0, pri: -1, st: St::Stopped, seq: 0 }], cur: 0, seq: 0, due: VecDeque::new(), ev: [(0, 0); 16], vi: (0, 0, 1), vin: 0, fb: 0, fbn: 0, black: true, mode: 0, features: 0, yscale: 1.0,
-        pad: [Pad::default(); PADS], rumble: [false; PADS], paks: [vec![], vec![], vec![], vec![]], sram: vec![0; 0x8000], saved: false, task: 0, ai_rate: 22050, ai: VecDeque::new(), sound: vec![], frame: 0, log: std::env::var("SYSLOG").is_ok(), gfx: None, snd: None, tasks: [0; 2], broke: 0, rate: 0, timers: vec![], lag: 0, looks: 0, brisk: std::env::var("THIRTY").is_err() });
+        pad: [Pad::default(); PADS], rumble: [false; PADS], paks: [vec![], vec![], vec![], vec![]], sram: vec![0; 0x8000], saved: false, task: 0, ai_rate: 22050, ai: VecDeque::new(), sound: vec![], frame: 0, log: std::env::var("SYSLOG").is_ok(), gfx: None, snd: None, tasks: [0; 2], broke: 0, rate: 0, timers: vec![], lag: 0, looks: 0, remix: std::env::var("OLDHALL").is_err(), brisk: std::env::var("THIRTY").is_err() });
     unsafe { S = Box::leak(s); HOOKS = include!("../game/src/gen/hooks.rs"); BROKE = broke }
     let s = sys(); copy(s, 0x1000, 0x400, 0x4dd0); let main = unref(&s.rom[0x5de0..]).expect("the cartridge's main part");
     for (i, v) in main.iter().enumerate() { s.sb(0x8000_53d0 + i as u32, *v) }

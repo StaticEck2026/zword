@@ -29,7 +29,7 @@ fn main() {
         if gl.is_none() { f.done(); unsafe { (*g).mid.done() } }
         // every picture is drawn when a film is made or time is measured, else only those round a wanted one
         if let Some(gl) = &mut gl { let all = every > 0 || std::env::var("ALL").is_ok(); let near = all || !shot.is_empty() || ev.iter().any(|e| e.1 == "shot" && e.0 < n + 8); let t1 = std::time::Instant::now(); let at = if near { sc.beat(s, unsafe { &mut *g }, gl, hgt, v("MS", 1), wide) } else { f.v.clear(); f.d.clear(); unsafe { (*g).mid.v.clear(); (*g).mid.d.clear(); f.new.append(&mut (*g).mid.new) } s.fb }; if all { hand += t1.elapsed().as_secs_f64() }
-            if every > 0 && n % every == 0 && n >= v("FROM", 0) as u64 { shot.push(format!("f{:06}", n / every)) } for q in shot { let (w, h, d) = gl.read(at); egl::png(&format!("{out}/{q}.png"), w as u32, h as u32, &d) } }
+            if every > 0 && n % every == 0 && n >= v("FROM", 0) as u64 { shot.push(format!("f{:06}", n / every)) } for q in shot { let (w, h, d) = gl.read(at); gl.seen(at); egl::png(&format!("{out}/{q}.png"), w as u32, h as u32, &d) } }
     }
     if let Ok(f) = &pak { let _ = std::fs::write(f, &s.paks[0]); }
     if let Some(gl) = &gl { eprintln!("drawn {} pictures ({} in between), {} portions, {:.2} ms each to hand over", sc.n, sc.mid, gl.draws, hand * 1000. / sc.n.max(1) as f64) } eprintln!("hand-overs {}", sys::hands()); eprintln!("in between: jumps {} not found {} of {} tasks", unsafe { (*g).jumps }, unsafe { (*g).lost }, unsafe { (*g).tasks }); eprintln!("{} beats in {:.1} s, tasks {:?}, odd {}, broke {}, half {}", end + 1, t.elapsed().as_secs_f32(), s.tasks, unsafe { (*g).odd }, s.broke, sys::half()); std::process::exit(0)
