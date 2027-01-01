@@ -1,8 +1,8 @@
 use rink_core::{extra::*, game::*, math::*, party::*, rink::*};
-const WANT: [u8; 11] = [K_HUG, K_KNEE, K_HUG, K_BUMP, K_LEAP, K_RIDE, K_SHEATH, K_BOW, K_EAR, K_POINT, K_BELLY];
+const WANT: [u8; 14] = [K_HUG, K_KNEE, K_HUG, K_BUMP, K_LEAP, K_RIDE, K_SHEATH, K_BOW, K_EAR, K_POINT, K_BELLY, K_SALUTE, K_PUMP, K_MILL];
 /// every celebration after forty real goals: does he do it, do the others get to him, is nobody in anybody else, is everybody back for the face-off
 #[test] fn every_one() {
-    let runs: Vec<_> = (0..11u8).map(|what| std::thread::spawn(move || {
+    let runs: Vec<_> = (0..14u8).map(|what| std::thread::spawn(move || {
         let (mut n, mut did, mut hug, mut bumps, mut thud, mut near, mut wall_at, mut long, mut back, mut spin) = (0, 0, 0, 0, 0, 9.0f32, 9.0f32, 0u32, 0u32, 0.0f32); let mut jump = 0.0f32; let mut slow = String::new(); let (mut among, mut all, mut whistle) = (0u32, 0u32, 0u32);
         for s in 1..=14u32 { let mut g = Game::teams(5, 5, true); g.dice = Dice((s * 77 + what as u32).wrapping_mul(2654435761) | 1); g.match_of(5 * 3600); let mut score = [0, 0]; let mut left = 3; let mut on: Option<(usize, u32, bool, u32, u32)> = None; let mut old: Vec<(V2, f32)> = g.men.iter().map(|m| (m.p, m.face)).collect();
             for t in 0..60 * 60 * 14u32 { let p = rink_core::bot::think(&g, g.you); g.step(if g.pause > 0 { Pad::default() } else { p }); let told: Vec<_> = g.told.drain(..).collect();

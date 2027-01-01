@@ -55,6 +55,8 @@ var flying := []
 const TOP := 3.52 # upper edge of the glass behind the goals
 var beacon: Node3D
 var leds: Node3D
+var gala: Node3D # the evening round the match
+var scars: Node # what the skates leave for good
 
 func flat(code: String, size: Vector2, prio := 1) -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = PlaneMesh.new(); m.mesh.size = size; var s := ShaderMaterial.new(); s.shader = Shader.new(); s.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; " + code; s.render_priority = prio; m.material_override = s; add_child(m); return m
@@ -82,14 +84,16 @@ func _ready() -> void:
 	tracks = MultiMesh.new(); tracks.transform_format = MultiMesh.TRANSFORM_3D; tracks.use_colors = true; var q := PlaneMesh.new(); q.size = Vector2(0.022, 1.0); line_look = ShaderMaterial.new(); line_look.shader = Shader.new(); line_look.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; uniform float strong = 1.0; uniform float wide = 1.0; uniform float dark = 0.5; void vertex(){ VERTEX.x *= wide; } void fragment(){ vec3 c = dark > 0.5 ? mix(COLOR.rgb, vec3(0.010, 0.024, 0.095), dark * 2.0 - 1.0) : mix(vec3(0.97, 0.99, 1.0), COLOR.rgb, dark * 2.0); ALBEDO = c; ALPHA = clamp(COLOR.a * strong, 0.0, 1.0); }"; q.material = line_look; tracks.mesh = q; tracks.instance_count = TRACKS
 	for i in TRACKS: tracks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)); tracks.set_instance_color(i, Color(0, 0, 0, 0))
 	var tm := MultiMeshInstance3D.new(); tm.multimesh = tracks; tm.position.y = 0.003; tm.custom_aabb = AABB(Vector3(-32, -1, -14), Vector3(64, 2, 28)); add_child(tm)
-	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop", "siren", "alarm", "shatter", "crowd", "cheer", "ooh", "boo", "clap", "organ0", "organ1", "organ2", "punch0", "punch1", "thump", "whoosh", "stick", "glove", "rip", "blade", "skate", "clack", "snap", "rattle", "frame", "slip"]: snd[n] = load("res://snd/%s.wav" % n)
+	for n in ["push0", "push1", "push2", "spray", "pass", "slap", "shot", "pick", "board", "glass", "post", "net", "ice", "check", "fall", "whistle", "horn", "hall", "click", "pad", "catch", "drop", "siren", "alarm", "shatter", "crowd", "cheer", "ooh", "boo", "clap", "organ0", "organ1", "organ2", "punch0", "punch1", "thump", "whoosh", "stick", "glove", "rip", "blade", "skate", "clack", "snap", "rattle", "frame", "slip", "chant_go", "chant_def", "chant_hey", "stomp", "charge", "horn2", "goalsong", "riser", "wipe", "ping"]: snd[n] = load("res://snd/%s.wav" % n)
+	for i in 7: # where a sound comes from, from the left to the right
+		if AudioServer.get_bus_index("Pan%d" % i) < 0: AudioServer.add_bus(); var b_ := AudioServer.bus_count - 1; AudioServer.set_bus_name(b_, "Pan%d" % i); var e_ := AudioEffectPanner.new(); e_.pan = (i - 3) * 0.24; AudioServer.add_bus_effect(b_, e_)
 	for i in 14: var v := AudioStreamPlayer.new(); add_child(v); voices.append(v)
 	hall = AudioStreamPlayer.new(); var h: AudioStreamWAV = snd["hall"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); hall.stream = h; hall.volume_db = -22.0; add_child(hall); hall.play()
 	murmur = AudioStreamPlayer.new(); h = snd["crowd"]; h.loop_mode = AudioStreamWAV.LOOP_FORWARD; h.loop_end = int(h.get_length() * h.mix_rate); murmur.stream = h; murmur.volume_db = -20.0; add_child(murmur); murmur.play()
 	cup = load("res://cup.glb").instantiate(); add_child(cup); get_parent().dress(cup, false); cup.visible = false
 	leds = Node3D.new(); leds.set_script(load("res://leds.gd")); add_child(leds); leds.start(get_parent(), hud); tune.leds = leds; hud.moves.load_all(); hud.scenes.load_all(); if not tune.early.is_empty(): leds.take(tune.early)
 	if FileAccess.file_exists(leds.OWN): leds.take(FileAccess.get_file_as_string(leds.OWN).split("\n"))
-	beacon = Node3D.new(); beacon.set_script(load("res://beacon.gd")); add_child(beacon); crowd = Node3D.new(); crowd.set_script(load("res://crowd.gd")); add_child(crowd); house(); begin(); get_parent().shine(hud.set_.shine); interval = Node3D.new(); interval.set_script(load("res://interval.gd")); interval.play = self; add_child(interval)
+	beacon = Node3D.new(); beacon.set_script(load("res://beacon.gd")); add_child(beacon); crowd = Node3D.new(); crowd.set_script(load("res://crowd.gd")); add_child(crowd); house(); scars = Node.new(); scars.set_script(load("res://scars.gd")); add_child(scars); scars.start(get_parent()); interval = Node3D.new(); interval.set_script(load("res://interval.gd")); interval.play = self; add_child(interval); gala = Node3D.new(); gala.set_script(load("res://gala.gd")); gala.play = self; add_child(gala); begin(); get_parent().shine(hud.set_.shine)
 # the boards after a goal: who it was, his how manieth, who helped, how it stands
 func told_boards(side_: int) -> void:
 	var g: PackedInt32Array = r.goals(); var k := g.size() - 9; if k < 0: return
@@ -164,17 +168,21 @@ func begin() -> void:
 	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); tune.limp(); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
 	tune.nature(); tune.think(); r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); r.reel_switch(hud.set_.reel); boxing = []; fit()
-	focus = Vector2(-2, 0); lead = 0.0; sound("whistle", -8.0)
+	focus = Vector2(-2, 0); lead = 0.0; scars.clean(); hud.tv.restart(); gala.restart(); if not gala.showing(): sound("whistle", -8.0)
 
+var pan_ := "Master"
 func sound(n: String, db := 0.0, pitch := 1.0) -> void:
 	if not hud.set_.sound: return
 	for v in voices:
-		if not v.playing: v.stream = snd[n]; v.volume_db = db; v.pitch_scale = pitch; v.play(); return
+		if not v.playing: v.bus = pan_; v.stream = snd[n]; v.volume_db = db; v.pitch_scale = pitch; v.play(); return
 
 # the stick as it lies on the screen, turned the way the camera looks; eight ways like the pad of the old console
+var eighth := INF
 func steer(s: Vector2) -> Vector2:
-	if s.length() < 0.32: return Vector2.ZERO
-	if hud.set_.eight: s = Vector2.from_angle(roundf(s.angle() / (PI / 4)) * PI / 4)
+	if s.length() < 0.32: eighth = INF; return Vector2.ZERO
+	if hud.set_.eight:
+		var a := s.angle(); if not hud.feel() or eighth == INF or absf(wrapf(a - eighth, -PI, PI)) > PI / 8 + 0.09: eighth = roundf(a / (PI / 4)) * PI / 4 # near the border between two ways it does not flicker
+		s = Vector2.from_angle(eighth)
 	if view < 3 and tune.v.turn == 0.0 and boxing.is_empty(): return (s if view == 1 else Vector2(-s.y, s.x))
 	# any other camera: up on the stick is away from it; while it turns the way you go turns after it slowly
 	var f := Vector2(cos(held_yaw), sin(held_yaw)); return f * -s.y + f.orthogonal() * -s.x
@@ -183,9 +191,12 @@ func _process(dt: float) -> void:
 	if r == null: return
 	dt = minf(dt, 0.1) if step == 0.0 else step; var main := get_parent(); hall.stream_paused = not hud.set_.sound
 	if hud.studio != null: at_studio(dt); return
-	if not paused and not main.looking:
+	if not paused and not main.looking: gala.run(dt)
+	if gala.filming(): gala.run_film(dt); beacon_only(dt)
+	elif not paused and not main.looking:
 		r.run(dt * tune.v.time, steer(hud.stick()), hud.held()); boxing = r.fight(); if not boxing.is_empty(): both = [int(boxing[0]), int(boxing[1])]
 		hear()
+		gala.watch(dt); if not main.looking: gala.run_show(dt)
 		if r.stage() > 0: aftermath(dt)
 		else: life(dt)
 	crowd.skin.set_shader_parameter("puck", r.puck().origin); murmur.stream_paused = not hud.set_.sound or not people(); murmur.volume_db = -21.0 + 9.0 * maxf(crowd.mood.x, crowd.mood.y)
@@ -202,12 +213,18 @@ func at_studio(dt: float) -> void:
 	if not s.lines(): for q in feet: q[0] = Vector3.INF; q[1] = Vector3.INF
 	crowd.skin.set_shader_parameter("puck", r.puck().origin); murmur.stream_paused = not hud.set_.sound or not people(); draw_all(dt); ring.visible = false; cross.visible = false; s.look(dt); tune.follow(get_parent().cam, r.puck().origin, dt)
 
+func beacon_only(_dt: float) -> void: r.news(); boxing = []
+# from the menu: three shots each, just like that
+func duel_now() -> bool:
+	if r.count() < 12 or r.stage() > 0 or not boxing.is_empty() or gala.busy(): return false
+	r.duel_now(); settle(); hud.tv.restart(); return true
 var thud := 0.0 # till the next one can be heard
 func hear() -> void:
 	thud -= get_process_delta_time()
-	var n: PackedFloat32Array = r.news(); var cam := Vector3(focus.x, 0, focus.y)
+	var loud: bool = gala.on(0); var n: PackedFloat32Array = r.news(); var cam := Vector3(focus.x, 0, focus.y)
 	for i in range(0, n.size(), 6):
 		var k := int(n[i]); var how := n[i + 1]; var who := int(n[i + 2]); var at := Vector3(n[i + 3], n[i + 4], n[i + 5]); var far := -clampf(((at - cam).length() - 9.0) * 0.8, 0.0, 16.0); var you: bool = who == r.you(); var p := randf_range(0.94, 1.07)
+		if loud: var c_: Camera3D = get_parent().cam; var d_ := at - c_.position; pan_ = "Pan%d" % clampi(roundi(3.0 + 3.4 * clampf(c_.global_transform.basis.x.dot(d_) / maxf(d_.length(), 4.0) * 1.5, -1.0, 1.0)), 0, 6)
 		match k:
 			0:
 				sound("board", far + clampf(how * 0.8 - 16.0, -18.0, 0.0), p); shake = maxf(shake, how * 0.004)
@@ -215,6 +232,7 @@ func hear() -> void:
 			1: sound("glass", far + clampf(how * 0.8 - 15.0, -16.0, 0.0), p); shake = maxf(shake, how * 0.006); floor_.hit(at, clampf(how * 0.0006, 0.0, 0.018) * tune.v.pane, 11.0)
 			2:
 				sound("post", far + clampf(how - 18.0, -12.0, 0.0), p)
+				if loud and how > 7.0: sound("ping", far + clampf(how - 20.0, -12.0, 1.0), p)
 				if how > 12.0: yell("ooh", -5.0); crowd.rise(2, 0.4, 1.0)
 				r.net_knock(int(at.x > 0.0), Vector3(how * 0.03 * signf(at.x), 0.0, 0.0))
 			3: sound("net", far - 6.0, p)
@@ -250,7 +268,17 @@ func hear() -> void:
 			14: sound("spray", far - 5.0, p)
 			15: sound("push%d" % (randi() % 3), far - (14.0 if you else 20.0) + how, p)
 			16: sound("pick", far - 12.0, 0.8)
-			18: show_t = 4.2; show_s = int(how); show_x = r.puck().origin.x; sound("horn", -8.0); sound("alarm", -10.0); beacon.fire(show_x); hud.goal(int(how)); told_boards(int(how)); hud.buzz(250); crowd.rise(int(how), 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if int(how) == 0 else -9.0); if int(how) == 1: yell("boo", -10.0)
+			18:
+				var t_: int = int(how) if how >= 0.0 else r.team(who); show_t = 4.2; show_s = t_; show_x = r.puck().origin.x; pan_ = "Master"
+				if loud: gala.horn(t_)
+				else: sound("horn", -8.0)
+				sound("alarm", -10.0); beacon.fire(show_x); crowd.rise(t_, 1.0, 4.5); crowd.snaps = 26.0; yell("cheer", -3.0 if t_ == 0 else -9.0); if t_ == 1: yell("boo", -10.0)
+				if how < 0.0: hud.call_out("IT IS IN!", 1.6)
+				else: hud.goal(t_); told_boards(t_); hud.buzz(250); gala.scored(show_x)
+			52: if hud.tv.on(): hud.tv.shooter(who)
+			53:
+				if how < 0.5: hud.call_out("NO GOAL!", 1.5); yell("ooh", -6.0); crowd.rise(1 - r.team(who), 0.6, 2.0)
+				if r.duel_won() >= 0: hud.call_out("%s WINS!" % ["BLUE", "RED"][r.duel_won()], 2.6); yell("cheer", -3.0); crowd.rise(r.duel_won(), 1.0, 5.0); gala.decided()
 			19: sound("whistle", -9.0)
 			20: sound("click", -16.0)
 			26: sound("siren", -6.0); hud.call_out(["", "END OF THE 1ST", "END OF THE 2ND", "END OF THE 3RD", "ALL OVER"][r.period()] if r.stage() == 1 else "FINAL SIREN", 2.4); leds.say("THAT IS THE %s!" % (["", "1ST PERIOD", "2ND PERIOD", "3RD PERIOD", "OVERTIME"][clampi(r.period(), 1, 4)]) if r.stage() == 1 else "FINAL SIREN!", "BLUE %d - RED %d" % [r.score(0), r.score(1)], "YELLOW", 7.0, 13, "PUCK", false); hud.buzz(200); yell("cheer", -9.0); crowd.rise(2, 0.6, 3.0)
@@ -281,18 +309,40 @@ func hear() -> void:
 				if how > 0.5: hud.call_out("JERSEY!", 1.5); yell("cheer", -8.0)
 			36: hud.note("%s IS BACK" % hud.man(who), 2.4); sound("push0", far - 5.0, 0.8)
 		if k in [6, 7] and r.team(who) == 0: hud.shot(how * 3.6)
+		if gala.on(8): felt(k, how, who, you)
+	pan_ = "Master"
+# the same in the hands
+func felt(k: int, how: float, who: int, you: bool) -> void:
+	match k:
+		2: if how > 5.0: gala.feel("post", clampf(how / 18.0, 0.4, 1.0))
+		6: if you: gala.feel("shot")
+		7: if you: gala.feel("slap")
+		10: if you: gala.feel("got")
+		11:
+			if you: gala.feel("hit", clampf(how / 8.0, 0.55, 1.0))
+			elif String(r.act(r.you())).begins_with("Down"): gala.feel("hurt")
+		14: if you: gala.feel("stop")
+		18: gala.feel("goal" if (r.team(who) if how < 0.0 else int(how)) == 0 else "against")
+		22, 23, 25: if you or r.team(who) == 1: gala.feel("save", 0.6 if k == 25 else 1.0)
+		24: gala.feel("tick", 1.6)
+		26: gala.feel("siren")
+		27, 29, 45: gala.feel("big")
+		37: if how > 0.5: gala.feel("hit")
+		40: if you: gala.feel("punch", clampf(how, 0.5, 1.0))
+		47, 48: if you: gala.feel("hurt", 0.6)
 
 func draw_all(dt: float) -> void:
-	var cam: Camera3D = get_parent().cam; turn += dt; if not scene: men.show_men(cam.position); scrap.show_scrap(); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
+	var cam: Camera3D = get_parent().cam; turn += dt; if not scene: men.show_men(cam.position); men.live(gala.on(6), 0.0 if paused else dt * gala.pace_(), cam.position); scrap.show_scrap(); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
 	lights(dt); beacon.run(0.0 if paused else dt); leds.run(dt if not paused or hud.menu else 0.0)
 	if tune.fog != null and tune.fog.visible: tune.fog.run(0.0 if paused else dt * tune.v.time, tune.v)
 	if scene: trail.visible = false; cross.visible = false; return
 	fall_of_hats(dt)
 	if cup.visible: var at_: Transform3D = r.place(party); cup.transform = Transform3D(at_.basis, at_ * (r.hands(party) + Vector3(0, -0.04, 0)))
-	var p: Transform3D = r.puck(); var high := p.origin.y; var at := p.origin; puck.transform = Transform3D(p.basis, at + Vector3(0, 0.024, 0)); floor_.run(0.0 if paused else dt * tune.v.time, interval != null and interval.on); below.transform = Transform3D(Basis.from_scale(Vector3(1, -1, 1)) * p.basis, Vector3(at.x, -high - 0.030, at.z)); spot.position = Vector3(at.x + high * 0.10, 0.007, at.z - high * 0.12); var u_ := p.basis.y; var thin := lerpf(0.42, 1.0, absf(u_.y)); spot.rotation.y = atan2(-u_.z, u_.x) if absf(u_.y) < 0.98 else 0.0; spot.scale = Vector3(thin, 1.0, 1.0) * (1.0 + high * 0.45); spot.material_override.set_shader_parameter("high", high)
+	var p: Transform3D = r.puck(); var high := p.origin.y; var at := p.origin; puck.transform = Transform3D(p.basis, at + Vector3(0, 0.024, 0)); floor_.run(0.0 if paused else dt * tune.v.time * gala.pace_(), interval != null and interval.on); below.transform = Transform3D(Basis.from_scale(Vector3(1, -1, 1)) * p.basis, Vector3(at.x, -high - 0.030, at.z)); spot.position = Vector3(at.x + high * 0.10, 0.007, at.z - high * 0.12); var u_ := p.basis.y; var thin := lerpf(0.42, 1.0, absf(u_.y)); spot.rotation.y = atan2(-u_.z, u_.x) if absf(u_.y) < 0.98 else 0.0; spot.scale = Vector3(thin, 1.0, 1.0) * (1.0 + high * 0.45); spot.material_override.set_shader_parameter("high", high)
 	var v: Vector3 = r.puck_speed(); swift = maxf(v.length(), swift - 60.0 * dt); var fast: float = v.length() if r.holder() < 0 else 0.0; trail.visible = fast > 13.0
 	if trail.visible: var back := -v.normalized(); trail.position = Vector3(at.x, maxf(0.012, high + 0.02), at.z); trail.look_at(trail.position - back, Vector3.UP); trail.scale = Vector3(1, 1, clampf(fast * 0.045, 0.3, 1.6)); trail.material_override.set_shader_parameter("strong", clampf((fast - 13.0) / 18.0, 0.0, 0.6))
-	var y: int = r.you(); var w: Transform3D = r.place(y); ring.position = Vector3(w.origin.x, 0.009, w.origin.z); ring.visible = r.hero() < 0; ring.material_override.set_shader_parameter("t", turn); ring.material_override.set_shader_parameter("power", r.power()); ring.material_override.set_shader_parameter("hit", r.flash(y)); ring.scale = Vector3.ONE * (1.0 + 0.7 * r.flash(y)); var a: Vector3 = r.aim(); cross.visible = a != Vector3.ZERO; cross.position = a - Vector3(signf(a.x) * 0.25, 0, 0)
+	var y: int = r.you(); var w: Transform3D = r.place(y); ring.position = Vector3(w.origin.x, 0.009, w.origin.z); ring.visible = r.hero() < 0 and not gala.busy(); ring.material_override.set_shader_parameter("t", turn); ring.material_override.set_shader_parameter("power", r.power()); ring.material_override.set_shader_parameter("hit", r.flash(y)); ring.scale = Vector3.ONE * (1.0 + 0.7 * r.flash(y)); var a: Vector3 = r.aim(); cross.visible = a != Vector3.ZERO and not gala.busy(); cross.position = a - Vector3(signf(a.x) * 0.25, 0, 0)
+	var film_: bool = gala.filming(); var seen: float = gala.pace_(); var iced: bool = gala.on(5) and not film_
 	for i in r.count() + (0 if men.official.is_empty() else 1):
 		var act: String = r.act(i); var vel: Vector3 = r.velocity(i); var pace := vel.length(); var pl: Transform3D = r.place(i); var down := act.begins_with("Down"); var bite: float = 0.0 if paused else clampf(pace * 0.16, 0.0, 1.0) if act == "Stop" and pace > 1.2 else clampf(pace * 0.06, 0.0, 0.5) if down and pace > 2.0 else clampf((r.carve(i) - 0.42) * 1.3, 0.0, 0.42)
 		if spilt.size() > i and spilt[i] > 0.0: spilt[i] -= dt; bite = maxf(bite, 0.8)
@@ -301,7 +351,10 @@ func draw_all(dt: float) -> void:
 			var d := vel / maxf(pace, 0.01); var turn_: bool = not down and act != "Stop"; var out := d
 			if turn_: var right := Vector3(-d.z, 0, d.x); out = (d * 0.55 + right * (-1.0 if r.bent(i) > 0.0 else 1.0) * 0.85).normalized() # out of the bend
 			s.transform = Transform3D(Basis(out, Vector3.UP, out.cross(Vector3.UP)), pl.origin + out * (0.20 if turn_ else 0.30) + Vector3(0, 0.03, 0)); s.direction = Vector3(1.0, lerpf(0.10, 0.17, bite), 0.0); s.initial_velocity_min = 0.6 + pace * lerpf(0.5, 0.95, bite); s.initial_velocity_max = 1.4 + pace * lerpf(0.9, 1.5, bite); s.scale_amount_min = 0.40 * k_ + 0.40; s.scale_amount_max = 1.2 * k_ + 0.95; s.color = Color(1, 1, 1, clampf(0.55 + bite, 0.0, 1.0))
+		if seen != s.speed_scale: s.speed_scale = seen
+		if iced and bite > 0.25 and not paused and randf() < dt * 40.0: var w_ := Vector3(-vel.z, 0, vel.x).normalized(); scars.heap(pl.origin + vel * (0.05 + 0.05 * randf()) + w_ * randf_range(-0.3, 0.3), randf_range(0.10, 0.26), 0.10 + 0.13 * bite, Vector2(w_.x, w_.z), randf_range(1.0, 2.2))
 		if down: continue
+		if film_: continue
 		var f: PackedVector3Array = r.marks(i)
 		for k in 2:
 			var q: Vector3 = pl * f[k]; var was: Vector3 = feet[i][k]
@@ -310,12 +363,17 @@ func draw_all(dt: float) -> void:
 			var d := q - was; var l := d.length()
 			if l > 0.24:
 				tracks.set_instance_transform(mark, Transform3D(Basis(Vector3(d.z / l * (3.4 if act == "Stop" else 1.0 + 1.6 * clampf(r.carve(i) - 0.35, 0.0, 1.0)), 0, -d.x / l), Vector3.UP, d), (q + was) * 0.5)); tracks.set_instance_color(mark, Color(0.52, 0.63, 0.80, 0.42)); mark = (mark + 1) % maxi(12, int(TRACKS * tune.v.long)); feet[i][k] = q
+				if iced: scars.cut(was, q, 2.6 if act == "Stop" else 1.0 + 0.8 * clampf(r.carve(i), 0.0, 1.0), 0.20 if act == "Stop" else 0.15)
+	scars.run(dt, gala.on(5), 1.0 - exp(-scars.skated / 5200.0))
 
 # the measured way of the old camera: a sixteenth of the way nearer every tick, a quiet zone round the middle, looking ahead towards the goal under attack
 func camera(dt: float) -> void:
 	var at: Vector3 = r.puck().origin; var h: int = r.holder(); var v: Vector3 = r.puck_speed(); var ahead := 0.0
 	if h >= 0: ahead = (2.6 if r.team(h) == 0 else 2.0) * r.way(r.team(h)) * tune.v.ahead
+	if gala.filming(): gala.film_view(dt); return
+	if gala.showing() and gala.lit: gala.show_view(dt); return
 	var w: float = r.way(0); if party >= 0: ceremony(dt); return
+	if gala.tapping > 0.0 and not scene: gala.bench_view(dt); return
 	if scene: interval.view(dt); return
 	# a penalty: the referee shows what it was for
 	closed += dt; if close():
@@ -413,7 +471,7 @@ func yell(n: String, db: float) -> void: if people(): sound(n, db, randf_range(0
 # between whistles: the organ, clapping, a flash here and there, and they rise when a man of theirs breaks through
 func life(dt: float) -> void:
 	if not people(): return
-	organ -= dt; var h: int = r.holder()
+	organ -= dt; var h: int = r.holder(); var sung: bool = gala.on(0); if sung: gala.sing(dt); organ = maxf(organ, 1.0)
 	if organ < 0.0: organ = randf_range(16.0, 34.0); sound(["organ0", "organ1", "organ2", "clap", "clap"][randi() % 5], -17.0)
 	if r.drawing(): crowd.snaps = maxf(crowd.snaps, 1.5)
 	if h >= 0: var t: int = r.team(h); var x: float = r.puck().origin.x * r.way(t); if x > 14.0: crowd.rise(t, clampf((x - 14.0) * 0.035, 0.0, 0.32), 0.4)

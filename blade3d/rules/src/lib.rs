@@ -7,6 +7,7 @@ mod hood;
 mod editors;
 mod hall;
 mod logic;
+mod film;
 
 struct Rink;
 #[gdextension]
@@ -14,7 +15,7 @@ unsafe impl ExtensionLibrary for Rink {}
 
 #[derive(GodotClass)]
 #[class(base=RefCounted)]
-struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, half: bool, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]>, kept: Option<(Game, Vec<Body>)>, reel: editors::Reel, stand: rink_core::edit::Stage, nets: Vec<Option<hall::Net>>, supple: (f32, f32) }
+struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, half: bool, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]>, kept: Option<(Game, Vec<Body>)>, reel: editors::Reel, stand: rink_core::edit::Stage, nets: Vec<Option<hall::Net>>, supple: (f32, f32), film: film::Film }
 fn vec(v: V3) -> Vector3 { Vector3::new(v.x, v.y, v.z) }
 /// from the figure's axes (z up, looking along -y) to Godot's
 fn turned_over(v: V3) -> Vector3 { Vector3::new(v.x, v.z, -v.y) }
@@ -31,7 +32,7 @@ fn follow(g: &mut Game, bodies: &mut [Body], joints: &Joints, feel: &Feel, dt: f
 }
 #[godot_api]
 impl IRefCounted for Rules {
-    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], half: false, driver: None, gear: vec![], feel: Feel::default(), thuds: vec![], kept: None, reel: Default::default(), stand: Default::default(), nets: vec![], supple: (1.0, 1.0) } }
+    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], half: false, driver: None, gear: vec![], feel: Feel::default(), thuds: vec![], kept: None, reel: Default::default(), stand: Default::default(), nets: vec![], supple: (1.0, 1.0), film: Default::default() } }
 }
 #[godot_api]
 impl Rules {
@@ -148,7 +149,7 @@ impl Rules {
     /// time passes. stick: x along the rink, y across; held: 1 A, 2 B, 4 C
     #[func] fn run(&mut self, dt: f64, stick: Vector2, held: i64) {
         let pad = if self.watch { bot::think(&self.g, self.g.you) } else { Pad { stick: v2(stick.x, stick.y), held: held as u8 } }; let was: Vec<_> = self.g.men.iter().map(|m| (m.line, m.act, m.t)).collect(); let kit: Vec<_> = (0..self.g.men.len()).map(|i| self.kit(i as i64)).collect(); self.g.dolls = self.feel.on; for (m, b) in self.g.men.iter_mut().zip(self.bodies.iter_mut()) { b.lead(m); b.nature(self.supple.0, self.supple.1); } self.g.run(dt as f32, pad); self.changing(&was, dt as f32); self.throw(&kit, dt as f32);
-        follow(&mut self.g, &mut self.bodies, &self.joints, &self.feel, dt as f32, &mut self.thuds);
+        follow(&mut self.g, &mut self.bodies, &self.joints, &self.feel, dt as f32, &mut self.thuds); self.film_keep(dt);
     }
     /// falling by themselves: on or off, how strong the muscles are, how hard blows throw, how well they slide, how heavy, how stiff
     #[func] fn limp(&mut self, on: bool, tone: f64, blow: f64, slide: f64, pull: f64, stiff: f64) { self.feel = Feel { on, tone: tone as f32, blow: blow as f32, slide: slide as f32, pull: pull as f32, stiff: stiff as f32 }; }
@@ -199,7 +200,7 @@ impl Rules {
         let b = &self.bodies[i as usize].bones; let s = b[17]; [b[13].1, b[16].1, b[0].1, b[2].1 + b[2].0 * v3(0.0, 0.0, 0.12), b[4].1, s.1 + s.0 * v3(0.0, 0.0, -0.8), s.1 + s.0 * v3(0.0, -0.18, -1.45)].iter().map(|v| turned_over(*v)).collect()
     }
     /// where the puck is and how it lies, between two steps
-    #[func] fn puck(&self) -> Transform3D { let q = |m: M3| Basis::from_cols(vec(m.0), vec(m.1), vec(m.2)).orthonormalized().get_quaternion(); let b = Basis::from_quaternion(q(self.g.turn_was).slerp(q(self.g.puck.turn), self.g.left.clamp(0.0, 1.0))); Transform3D::new(b, vec(self.g.puck_at())) }
+    #[func] fn puck(&self) -> Transform3D { let q = |m: M3| { let q = Basis::from_cols(vec(m.0), vec(m.1), vec(m.2)).orthonormalized().get_quaternion(); if q.is_normalized() { q } else { let q = q.normalized(); if q.is_normalized() { q } else { Quaternion::default() } } }; let b = Basis::from_quaternion(q(self.g.turn_was).slerp(q(self.g.puck.turn), self.g.left.clamp(0.0, 1.0))); Transform3D::new(b, vec(self.g.puck_at())) }
     /// for the debug mode: how it bounces, how wild it is, how far off the goalkeepers
     #[func] fn temper(&mut self, bounce: f64, wild: f64, rebound: f64) { self.g.puck.temper = Temper { bounce: bounce as f32, wild: wild as f32, rebound: rebound as f32 }; }
     /// for trying things: the puck alone, thrown
@@ -222,7 +223,7 @@ impl Rules {
         let mut o = PackedFloat32Array::new(); let puck = self.g.puck.p;
         for (t, how, who) in self.g.told.drain(..) {
             let m = &self.g.men[who.min(self.g.men.len() - 1)]; let mut at = v3(m.p.x, 0.0, m.p.y);
-            let k = match t { Tell::Puck(q) => { at = puck; match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5, Touch::Blade => 42, Touch::Skate => 43, Touch::Leg | Touch::Trunk | Touch::Pad => 25 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41, Tell::Goalpost(_) => 45, Tell::Frame(_) => 46, Tell::Slip => 47, Tell::Snap => 48, Tell::Clack => 49, Tell::Pulled => 51, Tell::Against => { let (d, inw) = rink_core::rink::wall(m.p); at = v3(m.p.x - inw.x * d, 1.35, m.p.y - inw.y * d); 50 } };
+            let k = match t { Tell::Puck(q) => { at = puck; match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5, Touch::Blade => 42, Touch::Skate => 43, Touch::Leg | Touch::Trunk | Touch::Pad => 25 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41, Tell::Goalpost(_) => 45, Tell::Frame(_) => 46, Tell::Slip => 47, Tell::Snap => 48, Tell::Clack => 49, Tell::Pulled => 51, Tell::Next => 52, Tell::Tried => 53, Tell::Against => { let (d, inw) = rink_core::rink::wall(m.p); at = v3(m.p.x - inw.x * d, 1.35, m.p.y - inw.y * d); 50 } };
             for v in [k as f32, how, who as f32, at.x, at.y, at.z] { o.push(v); }
         } for t in self.thuds.drain(..) { for v in t { o.push(v); } } o
     }

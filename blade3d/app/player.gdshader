@@ -25,6 +25,8 @@ uniform int bare = 0; // which hands are without a glove: 2 the left, 4 the righ
 uniform bool official = false; // the referee: his stripes are counted at the corners of the shirt (print_), the mask says where they run
 uniform float bulk = 0.0; // how much heavier or lighter than most he is, in metres round the body
 uniform float pulled = 0.0; // how far the jersey has gone up: below it his undershirt
+uniform float wind = 0.0; // how fast he goes, 0 to 1: the cloth lives
+uniform float beat = 0.0;
 varying flat int cls;
 varying float open;
 varying vec3 wn;
@@ -38,6 +40,8 @@ bool inside(vec2 q){ return q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0; }
 void vertex(){ cls = int(COLOR.r * 48.0 + 0.5); open = COLOR.g; print_ = UV2; wn = MODEL_NORMAL_MATRIX * NORMAL; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	high = COLOR.b * 2.0; part = COLOR.a; bool hand = part > 0.52 || part > 0.28 && part < 0.37; bool off = (bare & (part > 0.37 ? 4 : 2)) != 0 && part > 0.12;
 	if (cls < 6 || cls == 27 || cls == 28 || cls > 34 && cls < 37) VERTEX += NORMAL * bulk;
+	if (wind > 0.01 && (cls < 3 || cls == 27 || cls == 28 || cls > 34 && cls < 37)) { // loosest at the hem, at the back and at the elbows
+		float loose = part < 0.12 ? smoothstep(1.34, 0.92, high) : 0.55; vec3 w_ = VERTEX; float q = w_.y * 22.0 + w_.x * 9.0; vec3 to = vec3(sin(w_.y * 31.0 + w_.z * 13.0 - beat * 0.7), 0.35 * sin(q * 0.7 - beat * 1.1), sin(q - beat)); VERTEX += wind * loose * (0.0070 * to + 0.0038 * sin(w_.zxy * 47.0 + to.zxy - beat * 1.63)); } // by the place alone: both sides of a seam go together
 	if (hand && off ) VERTEX = vec3(0.0, 1.0, 0.0); }
 void fragment(){
 	vec3 c; float g; vec3 n = normalize(wn); 

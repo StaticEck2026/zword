@@ -2,7 +2,7 @@ extends SceneTree
 # plays by touching the screen, as a hand would, and looks whether the right things come of it: godot -s try.gd -- OUT W
 var main: Node; var play: Node3D; var hud: Control; var r: Object; var good := 0; var bad := 0; var out := ""; var was_ := {}
 func check(what: String, ok: bool) -> void:
-	if out == "+": print(Time.get_ticks_msec(), " ", what)
+	if out == "+" or OS.has_environment("SAY"): print(Time.get_ticks_msec(), " ", what)
 	if ok: good += 1
 	else: bad += 1; print("NOT RIGHT: ", what)
 func finger(i: int, at: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = at * root.get_final_transform(); e.position = root.get_final_transform() * at; e.pressed = on; was_[i] = e.position; Input.parse_input_event(e)
@@ -30,8 +30,8 @@ func check_six(i: int) -> void:
 	else: six_ok += 1
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false, "reel": true, "logic": OS.get_environment("LOGIC") != "0"}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p"] else [1, 1]; play.begin(); await wait(2)
-	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p"] else 3)); await pic("start")
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false, "reel": true, "logic": OS.get_environment("LOGIC") != "0"}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p", "w", "x"] else [1, 1]; play.begin(); await wait(2)
+	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p", "w", "x"] else 3)); await pic("start")
 	if part == "a":
 		# up the ice with the thumb
 		finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 290)); var x0: float = r.place(0).origin.x; await wait(30); check("up is up the ice", r.place(r.you()).origin.x > x0 + 1.0); await until(func(): return r.holder() == r.you(), 60)
@@ -87,7 +87,7 @@ func _initialize() -> void:
 		finger(3, hud.corner().get_center(), true); finger(3, hud.corner().get_center(), false); await wait(3); hud.choose(2, 1); var tap := func(key: String) -> void:
 			for i in hud.rows.size(): if hud.rows[i][0] == key: var at: Vector2 = hud.panel().position + Vector2(300, 88 + (i + 0.5) * hud.step()); finger(4, at, true); finger(4, at, false); break
 			await wait(2)
-		check("the page fits", hud.panel().end.y < z.y and hud.panel().position.y > 0.0); await pic("rules"); for k in ["fouls", "offside", "icing"]: await tap.call(k); check(k + " off", not hud.set_[k]); await tap.call(k); check(k + " on again", hud.set_[k])
+		check("the page fits", hud.panel().end.y < z.y and hud.panel().position.y > 0.0); await pic("match"); await tap.call("rules"); check("the rules", hud.page == "rules" and hud.panel().position.y > 0.0); await pic("rules"); for k in ["fouls", "offside", "icing"]: await tap.call(k); check(k + " off", not hud.set_[k]); await tap.call(k); check(k + " on again", hud.set_[k])
 		hud.open(false); play.begin(); await wait(3); check("the referee is there", play.men.official.size() > 0 and play.men.official.node.visible); await until(func(): return not r.drawing(), 400)
 		r.accuse(8, 7); check("his arm goes up", r.arm_up()); await until(func(): return r.called().x == 7, 900); check("tripping", r.called() == Vector2i(7, 8) and hud.banner == "TRIPPING"); await wait(80); check("the camera looks at him", play.close() and main.cam.position.distance_to(r.place(r.count()).origin) < 6.0); await pic("sign")
 		await until(func(): return r.drawing(), 600); check("a man less, in the box", r.on_ice(1) == 4 and r.serving().size() == 4 and r.act(8) == "Boxed"); await pic("less"); await until(func(): return not r.drawing(), 400); var left: int = r.serving()[2]; await wait(130); check("his time runs", r.serving().is_empty() or r.serving()[2] < left)
@@ -431,7 +431,68 @@ func _initialize() -> void:
 		RenderingServer.render_loop_enabled = true; await wait(40); check("the referee calls it", r.called().x == 18 and hud.sent.size() == 2); await pic("called"); RenderingServer.render_loop_enabled = false; await until(func(): return r.serving().size() >= 2, 900); check("both must sit", r.serving().size() >= 2); await until(func(): return not r.paused(), 1200); check("the ice is swept and all is on again", r.gear_count() == 0 and play.scrap.fists.is_empty() and play.scrap.bared.is_empty() and r.kit(y) == 0 and not r.paused()); RenderingServer.render_loop_enabled = true
 		# out of the menu, and never
 		await tap.call(hud.corner().get_center()); var row := func(n: String) -> Vector2: return Vector2(z.x / 2, hud.panel().position.y + 88 + hud.step() * (hud.rows.map(func(w_): return w_[0]).find(n) + 0.5))
-		await tap.call(row.call("match")); await pic("menu"); check("all of the page fits", hud.panel().position.y >= 0.0 and hud.panel().end.y <= z.y); var on_: bool = hud.set_.fights; await tap.call(row.call("fights")); check("off", on_ and not hud.set_.fights); await tap.call(row.call("fights")); check("on", hud.set_.fights)
+		await tap.call(row.call("match")); await tap.call(row.call("rules")); await pic("menu"); check("all of the page fits", hud.panel().position.y >= 0.0 and hud.panel().end.y <= z.y); var on_: bool = hud.set_.fights; await tap.call(row.call("fights")); check("off", on_ and not hud.set_.fights); await tap.call(row.call("fights")); check("on", hud.set_.fights)
 		play.begin(); for i in 300: r.run(1.0 / 60.0, Vector2.ZERO, 0)
 		r.news(); await tap.call(row.call("scrap")); await wait(3); check("a fight from the menu", not play.boxing.is_empty() or hud.menu)
+	if part == "w":
+		# the evening: they come out in the dark, a goal is shown again, gloves at the bench, and every bit of it can be skipped
+		var g: Node = play.gala; var touch := func() -> void: finger(5, Vector2(z.x * 0.5, z.y * 0.45), true); await wait(2); finger(5, Vector2.ZERO, false); await wait(2)
+		hud.set_.gala = true; hud.set_.draw = 0; hud.set_.time = 1; play.own = []; play.side = 0; play.luck = 3; play.begin(); await wait(8); check("the hall is dark", g.showing() and g.lit and g.busy()); check("no stick and no buttons while they come", hud.stick() == Vector2.ZERO and not hud.tv.holds())
+		await until(func(): return g.list_.size() == 6, 900); check("all six come out of the gate", g.list_.size() == 6); await pic("show"); var c0: float = r.clock(); await until(func(): return not g.showing(), 1500); await wait(3); check("the lights are on again and nobody has played", not g.lit and absf(r.clock() - c0) < 0.5 and not g.cones[0].visible and play.men.men[0].node.visible)
+		check("they stand for the face-off", r.drawing() or r.paused()); check("the card of the period", hud.tv.big.size() > 0 or hud.tv.period == 1)
+		play.begin(); await wait(30); check("dark again", g.showing()); await touch.call(); await wait(30); check("one touch and it begins", not g.showing() and not g.lit)
+		# no passing of the time while the game is stopped
+		play.begin(); await wait(20); finger(4, hud.corner().get_center(), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); check("the menu opens over it", hud.menu and play.paused); var e0: int = r.entering().x; await wait(20); check("and they wait", r.entering().x == e0); hud.open(false); await wait(5); r.enter_done(); await wait(5); check("lights", not g.lit)
+		for round_ in 3: # seen to the end, skipped, and with the replays off
+			if round_ == 2: play.tune.v.x1 = 0.0; g.tell()
+			r.news(); var ready := func() -> bool: return r.hero() >= 0
+			for i in 60000:
+				if ready.call(): break
+				r.run(1.0 / 60.0, Vector2.ZERO, 0)
+				if r.stage() == 1: r.go_on()
+				if r.hero() < 0: r.news()
+			check("a goal %d" % round_, r.hero() >= 0); var sum: int = r.score(0) + r.score(1); await wait(4)
+			if round_ == 2: await until(func(): return r.drawing(), 1500); check("no replay when it is off", g.due < 0.0 and not g.filming() and r.drawing()); continue
+			await until(func(): return g.filming(), 700); check("it is shown again", g.filming()); var looks := {}; var n_ := 0
+			if round_ == 1: await wait(24); var at: Transform3D = r.place(3); await touch.call(); await until(func(): return not g.filming(), 60); check("skipped", not g.filming()); print("w: was ", at.origin)
+			else:
+				while g.filming() and n_ < 3000: looks[g.look] = true; n_ += 1; blind(n_ % 90 != 0); await process_frame
+				blind(false)
+				check("more than one place to see it from: %s" % [looks.keys()], looks.size() >= 2); check("not for ever: %.1f seconds" % (n_ / 60.0), n_ > 120 and n_ < 1200)
+			check("the score is as it was", r.score(0) + r.score(1) == sum); check("nothing of it is left", not g.filming() and g.pace_() == 1.0)
+			await until(func(): return r.drawing(), 1500); check("on to the face-off", r.drawing()); await wait(3); check("buttons again, camera back", not hud.tv.quiet() and g.tapping <= 0.0 and g.look == "")
+		play.tune.v.x1 = 1.0; g.tell()
+		# what is heard, and the cuts in the ice
+		for i in 1500: r.run(1.0 / 60.0, Vector2.ZERO, 0); play.hear(); play.draw_all(1.0 / 60.0)
+		check("the ice keeps the marks: %d metres" % play.scars.skated, play.scars.skated > 300.0); play.interval.begin(); play.interval.end(); check("clean after the machine", play.scars.skated == 0.0)
+		hud.set_.crowd = 1; play.house(); await wait(200); print("w: loud ", g.heat); check("the hall is heard", g.heat > 0.0 and g.roar.playing)
+	if part == "x":
+		# a shoot-out out of the menu, whoever plays it; overtime; the switches; everything as before without them
+		var g: Node = play.gala; var tap := func(at: Vector2) -> void: finger(4, at, true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2)
+		var row := func(n: String) -> Vector2: return Vector2(z.x / 2, hud.panel().position.y + 88 + hud.step() * (hud.rows.map(func(w_): return w_[0]).find(n) + 0.5))
+		hud.set_.time = 1; play.own = []; play.side = 0; play.luck = 5; play.begin(); await wait(3); check("as before: nobody comes out, no board of theirs", not g.showing() and not g.lit and not hud.tv.on() and not play.scars.used)
+		await tap.call(hud.corner().get_center()); await tap.call(row.call("match")); check("classic", hud.rows[1][2] == "CLASSIC" and hud.rows[2][2] == "AS BEFORE"); await tap.call(row.call("gala")); check("new", hud.set_.gala and hud.rows[1][2] == "NEW" and hud.rows[2][2] == "SHOOT-OUT"); for w_ in ["PLAY UNTIL A GOAL", "IT STAYS A DRAW", "SHOOT-OUT"]: await tap.call(row.call("draw")); check(w_, hud.rows[2][2] == w_)
+		await pic("match"); await tap.call(row.call("duel")); await wait(4); check("the shoot-out starts", r.duel() >= 0 and not hud.menu and not play.paused); await pic("duel"); var shown := 0; var mine := 0; var n_ := 0
+		finger(0, Vector2(200, z.y - 200), true)
+		while r.duel_won() < 0 and n_ < 9000:
+			n_ += 1; var y: int = r.you(); var mine_: bool = r.duel() == 0 and r.holder() == y
+			if mine_: # straight for the goal, and a shot
+				slide(0, Vector2(200, z.y - 290)); mine += int(not hud.tv.quiet())
+				if n_ % 3 == 0 and absf(r.place(y).origin.x) > 17.0: finger(2, s[2][0], true); await wait(3); finger(2, Vector2.ZERO, false)
+			else: slide(0, Vector2(200, z.y - 200))
+			shown += int(hud.tv.fact.get("kind", "") == "man"); blind(n_ % 60 != 0); await process_frame
+		blind(false); finger(0, Vector2.ZERO, false); var a: int = r.tries(0).size(); var b: int = r.tries(1).size(); print("x: %d ticks, %s %s" % [n_, r.tries(0), r.tries(1)]); check("decided", r.duel_won() >= 0); check("both had their turn", a >= 2 and b >= 1 and absi(a - b) < 2); check("who shoots is written", shown > 60); check("your buttons are there when it is you", mine > 60)
+		await pic("won"); await until(func(): return r.stage() == 2, 2500); check("and the match is over", r.stage() == 2 and absi(r.score(0) - r.score(1)) == 1)
+		# extra time
+		hud.set_.draw = 1; play.begin(); await wait(3); r.enter_done(); await wait(3); g.tell()
+		for k in 3:
+			r.set_score(0, 0); r.set_clock(0.01); await until(func(): return r.stage() != 0, 400)
+			if r.stage() == 1: r.go_on()
+			r.news(); play.settle(); await wait(6)
+		check("extra time", r.period() == 4 and r.stage() == 0); await wait(3); check("and it says so", hud.tv.period == 4 or hud.tv.big.get("text", "") == "OVERTIME"); await pic("extra")
+		# one by one in the debug mode, and all at once
+		await tap.call(hud.corner().get_center()); await tap.call(row.call("lab")); var l: RefCounted = hud.lab; check("the debug mode", l.on); await tap.call(l.tab(11).get_center()); await wait(2); await pic("extras")
+		for k in 9: check("%d is on" % k, g.on(k))
+		await tap.call(l.row(0).get_center()); check("all off at once", not hud.set_.gala and not g.on(0) and not g.on(8)); await tap.call(l.row(0).get_center()); check("all on", hud.set_.gala and g.on(3)); play.tune.v.x2 = 0.0; play.tune.use(); await wait(2); check("only that one is off", not hud.tv.on() and g.on(1)); play.tune.v.x2 = 1.0; play.tune.use(); l.open(false); await wait(2)
+		hud.set_.gala = false; g.tell(); play.begin(); await wait(3); check("as before again", not g.showing() and not hud.tv.on() and r.duel() < 0)
 	print(good, " right, ", bad, " not"); quit(1 if bad else 0)

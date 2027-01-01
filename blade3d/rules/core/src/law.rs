@@ -15,6 +15,7 @@ pub struct Serve { pub who: usize, pub foul: u8, pub left: u32 }
 /// one man against the goalkeeper
 #[derive(Clone, Copy, Debug)]
 pub struct Solo { pub who: usize, pub t: u16, gone: u16 }
+impl Solo { pub fn of(who: usize) -> Solo { Solo { who, t: 0, gone: 0 } } }
 #[derive(Clone, Debug, Default)]
 pub struct Law {
     pub offside: bool, pub icing: bool, pub fouls: bool,
@@ -128,7 +129,7 @@ impl Game {
     fn alone(&mut self) {
         let mut q = self.law.solo.unwrap(); q.t += 1; let s = self.men[q.who].attack(); let at = self.puck.flat(); if self.holder != Some(q.who) { q.gone += 1; } self.law.solo = Some(q);
         for (i, m) in self.men.iter_mut().enumerate() { if i != q.who && m.role != 0 { m.rest = 60; } }
-        let over = q.gone > 6 && (self.puck.v.x * s < 1.0 || at.x * s > GOAL + 0.3 && self.puck.netted == 0 || self.holder.is_some()) || q.t > 60 * 20; if over && self.puck.netted == 0 { let y = if at.y < 0.0 { -DOT } else { DOT }; self.wash(); self.again(v2(s * (GOAL - 6.096), y), 110); }
+        let over = q.gone > 6 && (self.puck.v.x * s < 1.0 || at.x * s > GOAL + 0.3 && self.puck.netted == 0 || self.holder.is_some()) || q.t > 60 * 20; if over && self.puck.netted == 0 && self.time.duel.is_some() { self.wash(); self.again(v2(0.0, 0.0), 110); self.duel_shot(false); return; } if over && self.puck.netted == 0 { let y = if at.y < 0.0 { -DOT } else { DOT }; self.wash(); self.again(v2(s * (GOAL - 6.096), y), 110); }
     }
     // ---------------------------------------------------------------- the referee
     /// where he would like to be: some way from the puck, on the other side of it

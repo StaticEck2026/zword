@@ -17,12 +17,13 @@ func names() -> Array:
 	var n := [] if page != 0 else ["view"]
 	for k in tune().LIST: if tune().LIST[k][0] == tune().PAGES[page]: n.append(k)
 	if tune().PAGES[page] == "RAGDOLL": n.append("knock")
-	if tune().PAGES[page] == "LOGIC": n.push_front("logic")
+	if switches(): n.push_front(whole())
 	return n
 func row(i: int) -> Rect2: var b := box(); var n := maxi(names().size(), 6); var q := minf(74.0, (b.size.y - 212) / n); return Rect2(b.position.x + 14, b.position.y + 136 + i * q, b.size.x - 28, q - 6)
 func last() -> int: return tune().PAGES.size() - 1 # the page with the files
-func tab(i: int) -> Rect2: var b := box(); return Rect2(b.position.x + 10 + (i % 4) * 119.5, b.position.y + 14 + (i / 4) * 40, 116, 36) # in three rows
-func switches() -> bool: return tune().PAGES[page] == "LOGIC" # only on and off there, one line each
+func tab(i: int) -> Rect2: var b := box(); return Rect2(b.position.x + 10 + (i % 5) * 95.5, b.position.y + 14 + (i / 5) * 40, 92, 36) # in three rows
+func whole() -> String: return "logic" if tune().PAGES[page] == "LOGIC" else "gala" # the switch for all of a page
+func switches() -> bool: return tune().PAGES[page] in ["LOGIC", "EXTRAS"] # only on and off there, one line each
 func track(q: Rect2) -> Rect2: return Rect2(q.position.x + 52, q.position.y + q.size.y * 0.56, q.size.x - 104, q.size.y * 0.40)
 func foot(i: int) -> Rect2: var b := box(); return Rect2(b.position.x + 14 + i * 158, b.end.y - 62, 152, 40)
 func tell(t: String, sec := 9.0) -> void: said = t; said_t = sec; h.play.sound("click", -10.0)
@@ -59,9 +60,9 @@ func take(text: String, none: String) -> void:
 	tell(("TAKEN OVER AND SAVED: " if t.save(h.play.view) else "TAKEN OVER: ") + "THIS IS THE STANDARD OF THE GAME NOW.")
 func slide(k: String, x: float, i: int) -> void:
 	var q: Array = tune().LIST[k]; var r := track(row(i)); set_(k, lerpf(q[2], q[3], clampf((x - r.position.x - 12) / (r.size.x - 24), 0.0, 1.0)))
-func logic() -> void: h.set_.logic = not h.set_.logic; h.keep(); tune().think(); h.play.sound("click", -10.0)
+func logic(k: String) -> void: h.set_[k] = not h.set_.get(k, false); h.keep(); tune().think(); h.play.gala.tell(); h.play.sound("click", -10.0)
 func flip(k: String) -> void:
-	if not h.set_.logic: tell("PLAYER LOGIC IS ON CLASSIC. SET IT TO NEW FIRST.", 4.0); return
+	if not h.set_.get(whole(), false): tell("%s IS ON CLASSIC. SET IT TO NEW FIRST." % ("PLAYER LOGIC" if whole() == "logic" else "PRESENTATION"), 4.0); return
 	set_(k, 0.0 if tune().v[k] > 0.5 else 1.0); h.play.sound("click", -10.0)
 # for trying it out: the one with the puck goes down, or the one you have
 func knock() -> void:
@@ -70,7 +71,7 @@ func knock() -> void:
 	else: r.knock(i, Vector2.from_angle(randf() * TAU), randf_range(9.0, 18.0))
 func nudge(k: String, d: float) -> void:
 	if k == "knock": knock(); return
-	if k == "logic": logic(); return
+	if k in ["logic", "gala"]: logic(k); return
 	if switches(): flip(k); return
 	if k == "view": view((h.play.view + int(d) + tune().VIEWS.size()) % tune().VIEWS.size()); return
 	var q: Array = tune().LIST[k]; set_(k, tune().v[k] + d * maxf(q[5], snappedf((q[3] - q[2]) / 60.0, q[5])))
@@ -128,7 +129,7 @@ func bottom(i: int) -> void:
 func draw(dt: float) -> void:
 	said_t -= dt; ask_ -= dt; var b := box(); var navy: Color = h.NAVY; h.board(b, 6 if small_ else 9)
 	if small_: h.say("DEBUG", b.get_center(), 30, navy); return
-	for i in last() + 1: var q := tab(i); h.draw_rect(q, h.BLUE if i == page else Color("dfe8f4")); h.say(tune().PAGES[i], q.get_center(), 19, h.WHITE if i == page else navy)
+	for i in last() + 1: var q := tab(i); h.draw_rect(q, h.BLUE if i == page else Color("dfe8f4")); h.say(tune().PAGES[i], q.get_center(), 18, h.WHITE if i == page else navy)
 	var n := names()
 	if page == last():
 		for i in 6: var q := row(i); q.size.y = minf(q.size.y, 56.0); h.draw_rect(q, h.YELLOW if i == row_ and h.pad else (h.BLUE if i < 3 else Color("dfe8f4"))); h.say(FILES[i], q.get_center(), 27, navy if i > 2 or i == row_ and h.pad else h.WHITE)
@@ -136,9 +137,9 @@ func draw(dt: float) -> void:
 		var q := row(i); var k: String = n[i]; if i % 2 == 0: h.draw_rect(q, Color("e6edf6"))
 		if i == row_ and h.pad: h.draw_rect(Rect2(q.position, Vector2(5, q.size.y)), h.RED)
 		if k == "knock": var w := q.grow(-6); h.draw_rect(w, h.YELLOW if i == row_ and h.pad else h.RED); h.say("KNOCK ONE OVER", w.get_center(), 27, navy if i == row_ and h.pad else h.WHITE); continue
-		if k == "logic": var w := q.grow(-2); h.draw_rect(w, h.BLUE if h.set_.logic else h.RED); h.say("PLAYER LOGIC:  %s" % ("NEW" if h.set_.logic else "CLASSIC"), w.get_center(), 27, h.YELLOW); continue
+		if k in ["logic", "gala"]: var w := q.grow(-2); var new_: bool = h.set_.get(k, false); h.draw_rect(w, h.BLUE if new_ else h.RED); h.say("%s:  %s" % ["PLAYER LOGIC" if k == "logic" else "PRESENTATION", "NEW" if new_ else "CLASSIC"], w.get_center(), 27, h.YELLOW); continue
 		if switches():
-			var yes: bool = tune().v[k] > 0.5; var w := Rect2(q.end.x - 74, q.position.y + 4, 66, q.size.y - 8); var live: bool = h.set_.logic; h.say(tune().LIST[k][1], Vector2(q.position.x + 12, q.get_center().y), 23, navy if live else Color("8b97a8"), -1); h.draw_rect(w, Color("b9c4d2") if not live else (Color("2f9e52") if yes else h.RED)); h.say("ON" if yes else "OFF", w.get_center(), 24, h.WHITE); continue
+			var yes: bool = tune().v[k] > 0.5; var w := Rect2(q.end.x - 74, q.position.y + 4, 66, q.size.y - 8); var live: bool = h.set_.get(whole(), false); h.say(tune().LIST[k][1], Vector2(q.position.x + 12, q.get_center().y), 23, navy if live else Color("8b97a8"), -1); h.draw_rect(w, Color("b9c4d2") if not live else (Color("2f9e52") if yes else h.RED)); h.say("ON" if yes else "OFF", w.get_center(), 24, h.WHITE); continue
 		var y := q.position.y + q.size.y * 0.27; var t := track(q); h.say("POINT OF VIEW" if k == "view" else tune().LIST[k][1], Vector2(q.position.x + 12, y), 21, navy, -1)
 		for s in 2: var c := Rect2(q.position.x + 6 if s == 0 else q.end.x - 44, t.position.y, 38, t.size.y); h.draw_rect(c, h.BLUE); h.say(("<" if s == 0 else ">") if k == "view" else ("-" if s == 0 else "+"), c.get_center(), 26, h.WHITE)
 		if k == "view": h.draw_rect(t, navy); h.say(tune().VIEWS[h.play.view], t.get_center(), 25, h.YELLOW); continue
@@ -146,7 +147,7 @@ func draw(dt: float) -> void:
 		h.say(("ON" if x > 0.5 else "OFF") if l[5] == 1.0 and l[3] == 1.0 else String.num(x, 2), Vector2(q.end.x - 12, y), 24, navy if std else h.RED, 1)
 		h.draw_rect(Rect2(t.position.x + 12, mid - 3, t.size.x - 24, 6), Color("9fb0c6")); h.draw_rect(Rect2(t.position.x + 11 + z * (t.size.x - 24), mid - 9, 2, 18), navy); h.draw_circle(Vector2(t.position.x + 12 + u * (t.size.x - 24), mid), 12, navy); h.draw_circle(Vector2(t.position.x + 12 + u * (t.size.x - 24), mid), 9, h.RED if not std else h.YELLOW)
 	for i in 3: var q := foot(i); h.draw_rect(q, navy if i > 0 or not h.play.paused else h.RED); h.say([("GO ON" if h.play.paused else "FREEZE"), "HIDE", "CLOSE"][i], q.get_center(), 26, h.WHITE)
-	if switches() and said_t <= 0.0: # what both teams are up to
+	if switches() and whole() == "logic" and said_t <= 0.0: # what both teams are up to
 		for t in 2: var w := Rect2(22, 92 + t * 42, 470, 36); h.draw_rect(w.grow(3), navy); h.draw_rect(w, h.WHITE); h.draw_rect(Rect2(w.position, Vector2(78, 36)), [h.BLUE, h.RED][t]); h.say(["BLUE", "RED"][t], w.position + Vector2(39, 18), 24, h.WHITE); h.say(h.play.r.plan(t).to_upper(), w.position + Vector2(92, 18), 23, navy, -1)
 	if said_t > 0.0: # in lines, over the picture
 		var lines := []; var line := ""

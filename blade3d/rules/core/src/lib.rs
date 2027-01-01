@@ -22,4 +22,6 @@ pub mod cage;
 pub mod bump;
 pub mod cloth;
 pub mod party;
+pub mod parade;
+pub mod duel;
 pub mod roster;

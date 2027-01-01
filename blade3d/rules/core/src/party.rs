@@ -6,16 +6,22 @@ pub const PLAIN: u8 = 0; /// on one knee, the fist; all of them at the glass; al
 pub const KNEE: u8 = 1; pub const HUG: u8 = 2; pub const BENCH: u8 = 3; pub const GLASS: u8 = 4; /// the showy ones: riding the stick, back into its sheath, bow and arrow
 pub const RIDE: u8 = 5; pub const SHEATH: u8 = 6; pub const BOW: u8 = 7; /// louder!; to the man who gave it to him; flat out down the ice, only for the last goal of an overtime
 pub const EAR: u8 = 8; pub const POINT: u8 = 9; pub const BELLY: u8 = 10;
-pub const NAMES: [&str; 11] = ["BOTH ARMS UP", "ON ONE KNEE", "HUG AT THE GLASS", "GLOVES ALONG THE BENCH", "INTO THE GLASS", "RIDING THE STICK", "STICK IN THE SHEATH", "BOW AND ARROW", "HAND TO THE EAR", "POINT TO THE PASSER", "BELLY SLIDE"];
+/// everybody his own (`Game::cheers`): the stick raised to the stands; one knee up, the fist drawn down; the arm like a windmill
+pub const SALUTE: u8 = 11; pub const PUMP: u8 = 12; pub const MILL: u8 = 13;
+/// whose is which: by team, line and place (both defenders, left wing, centre, right wing)
+const OWN: [[[u8; 5]; 2]; 2] = [[[SALUTE, POINT, PUMP, KNEE, MILL], [HUG, GLASS, EAR, RIDE, BENCH]], [[PUMP, SALUTE, GLASS, MILL, KNEE], [POINT, HUG, SHEATH, PUMP, BOW]]];
+pub fn own(team: u8, place: u8, line: u8) -> u8 { OWN[team as usize & 1][line as usize & 1][(place.clamp(1, 5) - 1) as usize] }
+pub const NAMES: [&str; 14] = ["BOTH ARMS UP", "ON ONE KNEE", "HUG AT THE GLASS", "GLOVES ALONG THE BENCH", "INTO THE GLASS", "RIDING THE STICK", "STICK IN THE SHEATH", "BOW AND ARROW", "HAND TO THE EAR", "POINT TO THE PASSER", "BELLY SLIDE", "STICK TO THE STANDS", "FIST PUMP", "WINDMILL"];
 /// how long the clock stands for each
-const LONG: [u16; 11] = [250, 280, 300, 400, 290, 310, 270, 280, 320, 300, 330];
+const LONG: [u16; 14] = [250, 280, 300, 400, 290, 310, 270, 280, 320, 300, 330, 300, 280, 285];
 // what one man does (`kind` of Act::Joy): 0 both arms, 1 one arm, 2 waves his stick, then these
-pub const K_KNEE: u8 = 3; pub const K_HUG: u8 = 4; pub const K_BUMP: u8 = 5; pub const K_LEAP: u8 = 6; pub const K_RIDE: u8 = 7; pub const K_SHEATH: u8 = 8; pub const K_BOW: u8 = 9; pub const K_EAR: u8 = 10; pub const K_POINT: u8 = 11; pub const K_BELLY: u8 = 12;
-pub fn lasts(kind: u8) -> u16 { match kind { K_KNEE => 150, K_HUG => 170, K_BUMP => 150, K_LEAP => 44, K_RIDE => 170, K_SHEATH => 130, K_BOW => 130, K_EAR => 170, K_POINT => 70, K_BELLY => 170, _ => 170 } }
+pub const K_KNEE: u8 = 3; pub const K_HUG: u8 = 4; pub const K_BUMP: u8 = 5; pub const K_LEAP: u8 = 6; pub const K_RIDE: u8 = 7; pub const K_SHEATH: u8 = 8; pub const K_BOW: u8 = 9; pub const K_EAR: u8 = 10; pub const K_POINT: u8 = 11; pub const K_BELLY: u8 = 12; pub const K_SALUTE: u8 = 13; pub const K_PUMP: u8 = 14; pub const K_MILL: u8 = 15;
+pub fn lasts(kind: u8) -> u16 { match kind { K_KNEE => 150, K_HUG => 170, K_BUMP => 150, K_LEAP => 44, K_RIDE => 170, K_SHEATH => 130, K_BOW => 130, K_EAR => 170, K_POINT => 70, K_BELLY => 170, K_SALUTE => 160, K_PUMP => 120, K_MILL => 130, _ => 170 } }
 /// arms round each other
 pub fn close(m: &Skater) -> bool { m.act == Act::Joy && m.kind == K_HUG }
 #[derive(Clone, Copy, Debug)]
-pub struct Party { pub what: u8, pub by: usize, pub help: Option<usize>, pub t: u16, pub at: V2, pub team: u8 }
+pub struct Party { pub what: u8, pub by: usize, pub help: Option<usize>, pub t: u16, pub at: V2, pub team: u8, /// so big that they come flying in
+    pub big: bool }
 impl Game {
     /// which one it is this time
     pub(crate) fn celebrate(&mut self, t: usize) {
@@ -25,15 +31,25 @@ impl Game {
         let what = if self.time.sudden { BELLY } else if a < if big { 0.70 } else { 0.05 } { [RIDE, SHEATH, BOW][(r * 3.0) as usize % 3] } else {
             // the everyday ones first
             let w = [(PLAIN, 0.16), (HUG, 0.27), (BENCH, if near { 0.22 } else { 0.0 }), (POINT, if help.is_some() { 0.24 } else { 0.0 }), (KNEE, 0.11), (GLASS, 0.09), (EAR, 0.08)]; let mut x = r * w.iter().map(|q| q.1).sum::<f32>(); w.iter().find(|q| { x -= q.1; x < 0.0 }).map_or(HUG, |q| q.0) };
-        self.revel_as(what, by, help);
+        let what = if self.cheers && what != BELLY && three != 3 && self.dice.next() < 0.75 { let m = &self.men[by]; match own(m.team, m.own, m.line) { BENCH if !near => HUG, k => k } } else { what };
+        self.revel_as(what, by, help); if self.cheers && (big || self.time.sudden) && let Some(q) = self.party.as_mut() { q.big = true; }
+    }
+    /// back from the pictures: they are at their bench already, one behind the other, a glove for everybody
+    pub fn taps(&mut self) {
+        self.party = None; let Some(q) = self.time.goals.last().copied() else { return; }; let t = q.team; let fit = |m: &Skater| m.team == t && m.role != 0 && !m.outside() && !m.banned && m.act != Act::Boxed; let Some(by) = self.men.iter().position(|m| fit(m) && (m.own, m.line) == q.by).or_else(|| self.men.iter().position(fit)) else { return; }; let s = self.way(t); let (a, b) = bench(t); let from = if s > 0.0 { b + 1.2 } else { a - 1.2 }; let face = if s > 0.0 { PI } else { 0.0 }; let mut n = 0;
+        let l: Vec<usize> = std::iter::once(by).chain((0..self.men.len()).filter(|k| *k != by && self.men[*k].team == t && self.men[*k].role != 0 && !self.men[*k].outside() && !self.men[*k].banned && self.men[*k].act != Act::Boxed)).collect();
+        for k in l { let m = &mut self.men[k]; if !m.standing() { m.go(Act::Free); } m.p = v2(from + s * 1.75 * n as f32, -(WIDE - 0.95) + 0.10 * n as f32); m.v = v2(-s * 4.4, 0.0); m.face = face; m.drive = face; m.turning = 0.0; m.was = (m.p, m.face); m.wind = 0; m.hand = false; m.wobble = false; m.kind = 0; m.pad = Pad::default(); m.go(Act::Joy); m.t = 20; n += 1; }
+        // the others wait in their own half
+        let w = self.way(1 - t); n = 0; for m in self.men.iter_mut().filter(|m| m.team != t && m.role != 0 && !m.outside() && !m.banned && m.act != Act::Boxed) { if !m.standing() { m.go(Act::Free); } m.p = v2(-w * (3.0 + 1.4 * n as f32), 3.0 - 1.1 * n as f32); m.v = v2(0.0, 0.0); m.face = V2::angle(v2(w, 0.3)); m.drive = m.face; m.turning = 0.0; m.was = (m.p, m.face); m.wind = 0; n += 1; }
+        self.party = Some(Party { what: BENCH, by, help: None, t: 0, at: self.men[by].p, team: t, big: false }); self.pause = 49 + 235;
     }
     /// a goal for this team, for the tests
     pub fn goal_now(&mut self, t: usize) { let s = self.way(t as u8); self.goal(if s > 0.0 { 1 } else { -1 }); }
     /// this one, by him
     pub fn revel_as(&mut self, what: u8, by: usize, help: Option<usize>) {
         let m = &self.men[by]; let s = m.attack(); let e = if m.p.y.abs() < 0.3 { if self.dice.next() < 0.5 { 1.0 } else { -1.0 } } else { m.p.y.signum() }; let what = if what == POINT && help.is_none() { HUG } else { what };
-        let at = match what { HUG => v2(s * (GOAL - 6.5), e * (WIDE - 0.74)), GLASS => v2(s * (GOAL - 7.5), e * (WIDE - 0.5)), EAR => v2(s * (GOAL - 5.0), e * (WIDE - 2.3)), KNEE | SHEATH | BOW => v2(s * (GOAL - 11.0), e * 5.5), RIDE => v2(s * (GOAL - 9.0), e * 3.5), BELLY => v2(s * 6.0, e * 2.0), _ => m.p };
-        self.party = Some(Party { what, by, help, t: 0, at, team: m.team }); self.pause = LONG[what as usize]; let m = &mut self.men[by]; m.kind = if what == PLAIN { m.kind } else { 0 }; m.wind = 0; m.hand = false; m.go(Act::Joy); for m in self.men.iter_mut() { m.wind = 0; }
+        let at = match what { HUG => v2(s * (GOAL - 6.5), e * (WIDE - 0.74)), GLASS => v2(s * (GOAL - 7.5), e * (WIDE - 0.5)), EAR => v2(s * (GOAL - 5.0), e * (WIDE - 2.3)), KNEE | SHEATH | BOW => v2(s * (GOAL - 11.0), e * 5.5), RIDE => v2(s * (GOAL - 9.0), e * 3.5), PUMP | MILL => v2(s * (GOAL - 13.0), e * 4.5), SALUTE => v2(s * (GOAL - 12.0), e * (WIDE - 3.4)), BELLY => v2(s * 6.0, e * 2.0), _ => m.p };
+        self.party = Some(Party { what, by, help, t: 0, at, team: m.team, big: false }); self.pause = LONG[what as usize]; let m = &mut self.men[by]; m.kind = if what == PLAIN { m.kind } else { 0 }; m.wind = 0; m.hand = false; m.go(Act::Joy); for m in self.men.iter_mut() { m.wind = 0; }
     }
     /// on his way there with his arms up; how far it still is
     fn head(&mut self, i: usize, to: V2, fast: f32) -> f32 {
@@ -52,7 +68,8 @@ impl Game {
         // each to the place that lies on his way
         let n = l.len() + skip.is_some() as usize; let wide = if open.is_some() { 2.7 } else { 4.6 }; let mut place: Vec<f32> = (0..n).map(|k| base + if n < 2 { 0.0 } else { wide * (k as f32 / (n - 1) as f32 - 0.5) }).collect(); if let Some(q) = skip { let a = (self.men[q].p - c).angle(); let k = (0..n).min_by(|x, y| wrap(place[*x] - a).abs().total_cmp(&wrap(place[*y] - a).abs())).unwrap(); place.remove(k); }
         l.sort_by(|x, y| wrap((self.men[*x].p - c).angle() - base).total_cmp(&wrap((self.men[*y].p - c).angle() - base)));
-        for (k, a) in l.into_iter().zip(place) { let to = c + V2::turned(a) * 0.80; let gap = (to - self.men[k].p).len(); if close(&self.men[k]) && gap < 0.8 { let v = (to - self.men[k].p) * 3.0; self.men[k].v = self.men[k].v.mix(v, 0.15); self.coast(k, 1.0); self.look(k, c, 0.12); if self.men[k].t > 120 { self.men[k].t = 60; } } else if { let lead = self.men[by].v * 0.36; self.head(k, to + lead, 9.0) < 9.0 && gap < 0.66 } { let m = &mut self.men[k]; if m.act == Act::Joy { m.kind = K_HUG; m.t = 0; } } }
+        let big = self.party.is_some_and(|q| q.big); let mut flying = self.men.iter().filter(|m| m.act == Act::Joy && m.kind == K_LEAP && m.team == team).count();
+        for (k, a) in l.into_iter().zip(place) { if big && k != by { let m = &mut self.men[k]; let d = c - m.p; if m.act == Act::Joy && m.kind == K_LEAP && m.t < 30 { m.v = m.v.mix(d.unit() * 2.0, 0.05); continue; } if flying < 1 && m.act == Act::Joy && m.kind == 0 && (1.3..2.1).contains(&d.len()) && m.v.dot(d.unit()) > 2.6 { flying += 1; m.kind = K_LEAP; m.go(Act::Joy); self.say(Tell::Push, 2.0, k); continue; } } let to = c + V2::turned(a) * 0.80; let gap = (to - self.men[k].p).len(); if close(&self.men[k]) && gap < 0.8 { let v = (to - self.men[k].p) * 3.0; self.men[k].v = self.men[k].v.mix(v, 0.15); self.coast(k, 1.0); self.look(k, c, 0.12); if self.men[k].t > 120 { self.men[k].t = 60; } } else if { let lead = self.men[by].v * 0.36; self.head(k, to + lead, 9.0) < 9.0 && gap < 0.66 } { let m = &mut self.men[k]; if m.act == Act::Joy { m.kind = K_HUG; m.t = 0; } } }
     }
     /// they come along behind him, not too close yet
     fn trail(&mut self, by: usize, skip: Option<usize>) {
@@ -80,7 +97,7 @@ impl Game {
     pub(crate) fn revel(&mut self) {
         let Some(mut q) = self.party else { return; }; q.t += 1; let t = q.t; let i = q.by; let s = self.men[i].attack(); let team = q.team;
         if self.pause <= 48 { for m in self.men.iter_mut().filter(|m| m.team == team && m.role != 0 && m.act == Act::Joy) { m.wind = 0; match m.kind { K_BELLY => m.go(Act::Rise { back: false }), // whoever is in the middle of it brings it to its end
-            K_KNEE | K_RIDE | K_SHEATH | K_BOW | K_LEAP => { let l = lasts(m.kind) - if m.kind == K_LEAP { 14 } else { 24 }; if m.t < 12 && m.kind != K_LEAP { m.go(Act::Free); } else if m.kind != K_LEAP || m.t > 27 { m.t = m.t.max(l); } } _ => { m.hand = false; m.go(Act::Free); } } } self.party = None; return; }
+            K_KNEE | K_RIDE | K_SHEATH | K_BOW | K_LEAP | K_SALUTE | K_PUMP | K_MILL => { let l = lasts(m.kind) - if m.kind == K_LEAP { 14 } else { 24 }; if m.t < 12 && m.kind != K_LEAP { m.go(Act::Free); } else if m.kind != K_LEAP || m.t > 27 { m.t = m.t.max(l); } } _ => { m.hand = false; m.go(Act::Free); } } } self.party = None; return; }
         for m in self.men.iter_mut().filter(|m| m.team == team && m.role != 0) { m.pad.stick = v2(0.0, 0.0); if m.act == Act::Free && !m.banned { m.kind = 0; m.go(Act::Joy); } }
         // round whoever of his own is only just getting up
         for k in 0..self.men.len() { let o = &self.men[k]; if k == i || o.team != team || o.standing() || o.outside() { continue; } let at = o.p; for (j, m) in self.men.iter_mut().enumerate() { if j == k || m.team != team || m.role == 0 || !m.standing() || m.outside() { continue; } let d = at - m.p; let l = d.len(); if (0.05..2.3).contains(&l) { let n = d * (1.0 / l); let to = m.v.dot(n); if to > 0.0 { let a = n.left(); m.v += n * (-to * 0.25) + a * (if a.dot(m.v) < 0.0 { -to } else { to } * 0.10); } } } }
@@ -96,6 +113,8 @@ impl Game {
             GLASS => { let (d, inw) = wall(self.men[i].p); if self.men[i].wind == 0 { self.head(i, v2(q.at.x, q.at.y + e), 9.5); if d < 1.75 && self.men[i].v.dot(-inw) > 3.0 || t > 170 { self.men[i].wind = 1; let m = &mut self.men[i]; begin(m, K_LEAP); self.say(Tell::Push, 2.0, i); } }
                 else if self.men[i].kind == K_LEAP { self.coast(i, 0.995); if self.men[i].t == 15 { let v = self.men[i].v; self.men[i].v = v * 0.25; self.say(Tell::Against, 11.0, i); } } else { self.coast(i, 0.93); if self.mates_near(i, 1.25) { self.embrace(i); } else if !close(&self.men[i]) { let p = self.men[i].p; self.look(i, p - inw, 0.10); } } if t > 105 { self.gather(i, Some(inw), None); } else if t > 24 { self.trail(i, None); } }
             RIDE | SHEATH | BOW => { let k = match q.what { RIDE => K_RIDE, SHEATH => K_SHEATH, _ => K_BOW }; if t < 34 { self.head(i, q.at, 7.5); if t == 33 { let m = &mut self.men[i]; begin(m, k); if q.what == BOW { m.v = m.v * 0.8; } } } else if self.men[i].kind == k { if q.what == RIDE { let m = &mut self.men[i]; if m.v.len() < 4.5 { m.v = V2::turned(m.face) * 4.5; } let a = 0.012 * (m.t as f32 * 0.05).sin() - e * s * 0.006; m.v = { let (sn, c) = a.sin_cos(); v2(m.v.x * c - m.v.y * sn, m.v.x * sn + m.v.y * c) }; m.face = wrap(m.face + a); m.drive = m.face; } else { self.coast(i, 0.985); } } else { self.coast(i, 0.97); if self.mates_near(i, 1.25) { self.embrace(i); } } if t > if q.what == RIDE { 160 } else { 135 } { self.enough(i); self.gather(i, None, None); } else if t > 40 { self.trail(i, None); } }
+            PUMP | MILL => { let k = if q.what == PUMP { K_PUMP } else { K_MILL }; if t < 30 { self.head(i, q.at, 8.5); if t == 29 { let m = &mut self.men[i]; if m.v.len() < 5.0 { m.v = V2::turned(m.face) * 5.0; } begin(m, k); } } else if self.men[i].kind == k { let (d, inw) = wall(self.men[i].p); let m = &mut self.men[i]; let v = m.v.len().max(3.6); let u = (V2::turned(m.face) + inw * (0.05 * (1.0 - d / 5.0).max(0.0)) + v2(-s * 0.016, 0.0)).unit(); let a = wrap(u.angle() - m.face); m.face = wrap(m.face + a.clamp(-0.05, 0.05)); m.drive = m.face; m.v = V2::turned(m.face) * v; } else { self.coast(i, 0.97); if self.mates_near(i, 1.25) { self.embrace(i); } } if t > 140 { self.enough(i); self.gather(i, None, None); } else if t > 20 { self.trail(i, None); } }
+            SALUTE => { if self.men[i].wind == 0 { if self.head(i, q.at, 8.5) < 1.6 || t > 130 { let m = &mut self.men[i]; m.wind = 1; begin(m, K_SALUTE); } } else if self.men[i].kind == K_SALUTE { self.coast(i, 0.955); let p = self.men[i].p; self.look(i, p + v2(-s * 0.2, e), 0.09); } else { self.coast(i, 0.97); if self.mates_near(i, 1.25) { self.embrace(i); } } if t > 165 { self.enough(i); self.gather(i, None, None); } else if t > 50 { self.trail(i, None); } }
             EAR => { if self.men[i].wind == 0 { if self.head(i, q.at, 8.5) < 1.6 || t > 150 { let m = &mut self.men[i]; m.wind = 1; begin(m, K_EAR); let left = V2::turned(if s > 0.0 { PI } else { 0.0 }).left().y * e > 0.0; m.hand = left == m.card.right; } } else if self.men[i].kind == K_EAR { let m = &mut self.men[i]; let want = v2(-s * 4.4, ((WIDE - 1.9) * e - m.p.y) * 1.2); m.v = m.v.mix(want, 0.06); let a = wrap(m.v.angle() - m.face); m.face = wrap(m.face + a.clamp(-0.08, 0.08)); m.drive = m.face; m.push = 0.0; } else { self.coast(i, 0.97); if self.mates_near(i, 1.25) { self.embrace(i); } } if t > 170 { self.enough(i); self.gather(i, None, None); } else if t > 50 { self.trail(i, None); } }
             POINT => { let k = q.help.filter(|k| self.men[*k].standing()); let Some(k) = k else { self.party = Some(Party { what: HUG, at: v2(s * (GOAL - 6.5), e * (WIDE - 0.74)), ..q }); return; }; let (a, b) = (self.men[i].p, self.men[k].p); let l = (a - b).len();
                 if t < 48 { self.coast(i, 0.97); self.look(i, b, 0.14); self.look(k, a, 0.10); self.coast(k, 0.98); if t == 8 { let m = &mut self.men[i]; begin(m, K_POINT); } }

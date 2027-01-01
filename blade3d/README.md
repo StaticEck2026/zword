@@ -72,6 +72,24 @@ They were tuned to habits measured in the classic, two computers against each ot
 
 `rules/core/tests/puck.rs` checks that it gains no more than a trace of energy from nothing (0.4 J per kg at most), stays inside the boards and the net, and comes to lie flat; `touches.rs` counts what happens to it in whole matches.
 
+## The evening (0.26)
+
+The menu (THE MATCH, PRESENTATION) chooses between NEW and CLASSIC; CLASSIC is what 0.25 showed. In the debug mode (page EXTRAS) each of the nine parts has a switch of its own.
+
+| | |
+|---|---|
+| arena sound (`app/gala.gd`, `noises2.py`) | the hall gets louder the nearer the puck comes to a goal; chants, organ and stamping go with the play; a horn and a song of their own for the home side; your own skates; every sound comes from where it happens |
+| replays (`rules/src/film.rs`) | the last nine seconds are kept bone by bone. A goal is shown again in slow motion from two or three of six places: sky camera, behind the net, in the net, the corner, beside the scorer, from above. Any button ends it |
+| television (`app/tv.gd`) | score with shots, power play and the marks of a shoot-out; cards for goals, penalties and periods; numbers now and then before a face-off |
+| celebrations (`party.rs`) | everybody has his own; the mates come in one after the other; afterwards glove against glove along the bench |
+| before the match (`parade.rs`) | the hall goes dark, four spotlights and smoke at the gate, the home side comes out one by one and lines up |
+| living ice (`app/scars.gd`) | every cut of a skate and every heap of snow stays where it was made till the ice machine comes |
+| cloth, breath, visors | jerseys ripple with the speed, breath in the cold near the camera, visors catch the lamps |
+| level after three periods (`duel.rs`) | five minutes more, then a shoot-out: three each, then pair by pair; or until somebody scores; or a draw. SHOOT-OUT NOW is in the menu |
+| on a tablet | different short buzzes for hits, posts, shots, saves and goals; a softer stick, a larger reach for the buttons |
+
+`tests/show.rs` and `tests/party.rs` look after the rules of it, parts `w` and `x` of `app/try.gd` after all of it on the screen.
+
 ## What the players think (0.25)
 
 The menu (THE MATCH, PLAYER LOGIC) chooses between NEW and CLASSIC. CLASSIC is the play of 0.24, number for number: `cargo run --release --example same` prints

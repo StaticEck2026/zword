@@ -204,3 +204,11 @@ func show_men(eye: Vector3) -> void:
 			for o in [m.low, m.body]: o.material_override = dress(t, n, o == m.low, m.kind); o.material_override.set_shader_parameter("bulk", z.y); tag(o.material_override, t, rules.role(i), m.line)
 		if l != m.level: m.level = l; m.body.mesh = handed(m.set, l, rules.right(i)); put_pane(m.pane, m.set[l], m.bones); RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
 	cleared = clear > 0.0
+# jerseys move in the wind of their own going, visors catch the lamps; only who is near enough to be seen so
+var winds := []
+func live(on: bool, dt: float, eye: Vector3) -> void:
+	if winds.size() != men.size() + 1: winds = []; for i in men.size() + 1: winds.append([0.0, randf() * 9.0, -1.0])
+	if pane_ != null: pane_.set_shader_parameter("glint", 1.0 if on else 0.0)
+	for i in men.size() + (0 if official.is_empty() else 1):
+		var m: Dictionary = men[i] if i < men.size() else official; var w: Array = winds[i]; var v: float = clampf(rules.velocity(i).length() / 9.5, 0.0, 1.15) if on and (m.node.position - eye).length() < 24.0 else 0.0; w[0] = lerpf(w[0], v, 1.0 - exp(-dt * 6.0)); w[1] = fmod(w[1] + dt * (6.0 + 17.0 * w[0]), TAU * 100.0); var x: float = w[0] if w[0] > 0.04 else 0.0
+		if x > 0.0 or w[2] != 0.0: w[2] = x; m.body.material_override.set_shader_parameter("wind", x); m.body.material_override.set_shader_parameter("beat", w[1])

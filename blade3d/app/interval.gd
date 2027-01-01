@@ -109,11 +109,21 @@ func show_all(yes: bool) -> void:
 	if yes: hum.play()
 	else: hum.stop()
 
+# before the match: only the gate, 0 shut to 1 wide open; less than nought puts the boards back
+var gated := false
+func gate(open: float) -> void:
+	if on: return
+	if gated != (open >= 0.0):
+		gated = open >= 0.0; visible = gated; body.visible = not gated; low.visible = not gated
+		for m in main.mats.values(): if m.shader.resource_path.get_file() in ["solid.gdshader", "glass.gdshader"]: m.set_shader_parameter("door", gated)
+		play.leds.door(gated); for k in leaves: k.find_children("*", "MeshInstance3D", true, false).map(func(x): if x.material_override.shader.resource_path.ends_with("solid.gdshader"): x.material_override.set_shader_parameter("door", false))
+	leaves[0].rotation.y = 1.75 * maxf(open, 0.0); leaves[1].rotation.y = -1.75 * maxf(open, 0.0)
 func begin() -> void:
+	gate(-1.0)
 	on = true; shot = 0; t = 0.0; all = 0.0; s = 0.0; swept = 0.0; tune = 3.0; wet.fill(Color.BLACK); film.update(wet); show_all(true); put(0.0); view(0.0)
 func end() -> void:
 	if not on: return
-	on = false; show_all(false); wet.fill(Color.BLACK); film.update(wet); main.material("ice").set_shader_parameter("now", 1.0)
+	on = false; show_all(false); play.scars.clean(); wet.fill(Color.BLACK); film.update(wet); main.material("ice").set_shader_parameter("now", 1.0)
 	for i in play.TRACKS: play.tracks.set_instance_color(i, Color(0, 0, 0, 0))
 # the water: when it was laid, in the red of a small picture of the rink
 func lay(from: float, to: float) -> void:

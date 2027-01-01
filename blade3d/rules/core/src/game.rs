@@ -78,7 +78,8 @@ pub enum Tell { Puck(Touch), Shot, Slap, Pass, Flip, Pick, Check, Bump, Fall, Sp
     Goalpost(i8), Frame(i8), /// an edge lets go; a stick breaks
     Slip, Snap, /// a man against the boards or the glass; two sticks knock together
     Against, Clack, /// the goalkeeper comes off for a sixth skater
-    Pulled }
+    Pulled, /// the shoot-out: who is next (his team); in or not
+    Next, Tried }
 #[derive(Clone)]
 pub struct Game {
     pub men: Vec<Skater>, pub puck: Puck, pub puck_was: V3, pub turn_was: M3, /// what of each man the puck can run into, seen from him, as the picture shows him; empty: as he stands
@@ -116,6 +117,8 @@ pub struct Game {
     pub wear: crate::wear::Wear,
     /// how they think (mind.rs): one bit for each thing, 0 is the old way
     pub wits: u16, pub minds: Vec<crate::mind::Mind>, pub plans: [crate::mind::Plan; 2], pub(crate) bank: crate::mind::Bank, pub(crate) aims: Vec<V2>, pub(crate) way_to: Vec<V2>, pub(crate) seen: (Option<usize>, Option<usize>, u32), pub(crate) team_had: u8, pub scrum: Option<crate::battle::Scrum>,
+    /// the home team comes out (parade.rs); everybody has his own way of celebrating (party.rs)
+    pub parade: Option<crate::parade::Parade>, pub cheers: bool,
 }
 /// faster than this nobody takes it on his stick: it comes off it
 pub const HARD: f32 = 24.0;
@@ -155,7 +158,7 @@ impl Game {
         } let both = n > 0 && m > 0; Game::with(men, both)
     }
     fn with(men: Vec<Skater>, full: bool) -> Game {
-        let mut g = Game { wits: crate::mind::usual(), minds: vec![], plans: Default::default(), bank: crate::mind::RESTED, aims: vec![], way_to: vec![], seen: (None, None, 0), team_had: 0, scrum: None, rods: vec![], lay: vec![], knock_rest: 0, cage: Default::default(), pegs: 1.0, weight: 1.0, slips: 1.0, brittle: 1.0, fix: 0, hands_on: false, keys: 0, pulls: false, round: 0.0, wear: Default::default(), play: None, dolls: false, men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), turn_was: M3::default(), limbs: vec![], holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, lofted: 0, party: None, saves: [0, 0], mood: 0, time: Time::default(), law: Law::default(), official: Skater::new(2, v2(0.0, 6.0), 0.0, REFEREE), seats: [[3, 0, 1, 2, 4, 5]; 2], walk: 0, carry: false, watch: false, eye: None };
+        let mut g = Game { parade: None, cheers: false, wits: crate::mind::usual(), minds: vec![], plans: Default::default(), bank: crate::mind::RESTED, aims: vec![], way_to: vec![], seen: (None, None, 0), team_had: 0, scrum: None, rods: vec![], lay: vec![], knock_rest: 0, cage: Default::default(), pegs: 1.0, weight: 1.0, slips: 1.0, brittle: 1.0, fix: 0, hands_on: false, keys: 0, pulls: false, round: 0.0, wear: Default::default(), play: None, dolls: false, men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), turn_was: M3::default(), limbs: vec![], holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, lofted: 0, party: None, saves: [0, 0], mood: 0, time: Time::default(), law: Law::default(), official: Skater::new(2, v2(0.0, 6.0), 0.0, REFEREE), seats: [[3, 0, 1, 2, 4, 5]; 2], walk: 0, carry: false, watch: false, eye: None };
         for m in g.men.iter_mut() { m.own = m.role; } g.official.role = 8; g.official.own = 8; g.drop_puck(); g
     }
     /// where a side attacks: 1 or -1
@@ -214,15 +217,15 @@ impl Game {
     pub fn step(&mut self, pad: Pad) {
         if self.play.is_some() { self.staged(); return; }
         let fresh = pad.held & !self.keys; self.keys = pad.held; self.tick += 1; self.puck_was = self.puck.p; self.turn_was = self.puck.turn;
-        for m in self.men.iter_mut() { m.was = (m.p, m.face); m.before = m.pad.held; m.pad = Pad::default(); } self.cages();
+        for m in self.men.iter_mut() { m.was = (m.p, m.face); m.before = m.pad.held; m.pad = Pad::default(); } self.cages(); if self.parade.is_some() { self.parading(fresh != 0); return; }
         if self.law.fight.is_some() { self.brawl(pad, self.watch); return; } self.referee(); if self.time.stage != Stage::Play { self.between(); return; }
         let you = self.you; self.men[you].pad = pad; if self.law.grudge.is_some() { self.tempers(); if self.law.fight.is_some() { return; } }
         let wits = self.wits != 0; if wits { self.plan(); }
         for i in 0..self.men.len() { if i != you { if self.men[i].role != 0 { self.men[i].pad = crate::bot::think(self, i); if wits { self.human(i); } } } else if wits && self.watch { self.human(i); } }
-        if self.pause > 0 { if self.astray().is_some() && self.pause <= 47 { self.fix += 1; if self.full && self.fix < 720 && !(self.fix > 100 && fresh != 0) { self.pause = 47; } else { self.peg(); } } self.pause -= 1; for i in 0..self.men.len() { self.men[i].pad.held = 0; if self.men[i].banned && !self.men[i].outside() { self.men[i].pad.stick = self.sent_off(i); } } if self.pause == 0 && self.full && self.law.solo.is_none() && !self.time.sudden && self.walk < if wits && self.keeper_comes() { 420 } else { 240 } && !(self.walk > 20 && fresh != 0) && !self.ready() { self.pause = 1; self.walk += 1; } if self.party.is_some_and(|q| q.t > 90) && fresh != 0 { self.pause = self.pause.min(49); } if wits { self.give_room(); } self.revel(); if self.coming() { self.skate_up(); } if self.pause == 0 { if self.time.sudden { self.time.sudden = false; self.finish(); return; } self.drop_puck(); self.say(Tell::Whistle, 1.0, 0); return; } }
+        if self.pause > 0 { if self.astray().is_some() && self.pause <= 47 { self.fix += 1; if self.full && self.fix < 720 && !(self.fix > 100 && fresh != 0) { self.pause = 47; } else { self.peg(); } } self.pause -= 1; for i in 0..self.men.len() { self.men[i].pad.held = 0; if self.men[i].banned && !self.men[i].outside() { self.men[i].pad.stick = self.sent_off(i); } } if self.pause == 0 && self.full && self.law.solo.is_none() && self.time.duel.is_none() && !self.time.sudden && self.walk < if wits && self.keeper_comes() { 420 } else { 240 } && !(self.walk > 20 && fresh != 0) && !self.ready() { self.pause = 1; self.walk += 1; } if self.party.is_some_and(|q| q.t > 90) && fresh != 0 { self.pause = self.pause.min(49); } if wits { self.give_room(); } self.revel(); if self.coming() { self.skate_up(); } if self.pause == 0 { if self.time.sudden { self.time.sudden = false; self.finish(); return; } if self.time.duel.is_some() { self.next_shot(); return; } self.drop_puck(); self.say(Tell::Whistle, 1.0, 0); return; } }
         if self.draw > 0 { self.facing(); for i in 0..self.men.len() { if self.men[i].role == 0 { crate::keeper::tend(self, i); } else { let m = &mut self.men[i]; m.t = m.t.saturating_add(1); m.v = v2(0.0, 0.0); m.breath = 1.0; } } if self.draw > 0 { return; } }
         if let Some(q) = self.law.solo { for i in 0..self.men.len() { if i != q.who { self.men[i].pad = Pad::default(); } } }
-        if self.pause == 0 && self.law.solo.is_none() && self.run_clock() { return; } self.shifts();
+        if self.pause == 0 && self.law.solo.is_none() && self.time.duel.is_none() && self.run_clock() { return; } self.shifts();
         for i in 0..self.men.len() { if wits && self.walks_off(i) { continue; } if self.men[i].role == 0 { crate::keeper::tend(self, i); } else { self.buttons(i); self.skate(i); } } let locked = wits && self.battles();
         self.scratch(); self.edges(); self.bare_hands(); self.rattle(); self.meet(); if !locked { self.puck_moves(); self.sticks(); } self.dives(); self.high_puck(); self.judge();
     }
@@ -454,7 +457,7 @@ impl Game {
         self.struck(Struck { kind: Touch::Blade, who: i, hard: hard * 0.5, was: self.puck.v }); true
     }
     pub(crate) fn goal(&mut self, s: i8) {
-        if self.pause > 0 || self.cage[(s > 0) as usize].off { return; } self.spot = v2(0.0, 0.0); let t = if s as f32 * self.way(0) > 0.0 { 0 } else { 1 }; self.score[t] += 1; let more = self.let_out(t); self.log_goal(t, more); self.pause = 200; self.walk = 0; self.aim = None; self.say(Tell::Goal(s), t as f32, self.last);
+        if self.pause > 0 || self.cage[(s > 0) as usize].off { return; } if self.time.duel.is_some() { self.say(Tell::Goal(s), -1.0, self.last); self.duel_shot(true); return; } self.spot = v2(0.0, 0.0); let t = if s as f32 * self.way(0) > 0.0 { 0 } else { 1 }; self.score[t] += 1; let more = self.let_out(t); self.log_goal(t, more); self.pause = 200; self.walk = 0; self.aim = None; self.say(Tell::Goal(s), t as f32, self.last);
         for m in self.men.iter_mut() { if m.team == t as u8 && m.standing() && m.role != 0 { m.go(Act::Joy); } }
         self.cheer(t); self.celebrate(t);
     }
