@@ -11,7 +11,7 @@ pub const SALUTE: u8 = 11; pub const PUMP: u8 = 12; pub const MILL: u8 = 13;
 /// whose is which: by team, line and place (both defenders, left wing, centre, right wing)
 const OWN: [[[u8; 5]; 2]; 2] = [[[SALUTE, POINT, PUMP, KNEE, MILL], [HUG, GLASS, EAR, RIDE, BENCH]], [[PUMP, SALUTE, GLASS, MILL, KNEE], [POINT, HUG, SHEATH, PUMP, BOW]]];
 pub fn own(team: u8, place: u8, line: u8) -> u8 { OWN[team as usize & 1][line as usize & 1][(place.clamp(1, 5) - 1) as usize] }
-pub const NAMES: [&str; 14] = ["BOTH ARMS UP", "ON ONE KNEE", "HUG AT THE GLASS", "GLOVES ALONG THE BENCH", "INTO THE GLASS", "RIDING THE STICK", "STICK IN THE SHEATH", "BOW AND ARROW", "HAND TO THE EAR", "POINT TO THE PASSER", "BELLY SLIDE", "STICK TO THE STANDS", "FIST PUMP", "WINDMILL"];
+pub const NAMES: [&str; 14] = ["BOTH ARMS UP", "ON ONE KNEE", "HUG AT THE GLASS", "GLOVES ALONG THE BENCH", "INTO THE GLASS", "ONE ARM UP, GLIDING", "WHO, ME?", "ON ONE KNEE, FIST", "ASKING THE CROWD", "POINT TO THE PASSER", "BELLY SLIDE", "SALUTE TO THE STANDS", "FIST PUMP", "ARMS UP, TURNING"];
 /// how long the clock stands for each
 const LONG: [u16; 14] = [250, 280, 300, 400, 290, 310, 270, 280, 320, 300, 330, 300, 280, 285];
 // what one man does (`kind` of Act::Joy): 0 both arms, 1 one arm, 2 waves his stick, then these

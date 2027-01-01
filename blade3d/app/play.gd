@@ -167,7 +167,7 @@ func begin() -> void:
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
 	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); tune.limp(); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
-	tune.nature(); tune.think(); r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); r.reel_switch(hud.set_.reel); boxing = []; fit()
+	tune.nature(); tune.think(); r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); boxing = []; fit()
 	focus = Vector2(-2, 0); lead = 0.0; scars.clean(); hud.tv.restart(); gala.restart(); if not gala.showing(): sound("whistle", -8.0)
 
 var pan_ := "Master"

@@ -55,8 +55,12 @@ pub fn cover(m: &Skater, x: f32, h: f32) -> Option<Part> {
     if h < low + pad && x < left + pad && x > -right - pad && (q > hole || h > 0.45) { return Some(Part::Pads); }
     let top = match kind { Some(Fly | Slide(_)) => mix(1.24, 1.06, r), Some(Body) => 1.36, _ => 1.24 }; if q < 0.29 + pad && h > 0.40 && h < top { return Some(Part::Body); } None
 }
+/// How much quicker and surer than usual, from the slider: (how long he takes to see it and how far he is out, how fast he moves, what slips
+/// through him besides). One is as he always was
+fn level(keen: f32) -> (f32, f32, f32) { (3f32.powf(1.0 - keen), 1.3f32.powf(keen - 1.0), 0.30 * (1.0 - keen).max(0.0)) }
 /// one tick of goalkeeping
 pub fn tend(g: &mut Game, i: usize) {
+    let (slow, fast, _) = level(g.keen);
     let s = g.men[i].attack(); let home = -s * GOAL; let puck = g.puck.flat(); let mine = g.holder == Some(i); let loose = g.holder.is_none(); let pace = match g.holder { Some(h) if h != i => g.men[h].v, None => g.puck.pace(), _ => v2(0.0, 0.0) }; let still = g.pause > 0 || g.draw > 0;
     { let m = &mut g.men[i]; m.t = m.t.saturating_add(1); m.rest = m.rest.saturating_sub(1); m.guard.age = m.guard.age.saturating_add(1); let over = match m.act { Act::Save(k) => m.t >= lasts(k) && !mine, Act::Pass => m.t >= 24, Act::Limber(_) => m.t >= 49, _ => false }; if over { m.act = Act::Free; m.t = 0; } if (g.tick + i as u64 * 9) % 24 == 0 { m.guard.lead = 0.06 + 0.10 * g.dice.next(); } }
     // somebody whips it round the goal: he cannot see it back there, he hears it, and he is late now and then
@@ -74,7 +78,7 @@ pub fn tend(g: &mut Game, i: usize) {
             let nerve = if g.law.solo.is_some() { 2.4 } else { 1.0 }; let quick = g.quick; let eyes = g.men.iter().enumerate().filter(|(k, o)| *k != i && *k != g.last && { let a = puck - at; let b = o.p - at; let t = b.dot(a) / a.dot(a).max(0.1); (0.1..0.9).contains(&t) && (b - a * t).len() < 0.5 }).count() as f32; let (a, b, c) = (g.dice.next(), g.dice.both() + g.dice.both(), g.dice.both() + g.dice.both()); let t = d / toward; let (y1, h1) = ((y + pace.y * t) * -s, g.puck.p.y + g.puck.v.y * t - 0.5 * GRAVITY * t * t); let best = g.men[i].card.sides[if h1 > 0.6 { 0 } else { 2 } + if y1 > 0.0 { 1 } else { 0 }]; 
             // the wrong way: he is still going to one side as it comes back to the other
             let wrong = { let l = V2::turned(g.men[i].face).left(); let w = g.men[i].v.dot(l); let x = (v2(home, y + pace.y * t) - at).dot(l); w.abs() > 1.4 && w * x < 0.0 }; let smart = g.has(crate::mind::KEEPERS); let gd = &mut g.men[i].guard; let k = (1.12 - 0.5 * (gd.good + best)) * nerve;
-            gd.seen = g.shot; gd.age = 0; gd.late = ((3.0 + 6.0 * a + if quick && smart { 1.0 } else if quick { 5.0 } else { 0.0 } + if wrong { 10.0 } else { 0.0 } + if smart { 6.5 * eyes.min(2.0) - 1.5 } else { 3.0 * eyes.min(2.0) }).max(1.0) * k) as u16; let wild = if quick && smart { 0.12 } else if quick { 0.16 } else if smart { 0.085 + 0.06 * eyes.min(2.0) } else { 0.11 } * k; gd.off = v2(b * wild, c * wild);
+            gd.seen = g.shot; gd.age = 0; gd.late = ((3.0 + 6.0 * a + if quick && smart { 1.0 } else if quick { 5.0 } else { 0.0 } + if wrong { 10.0 } else { 0.0 } + if smart { 6.5 * eyes.min(2.0) - 1.5 } else { 3.0 * eyes.min(2.0) }).max(1.0) * k * slow) as u16; let wild = if quick && smart { 0.12 } else if quick { 0.16 } else if smart { 0.085 + 0.06 * eyes.min(2.0) } else { 0.11 } * k; gd.off = v2(b * wild * slow, c * wild * slow);
         }
         let tt = ((d - kd - 0.25) / toward).max(0.0); let tg = d / toward; let fall = |t: f32| (g.puck.p.y + g.puck.v.y * t - 0.5 * GRAVITY * t * t).max(0.0); let (yg, hg) = (y + pace.y * tg, fall(tg)); let gd = &g.men[i].guard;
         if (calm || matches!(act, Act::Save(k) if low(k)) && g.men[i].t > 7) && yg.abs() < 1.15 && hg < 1.45 && tt < 0.75 && gd.age >= gd.late {
@@ -120,11 +124,11 @@ pub fn tend(g: &mut Game, i: usize) {
     if blocked > 0.0 { to.y += 0.20 * (g.tick as f32 * 0.045 + i as f32).sin().signum() * (1.0 - 0.3 * good); } if mine { to = v2(kd.clamp(0.9, 2.6), at.y.clamp(-1.4, 1.4)); }
     if g.draw > 0 { to = stand(d, y); } let mut to = v2(home + s * to.x, to.y); if after { to = puck; }
     let q = to - at; let near = d < 11.0 || other.is_some(); let good = 0.9 + 0.2 * m.guard.good;
-    let now = chance_now < 0.13 + 0.10 * m.guard.good;
+    let now = chance_now < (0.13 + 0.10 * m.guard.good) * fast;
     // too far to step: he drops and pushes himself across
     { let left = V2::turned(m.face).left(); let w = q.dot(left); if !still && !mine && (matches!(m.act, Act::Free) || matches!(m.act, Act::Save(Slide(e)) if (e as f32) * w < 0.0 && m.t > 16)) && w.abs() > 0.62 && now && d > 0.3 && (d < 7.0 || other.is_some()) && !after && !(smart && other.is_some_and(|p| (p.x - home) * s < 4.5) && w.abs() < 1.0) { m.guard.to = v2(0.0, 0.0); let e = w.signum(); m.act = Act::Save(Slide(e as i8)); m.t = 0; m.v = m.v * 0.5 + left * (e * 2.2); } }
     let (top, push) = match m.act { Act::Save(Slide(_)) => (4.3 * good, 22.0 * good), Act::Save(Fly | Spread | Paddle) => (2.2, 10.0), Act::Save(Post(_)) => (3.0, 20.0), Act::Free | Act::Hold => (if after || q.len() > 1.6 { 6.4 } else if near { (if smart && other.is_some() { 5.6 } else { 4.6 }) * good } else { 3.5 }, if near { 32.0 } else { 24.0 }), Act::Pass => (0.5, 10.0), Act::Save(Glove | Block | Body | Stick(_)) => (1.6, 9.0), _ => (0.0, 0.0) };
-    if top > 0.0 { let w = q * 6.5; let w = if w.len() > top { w.unit() * top } else { w }; let c = w - m.v; let l = c.len(); m.v = if l > push * TICK { m.v + c * (push * TICK / l) } else { w }; } else { let l = m.v.len(); if l > 0.0 { m.v = m.v * ((l - if matches!(m.act, Act::Save(Lunge(_) | Split(_))) { 11.0 } else { 7.5 } * TICK).max(0.0) / l); } }
+    let (top, push) = (top * fast, push * fast); if top > 0.0 { let w = q * 6.5; let w = if w.len() > top { w.unit() * top } else { w }; let c = w - m.v; let l = c.len(); m.v = if l > push * TICK { m.v + c * (push * TICK / l) } else { w }; } else { let l = m.v.len(); if l > 0.0 { m.v = m.v * ((l - if matches!(m.act, Act::Save(Lunge(_) | Split(_))) { 11.0 } else { 7.5 } * TICK).max(0.0) / l); } }
     m.p += m.v * TICK; if (m.p.x - home) * s < -0.25 { m.p.x = home - s * 0.25; m.v.x = 0.0; } let fwd = if s > 0.0 { 0.0 } else { std::f32::consts::PI }; let see = puck - m.p; let look = if mine || see.len() < 0.4 { 0.0 } else { wrap(see.angle() - fwd).clamp(-1.45, 1.45) }; let look = if d < 0.0 { look.clamp(-1.15, 1.15) } else { look }; let old = m.face;
     if !matches!(m.act, Act::Save(k) if !low(k)) { let want = fwd + look; let most = if matches!(m.act, Act::Save(Fly | Slide(_) | Spread | Paddle)) { 3.2 } else { 6.5 } * TICK; m.face += wrap(want - m.face).clamp(-most, most); } m.face = wrap(m.face); m.turning = mix(m.turning, wrap(m.face - old) / TICK, 0.25);
     let q = m.v.len(); m.push = (q / 3.0).min(1.0); if q > 0.3 { m.beat += (0.7 + 0.28 * q) * TICK; } m.back = false; m.drive = m.face;
@@ -134,18 +138,18 @@ pub fn tend(g: &mut Game, i: usize) {
         Act::Save(Split(e)) => { let t = m.guard.to; if e > 0 { (v2(t.x.clamp(0.6, 1.15), t.y.clamp(0.40, 0.85)), v2(-0.62, 0.62)) } else { (v2(0.62, 0.66), v2(t.x.clamp(-1.12, -0.6), t.y.clamp(0.40, 0.85))) } }
         Act::Save(Lunge(e)) => { let t = m.guard.to; if e > 0 { (v2(t.x.clamp(0.95, 1.50), t.y.clamp(0.14, 1.05)), v2(0.30, 0.42)) } else { (v2(-0.30, 0.42), v2(t.x.clamp(-1.46, -0.95), t.y.clamp(0.16, 1.05))) } }
         Act::Save(Paddle) => (v2(0.56, 0.36), v2(-0.40, 0.24)), Act::Save(Post(e)) => if e > 0 { (v2(0.40, 0.98), v2(-0.34, 0.42)) } else { (v2(0.36, 0.46), v2(-0.38, 0.92)) }, Act::Save(Kick(_)) => (v2(0.60, 0.55), v2(-0.56, 0.50)), Act::Save(Stack(e)) => (v2(0.62 * e as f32 + 0.1, 0.72), v2(-0.45, 0.40)), Act::Save(Dive) => (v2(0.16, 0.12), v2(-0.34, 0.14)), Act::Hold => (v2(0.15, 0.98), v2(-0.44, 0.66)), _ => (GLOVE, BLOCK) };
-    let gd = &mut m.guard; for (h, to, v) in [(&mut gd.glove, a, 6.0), (&mut gd.block, b, 5.6)] { let q = to - *h; let l = q.len(); let by = v * TICK * if matches!(m.act, Act::Save(_)) { 1.0 } else { 0.5 }; *h = if l <= by { to } else { *h + q * (by / l) }; }
+    let gd = &mut m.guard; for (h, to, v) in [(&mut gd.glove, a, 6.0), (&mut gd.block, b, 5.6)] { let q = to - *h; let l = q.len(); let by = v * fast * TICK * if matches!(m.act, Act::Save(_)) { 1.0 } else { 0.5 }; *h = if l <= by { to } else { *h + q * (by / l) }; }
 }
 /// a puck on somebody's stick runs into what he has spread out
 pub fn in_the_way(m: &Skater, at: V2) -> bool { if !matches!(m.act, Act::Save(_) | Act::Free) { return false; } let q = at - m.p; let f = V2::turned(m.face); let deep = if GOAL - m.p.x.abs() < 1.0 { -0.62 } else { -0.30 }; if q.len() < if matches!(m.act, Act::Save(_)) { 0.60 } else { 0.50 } { return true; } (deep..0.42).contains(&q.dot(f)) && cover(m, q.dot(f.left()), 0.02).is_some() }
 /// the puck passes from `was` to where it is now: does he stop it?
 pub fn stop(g: &mut Game, i: usize, was: V3) {
     if g.puck.netted != 0 || g.men[i].rest > 0 || g.men[i].guard.past == g.shot + 1 { return; } let m = &g.men[i]; let f = V2::turned(m.face); let l = f.left(); let q = |p: V3| { let d = v2(p.x, p.z) - m.p; (d.dot(f), d.dot(l), p.y) }; let (a, b) = (q(was), q(g.puck.p)); let pace = g.puck.v.len(); let front = 0.24;
-    if a.0 > front && b.0 <= front {
+    if a.0 > front && b.0 <= front { let (_, fast, slips) = level(g.keen);
         let k = (a.0 - front) / (a.0 - b.0); let (x, h) = (mix(a.1, b.1, k), mix(a.2, b.2, k)); if x.abs() > 1.6 { return; }
         let part = cover(m, x, h); // between the legs: open, but he closes them more often than not
-        let part = if part.is_none() && x.abs() < 0.08 && h < 0.46 && g.dice.next() < 0.46 { Some(Part::Pads) } else { part }; // not seen in time, it slips past an arm or a skate now and then; never through the middle of him
-        let blind = m.guard.age < m.guard.late; let leak = if g.law.solo.is_some() { if g.has(crate::mind::KEEPERS) { 0.24 } else { 0.15 } } else if g.has(crate::mind::KEEPERS) { 0.030 } else { 0.045 } + if blind && (x.abs() > 0.17 || h < 0.4) { if g.quick && !g.has(crate::mind::KEEPERS) { 0.26 } else { 0.13 } } else { 0.0 };
+        let part = if part.is_none() && x.abs() < 0.08 && h < 0.46 && g.dice.next() < (0.46 * fast * fast).min(0.95) { Some(Part::Pads) } else { part }; // not seen in time, it slips past an arm or a skate now and then; never through the middle of him
+        let blind = m.guard.age < m.guard.late; let leak = if g.law.solo.is_some() { if g.has(crate::mind::KEEPERS) { 0.24 } else { 0.15 } } else if g.has(crate::mind::KEEPERS) { 0.030 } else { 0.045 } + if blind && (x.abs() > 0.17 || h < 0.4) { if g.quick && !g.has(crate::mind::KEEPERS) { 0.26 } else { 0.13 } } else { 0.0 }; let leak = leak / (fast * fast) + slips;
         if let Some(p) = part && g.dice.next() > leak { let to = m.p + f * (front + 0.04) + l * x; g.puck.p = v3(to.x, h, to.y); saved(g, i, p, x, pace); } else { g.men[i].guard.past = g.shot + 1;
             // mostly it only brushes him; now and then it squeezes through under him and trickles on: somebody may still get there first
             if part.is_some() { let r = g.puck.luck.next(); let k = if g.puck.luck.next() < 0.24 { (4.0 + 5.0 * r) / pace.max(9.0) } else { 0.75 + 0.2 * r }; let turn = g.puck.luck.both() * if k < 0.7 { 0.28 } else { 0.05 }; let v = g.puck.pace(); let (s, c) = turn.sin_cos(); let up = g.puck.v.y * k; g.puck.v = v3((v.x * c - v.y * s) * k, up, (v.x * s + v.y * c) * k); if k < 0.7 { g.puck.hop(0.4 * r, 9.0 * r); } g.say(Tell::Save, pace * 0.35, i); } } return;

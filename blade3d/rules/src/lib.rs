@@ -82,7 +82,7 @@ impl Rules {
     }
     // ---- the recorded moves
     #[func] fn reel_load(&mut self, b: PackedByteArray) -> bool { reel::load(b.as_slice()) }
-    #[func] fn reel_switch(&mut self, on: bool) { reel::switch(on); }
+
     #[func] fn reel_on(&self) -> bool { reel::on() }
     /// group, name, frames, frames a second, 0 stick 1 goalkeeper 2 bare hands
     #[func] fn reel_list(&self) -> PackedStringArray { reel::clips().iter().map(|c| GString::from(&format!("{}|{}|{}|{}|{}", c.group, c.name, c.p.len(), c.fps.round(), c.kind))).collect() }
@@ -202,6 +202,9 @@ impl Rules {
     /// where the puck is and how it lies, between two steps
     #[func] fn puck(&self) -> Transform3D { let q = |m: M3| { let q = Basis::from_cols(vec(m.0), vec(m.1), vec(m.2)).orthonormalized().get_quaternion(); if q.is_normalized() { q } else { let q = q.normalized(); if q.is_normalized() { q } else { Quaternion::default() } } }; let b = Basis::from_quaternion(q(self.g.turn_was).slerp(q(self.g.puck.turn), self.g.left.clamp(0.0, 1.0))); Transform3D::new(b, vec(self.g.puck_at())) }
     /// for the debug mode: how it bounces, how wild it is, how far off the goalkeepers
+    /// how good the goalkeepers are: 1 as always
+    #[func] fn keen(&mut self, k: f64) { self.g.keen = k.clamp(0.0, 2.0) as f32; }
+    #[func] fn keen_now(&self) -> f64 { self.g.keen as f64 }
     #[func] fn temper(&mut self, bounce: f64, wild: f64, rebound: f64) { self.g.puck.temper = Temper { bounce: bounce as f32, wild: wild as f32, rebound: rebound as f32 }; }
     /// for trying things: the puck alone, thrown
     #[func] fn throw_puck(&mut self, at: Vector3, v: Vector3, w: Vector3, lean: f64) { let t = self.g.puck.temper; self.g.holder = None; self.g.to = None; self.g.puck = Puck { p: v3(at.x, at.y, at.z), v: v3(v.x, v.y, v.z), w: v3(w.x, w.y, w.z), turn: M3::rx(lean as f32), flat: false, temper: t, ..Puck::default() }; self.g.puck_was = self.g.puck.p; self.g.turn_was = self.g.puck.turn; }

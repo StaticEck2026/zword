@@ -116,6 +116,8 @@ pub struct Game {
     /// how worn the ice is, and where
     pub wear: crate::wear::Wear,
     /// how they think (mind.rs): one bit for each thing, 0 is the old way
+    /// how good the goalkeepers are beside what each of them can do: 1 as always, 0 beginners, 2 hardly to be beaten
+    pub keen: f32,
     pub wits: u16, pub minds: Vec<crate::mind::Mind>, pub plans: [crate::mind::Plan; 2], pub(crate) bank: crate::mind::Bank, pub(crate) aims: Vec<V2>, pub(crate) way_to: Vec<V2>, pub(crate) seen: (Option<usize>, Option<usize>, u32), pub(crate) team_had: u8, pub scrum: Option<crate::battle::Scrum>,
     /// the home team comes out (parade.rs); everybody has his own way of celebrating (party.rs)
     pub parade: Option<crate::parade::Parade>, pub cheers: bool,
@@ -158,7 +160,7 @@ impl Game {
         } let both = n > 0 && m > 0; Game::with(men, both)
     }
     fn with(men: Vec<Skater>, full: bool) -> Game {
-        let mut g = Game { parade: None, cheers: false, wits: crate::mind::usual(), minds: vec![], plans: Default::default(), bank: crate::mind::RESTED, aims: vec![], way_to: vec![], seen: (None, None, 0), team_had: 0, scrum: None, rods: vec![], lay: vec![], knock_rest: 0, cage: Default::default(), pegs: 1.0, weight: 1.0, slips: 1.0, brittle: 1.0, fix: 0, hands_on: false, keys: 0, pulls: false, round: 0.0, wear: Default::default(), play: None, dolls: false, men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), turn_was: M3::default(), limbs: vec![], holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, lofted: 0, party: None, saves: [0, 0], mood: 0, time: Time::default(), law: Law::default(), official: Skater::new(2, v2(0.0, 6.0), 0.0, REFEREE), seats: [[3, 0, 1, 2, 4, 5]; 2], walk: 0, carry: false, watch: false, eye: None };
+        let mut g = Game { parade: None, cheers: false, keen: 1.0, wits: crate::mind::usual(), minds: vec![], plans: Default::default(), bank: crate::mind::RESTED, aims: vec![], way_to: vec![], seen: (None, None, 0), team_had: 0, scrum: None, rods: vec![], lay: vec![], knock_rest: 0, cage: Default::default(), pegs: 1.0, weight: 1.0, slips: 1.0, brittle: 1.0, fix: 0, hands_on: false, keys: 0, pulls: false, round: 0.0, wear: Default::default(), play: None, dolls: false, men, puck: Puck::default(), puck_was: v3(0.0, 0.0, 0.0), turn_was: M3::default(), limbs: vec![], holder: None, you: 0, to: None, last: 0, score: [0, 0], told: vec![], dice: Dice(0x2f6e2b1), pause: 0, left: 0.0, tick: 0, touch: vec![], aim: None, stuck: 0, draw: 0, drop: 0, spot: v2(0.0, 0.0), full, went: [None; 2], shot: 1, quick: false, lofted: 0, party: None, saves: [0, 0], mood: 0, time: Time::default(), law: Law::default(), official: Skater::new(2, v2(0.0, 6.0), 0.0, REFEREE), seats: [[3, 0, 1, 2, 4, 5]; 2], walk: 0, carry: false, watch: false, eye: None };
         for m in g.men.iter_mut() { m.own = m.role; } g.official.role = 8; g.official.own = 8; g.drop_puck(); g
     }
     /// where a side attacks: 1 or -1

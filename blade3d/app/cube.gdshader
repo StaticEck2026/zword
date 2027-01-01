@@ -7,6 +7,7 @@ uniform sampler2D ring : source_color, filter_linear_mipmap_anisotropic, repeat_
 uniform sampler2D floor_ : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float run = 0.0;
 uniform bool below = false;
+uniform float clear = 0.75; // below the ice: how far it stands out from the dark hall round it
 varying flat int kind;
 varying vec3 wn;
 void vertex(){ kind = int(COLOR.a * 8.0 + 0.5); wn = NORMAL; }
@@ -19,5 +20,5 @@ void fragment(){
 	else if (kind == 3) o = texture(floor_, UV).rgb * dots(UV * 256.0);
 	else if (kind == 4) o = vec3(1.0);
 	else o = tone(COLOR.rgb * (vec3(0.62, 0.66, 0.76) + 0.35 * max(-wn.y, 0.0) + 0.25 * abs(wn.z)) * 1.15) * mix(1.0, house, 0.6);
-	ALBEDO = below ? mix(o, vec3(0.62, 0.69, 0.78), 0.06) : o;
+	ALBEDO = below ? mix(vec3(0.07, 0.09, 0.15), mix(o, vec3(0.62, 0.69, 0.78), 0.06), clear) : o;
 }

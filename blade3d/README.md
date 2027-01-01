@@ -22,7 +22,7 @@ Face-off: point the stick and press any button as the puck drops. Nobody steers 
 the other arm out. Sticks hardly get through his body and an ordinary check only pushes him, a hard one still knocks him down, and he can be hooked or held.
 He is slower meanwhile, and it costs breath. Pass and shot go straight out of it. The computer does the same when it is pressed and has nowhere to go.
 
-**Moves** (menu, CONTROLS, HOW TO DO THE MOVES; `rules/core/src/tricks.rs`, how they look: `feats.rs`):
+**Moves** (menu, CONTROLS, HOW TO DO THE MOVES; `rules/core/src/tricks.rs`):
 
 | | | |
 |---|---|---|
@@ -38,8 +38,8 @@ He is slower meanwhile, and it costs breath. Pass and shot go straight out of it
 
 The buttons say so when one is on offer (DROP, WRAP, TIP, DIVE, HIP). The computer does all of them too.
 
-**After a goal** (`rules/core/src/party.rs`): hug at the glass, gloves along the bench, point to the passer and hug, both arms up, on one knee, into the glass, hand to the ear;
-rarely, or for a hat-trick or a late winner, riding the stick, the stick in its sheath, bow and arrow; the belly slide only wins overtime. Any button ends it.
+**After a goal** (`rules/core/src/party.rs`): hug at the glass, gloves along the bench, point to the passer and hug, both arms up, on one knee, into the glass, asking the crowd;
+rarely, or for a hat-trick or a late winner, one arm up gliding, "who, me?", a fist on one knee; the belly slide only wins overtime. Any button ends it.
 
 **Fights** (menu, THE MATCH: on or off, or start one at once): sticks and gloves are thrown down and stay on the ice. A button appears when there is a reason to fight.
 
@@ -164,9 +164,9 @@ Both save by themselves. FILES writes a text file (EXPORT) and takes one in (OPE
 Sixty frames are a second, places are metres from the centre spot.
 
 ## Recorded moves
-`core/src/reel.rs` plays recorded moves on top of the game's own ones: it picks a move for what a man does (a shot, a check, a save, a signal ...), lines up the moment that matters (the blade on the puck, the fist, the glove) with the rules, and lets one move run over into the next. The springs, the puck on the blade, the lean and the falls work on top of them as before, and the rules do not change at all: a match goes exactly the same with either kind.
+Since 0.27 everything a man does is a recorded move; the hand-made ones are gone, and so is the switch between the two. `core/src/reel.rs` picks a move for what a man does (a shot, a check, a save, a signal ...), lines up the moment that matters (the blade on the puck, the fist, the glove) with the rules, and lets one move run over into the next. The springs, the puck on the blade, the lean and the falls work on top of them. `core/src/climb.rs` fits climbing and sitting to the boards and the bench. Only the driver of the ice machine and the referee pushing the goal back have no recording and are worked out in `core/src/moves.rs`.
 
-The recordings are not part of this repository. They are read from `app/moves99.bin` when that file is there: a count, then for every move its group and name (16 bytes each), pictures a second, kind (0 with a stick, 1 goalkeeper, 2 bare hands), the number of frames, and for each frame 46 numbers of 16 bits (39 of the pose, 3 of the way, 3 of the puck, one of marks). `core/src/fit.rs` turns joints of another figure into poses of this one. Without the file the game uses its own moves, and the switch (THE MATCH, MOVES) and the viewer (EDITORS) stay away. The tests run with it when `REEL` names the file.
+The recordings are not part of this repository. They are read from `app/moves99.bin` when that file is there: a count, then for every move its group and name (16 bytes each), pictures a second, kind (0 with a stick, 1 goalkeeper, 2 bare hands), the number of frames, and for each frame 46 numbers of 16 bits (39 of the pose, 3 of the way, 3 of the puck, one of marks). `core/src/fit.rs` turns joints of another figure into poses of this one. Without the file the game runs just the same, but the men keep to one plain stance, and the viewer (EDITORS) stays away. The tests run with it when `REEL` names the file.
 
 ## The goalkeepers
 
@@ -175,10 +175,14 @@ on the ice, one knee against the post while the puck is beside or behind the goa
 it is over, and hold on to more pucks. In 480 minutes of computer against computer about one shot in twenty goes in (before 0.10: one in eight).
 They are beaten by a quick pass across, by going the wrong way, by a rebound and by a man in their sight. The net is solid for sticks and carried pucks.
 
+**How good they are** is a slider in the debug mode (page GOALIES, GOALKEEPER INTELLIGENCE, 0 to 2, `keen` in the text file). At 1 they play exactly as they always did. Below, they see a shot
+later, move slower and let one slip now and then; above, they are sooner and quicker. Goals in 15 minutes of computer against computer: 15 at 0, 10 at 0.5, 6.5 at 1, 5.5 at 1.5, 2.6 at 2
+(`rules/core/examples/level.rs` counts them).
+
 Cameras: classic, side on, close up, a camera on cables that flies after the play; in the debug mode also through the eyes of the player, from behind the
 goalkeeper and from the referee. In the last four the stick is meant as seen by the camera.
 
-**Debug mode** (menu, DEBUG MODE): sliders for camera, lens (depth of field), ice (reflections), skate lines and light while the match goes on or is frozen.
+**Debug mode** (menu, DEBUG MODE): sliders for camera, lens (depth of field), ice (reflections, the jumbotron's by itself), skate lines and light while the match goes on or is frozen.
 FILE: save it on the tablet, export it as a text file into the folder Download, open such a file, copy or paste it as text.
 **To make a text file the standard of the game for everybody, put it into `app/tuning.txt` and build the app.** What is not in the file stays as it was.
 

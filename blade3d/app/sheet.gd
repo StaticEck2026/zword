@@ -37,7 +37,7 @@ func say(what: String) -> Array: # stick, buttons by tick, how many ticks, every
 const SAVES := {"kfly": [0, 0.3, 0.1], "kkickl": [1, 0.8, 0.2], "kkickr": [2, -0.8, 0.2], "kstackl": [3, 1.2, 0.2], "kstackr": [4, -1.2, 0.2], "kglove": [5, 0.95, 1.2], "kglove2": [5, 0.6, 0.7], "kblock": [6, -0.9, 1.15], "kbody": [7, 0.0, 1.0], "kstickl": [8, 0.6, 0.0], "kstickr": [9, -0.6, 0.0], "kdive": [10, 0.0, 0.0], "kspread": [11, 0.0, 0.0], "ksplitl": [12, 1.1, 0.4], "ksplitr": [13, -1.1, 0.4], "kslidel": [14, 0.0, 0.0], "kslider": [15, 0.0, 0.0], "klungel": [16, 1.4, 0.7], "klunger": [17, -1.4, 0.3], "kpaddle": [18, 0.0, 0.0], "kpostl": [19, 0.0, 0.0], "kpostr": [20, 0.0, 0.0]}
 func _initialize() -> void:
 	a = load("res://main.tscn").instantiate(); root.add_child(a); await process_frame; await process_frame
-	var args := OS.get_cmdline_user_args(); var out := args[0]; r = ClassDB.instantiate("Rules"); if not OS.has_environment("OWN"): r.reel_load(FileAccess.get_file_as_bytes("res://moves99.bin"))
+	var args := OS.get_cmdline_user_args(); var out := args[0]; r = ClassDB.instantiate("Rules"); r.reel_load(FileAccess.get_file_as_bytes("res://moves99.bin"))
 	a.process_mode = Node.PROCESS_MODE_DISABLED
 	for c in a.get_children():
 		if "tracks" in c: c.visible = false

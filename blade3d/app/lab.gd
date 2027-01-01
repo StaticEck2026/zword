@@ -146,6 +146,8 @@ func draw(dt: float) -> void:
 		var l: Array = tune().LIST[k]; var x: float = tune().v[k]; var std := is_equal_approx(x, l[4]); var u: float = inverse_lerp(l[2], l[3], x); var z: float = inverse_lerp(l[2], l[3], l[4]); var mid := t.get_center().y
 		h.say(("ON" if x > 0.5 else "OFF") if l[5] == 1.0 and l[3] == 1.0 else String.num(x, 2), Vector2(q.end.x - 12, y), 24, navy if std else h.RED, 1)
 		h.draw_rect(Rect2(t.position.x + 12, mid - 3, t.size.x - 24, 6), Color("9fb0c6")); h.draw_rect(Rect2(t.position.x + 11 + z * (t.size.x - 24), mid - 9, 2, 18), navy); h.draw_circle(Vector2(t.position.x + 12 + u * (t.size.x - 24), mid), 12, navy); h.draw_circle(Vector2(t.position.x + 12 + u * (t.size.x - 24), mid), 9, h.RED if not std else h.YELLOW)
+	if tune().PAGES[page] == "GOALIES": # what the numbers mean, as measured over many matches
+		var y := row(0).end.y + 34; for l in [["0", "ABOUT THREE TIMES THE GOALS"], ["0.5", "ABOUT TWICE THE GOALS"], ["1", "AS IT HAS ALWAYS BEEN"], ["2", "LESS THAN HALF THE GOALS"]]: h.say(l[0], Vector2(b.position.x + 64, y), 24, h.RED, 1); h.say(l[1], Vector2(b.position.x + 82, y), 22, navy, -1); y += 36
 	for i in 3: var q := foot(i); h.draw_rect(q, navy if i > 0 or not h.play.paused else h.RED); h.say([("GO ON" if h.play.paused else "FREEZE"), "HIDE", "CLOSE"][i], q.get_center(), 26, h.WHITE)
 	if switches() and whole() == "logic" and said_t <= 0.0: # what both teams are up to
 		for t in 2: var w := Rect2(22, 92 + t * 42, 470, 36); h.draw_rect(w.grow(3), navy); h.draw_rect(w, h.WHITE); h.draw_rect(Rect2(w.position, Vector2(78, 36)), [h.BLUE, h.RED][t]); h.say(["BLUE", "RED"][t], w.position + Vector2(39, 18), 24, h.WHITE); h.say(h.play.r.plan(t).to_upper(), w.position + Vector2(92, 18), 23, navy, -1)

@@ -11,7 +11,7 @@ var big: FontFile
 var small: FontFile
 var crests: Texture2D
 var trouble := ""
-var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true, "reel": true, "logic": true, "gala": true, "draw": 0}
+var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true, "logic": true, "gala": true, "draw": 0}
 var pad := false
 var lab := preload("res://lab.gd").new()
 var signs := preload("res://signs.gd").new()
@@ -176,7 +176,7 @@ func open(on: bool) -> void:
 	menu = on; page = ""; play.paused = on; down = {}; thumb = -1; knob = Vector2.ZERO; line = 0; list(); if play.r: play.sound("click", -10.0)
 func list() -> void:
 	match page:
-		"match": rows = [["logic", "PLAYER LOGIC", "NEW" if set_.logic else "CLASSIC"], ["gala", "PRESENTATION", "NEW" if set_.get("gala", false) else "CLASSIC"], ["draw", "IF IT IS A DRAW", ["SHOOT-OUT", "PLAY UNTIL A GOAL", "IT STAYS A DRAW"][set_.get("draw", 0)] if set_.get("gala", false) else "AS BEFORE"], ["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["rules", "THE RULES", ">"], ["reel", "MOVES", "NHL 99" if set_.reel else "RINK 3D'S OWN"], ["duel", "SHOOT-OUT NOW", ""], ["back", "BACK", ""]]
+		"match": rows = [["logic", "PLAYER LOGIC", "NEW" if set_.logic else "CLASSIC"], ["gala", "PRESENTATION", "NEW" if set_.get("gala", false) else "CLASSIC"], ["draw", "IF IT IS A DRAW", ["SHOOT-OUT", "PLAY UNTIL A GOAL", "IT STAYS A DRAW"][set_.get("draw", 0)] if set_.get("gala", false) else "AS BEFORE"], ["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["rules", "THE RULES", ">"], ["duel", "SHOOT-OUT NOW", ""], ["back", "BACK", ""]]
 		"rules": rows = [["fouls", "PENALTIES", "ON" if set_.fouls else "OFF"], ["offside", "OFFSIDE", "ON" if set_.offside else "OFF"], ["icing", "ICING", "ON" if set_.icing else "OFF"], ["fights", "FIGHTS", "ON" if set_.fights else "OFF"], ["scrap", "START A FIGHT NOW", ""], ["back", "BACK", ""]]
 		"make": rows = [["moves", "ANIMATION EDITOR", ">"], ["reels", "ALL NHL 99 MOVES", ">"], ["scenes", "SCENARIO EDITOR", ">"], ["signs", "LED BOARDS", ">"], ["back", "BACK", ""]]
 		"controls": rows = [["touch", "TOUCH BUTTONS", ["A B C", "B C ONLY", "OFF"][set_.touch]], ["swap", "B AND C", "SWAPPED" if set_.swap else "NORMAL"], ["eight", "STICK", "8 WAYS" if set_.eight else "FREE"], ["buzz", "SHAKING", "ON" if set_.buzz else "OFF"], ["tricks", "HOW TO DO THE MOVES", ">"], ["back", "BACK", ""]]
@@ -184,7 +184,7 @@ func list() -> void:
 			var k := ["X", "A", "B", "R1"] if pad else ["A", "B", "C", "D"]; if set_.swap: k = [k[0], k[2], k[1], k[3]]
 			rows = [["", "SHIELD THE PUCK", "HOLD " + k[3]], ["", "TOE DRAG", "TAP " + k[3]], ["", "SPIN-O-RAMA", "TAP %s TWICE" % k[3]], ["", "DROP PASS", "PULL BACK, " + k[1]], ["", "SAUCER PASS", "HOLD %s, %s" % [k[0], k[1]]], ["", "WRAPAROUND", k[2] + " BEHIND THE GOAL"], ["", "TIP A SHOT IN", "%s, %s AGAIN" % [k[2], k[2]]], ["", "BLOCK A SHOT", k[3]], ["", "DIVING POKE CHECK", k[1] + " TWICE"], ["", "HIP CHECK", k[2] + " AT THE BOARDS"], ["", "LIFT HIS STICK", k[1] + " BESIDE HIM"], ["", "BOARD BATTLE", "TAP ANY BUTTON"], ["", "SKIP A CELEBRATION", "ANY BUTTON"], ["back", "BACK", ""]]
 		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["shine", "REFLECTIONS", "ON" if set_.shine else "OFF"], ["look", "LOOK ROUND THE ARENA", ""], ["teams", "TEAMS AND PLAYERS", ">"], ["make", "EDITORS", ">"], ["lab", "DEBUG MODE", ">"]]
-	if play.r.reel_list().is_empty(): rows = rows.filter(func(q): return not q[0] in ["reel", "reels"]) # a game without the recorded moves
+	if play.r.reel_list().is_empty(): rows = rows.filter(func(q): return q[0] != "reels") # a game without the recorded moves
 func choose(i: int, step: int) -> void:
 	play.sound("click", -10.0); var again := false
 	match rows[i][0]:
@@ -216,7 +216,6 @@ func choose(i: int, step: int) -> void:
 		"crowd": set_.crowd = (set_.crowd + step + 3) % 3; play.house()
 		"shine": set_.shine = not set_.shine; play.get_parent().shine(set_.shine)
 		"fights": set_.fights = not set_.fights; play.r.fights(set_.fights)
-		"reel": set_.reel = not set_.reel; play.r.reel_switch(set_.reel)
 		"scrap":
 			if play.fight_now(): open(false); return
 		"fouls", "offside", "icing": set_[rows[i][0]] = not set_[rows[i][0]]; play.r.laws(set_.offside, set_.icing, set_.fouls)

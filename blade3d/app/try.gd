@@ -30,7 +30,7 @@ func check_six(i: int) -> void:
 	else: six_ok += 1
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false, "reel": true, "logic": OS.get_environment("LOGIC") != "0"}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p", "w", "x"] else [1, 1]; play.begin(); await wait(2)
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false, "logic": OS.get_environment("LOGIC") != "0"}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p", "w", "x"] else [1, 1]; play.begin(); await wait(2)
 	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p", "w", "x"] else 3)); await pic("start")
 	if part == "a":
 		# up the ice with the thumb
@@ -310,6 +310,8 @@ func _initialize() -> void:
 		var lab: RefCounted = hud.lab; var t_: Node = main.tune; lab.open(true); for p in lab.last(): if t_.PAGES[p] == "LOGIC": await tap.call(lab.tab(p).get_center())
 		check("its own page", lab.switches() and lab.names().size() == 11); await tap.call(lab.row(1).get_center()); check("the parts wait for the big switch", r.wits() == 0 and t_.v.wit0 == 1.0); await tap.call(lab.row(0).get_center()); check("new again", hud.set_.logic and r.wits() == 1023)
 		for k in 10: await tap.call(lab.row(k + 1).get_center()); check("part %d off" % (k + 1), r.wits() == 1023 & ~(1 << k)); await tap.call(lab.row(k + 1).get_center()); check("and on", r.wits() == 1023)
+		for p in lab.last(): if t_.PAGES[p] == "GOALIES": await tap.call(lab.tab(p).get_center())
+		check("the goalkeepers as always", is_equal_approx(r.keen_now(), 1.0) and lab.names() == ["keen"]); await pic("goalies"); t_.v.keen = 0.3; t_.use(); check("easier", is_equal_approx(r.keen_now(), 0.3)); play.begin(); check("in the next match too", is_equal_approx(r.keen_now(), 0.3)); t_.v.keen = 1.0; t_.use(); check("and back", is_equal_approx(r.keen_now(), 1.0))
 		await pic("logic"); lab.open(false); play.begin(); check("it stays", r.wits() == 1023); r.laws(false, false, false); RenderingServer.render_loop_enabled = false; await until(func(): return not r.drawing() and not r.paused(), 900); await wait(60)
 		var won := 0; var said := false; for n in 4:
 			for i in 1500:
@@ -491,7 +493,7 @@ func _initialize() -> void:
 			r.news(); play.settle(); await wait(6)
 		check("extra time", r.period() == 4 and r.stage() == 0); await wait(3); check("and it says so", hud.tv.period == 4 or hud.tv.big.get("text", "") == "OVERTIME"); await pic("extra")
 		# one by one in the debug mode, and all at once
-		await tap.call(hud.corner().get_center()); await tap.call(row.call("lab")); var l: RefCounted = hud.lab; check("the debug mode", l.on); await tap.call(l.tab(11).get_center()); await wait(2); await pic("extras")
+		await tap.call(hud.corner().get_center()); await tap.call(row.call("lab")); var l: RefCounted = hud.lab; check("the debug mode", l.on); await tap.call(l.tab(play.tune.PAGES.find("EXTRAS")).get_center()); await wait(2); await pic("extras")
 		for k in 9: check("%d is on" % k, g.on(k))
 		await tap.call(l.row(0).get_center()); check("all off at once", not hud.set_.gala and not g.on(0) and not g.on(8)); await tap.call(l.row(0).get_center()); check("all on", hud.set_.gala and g.on(3)); play.tune.v.x2 = 0.0; play.tune.use(); await wait(2); check("only that one is off", not hud.tv.on() and g.on(1)); play.tune.v.x2 = 1.0; play.tune.use(); l.open(false); await wait(2)
 		hud.set_.gala = false; g.tell(); play.begin(); await wait(3); check("as before again", not g.showing() and not hud.tv.on() and r.duel() < 0)

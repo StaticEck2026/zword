@@ -10,7 +10,7 @@ func row_(h: Object, id: String) -> int:
 	return -1
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; var m: Node = load("res://main.tscn").instantiate(); root.add_child(m); await wait(4); var h: Object = m.play.hud; var s: Object = h.reels
-	h.open(true); h.choose(row_(h, "match"), 1); await snap("match"); var was: bool = m.play.r.reel_on(); h.choose(row_(h, "reel"), 1); print("switch ", was, " -> ", m.play.r.reel_on()); h.choose(row_(h, "reel"), 1); h.choose(row_(h, "back"), 1); h.choose(row_(h, "make"), 1); await snap("make")
+	h.open(true); h.choose(row_(h, "match"), 1); await snap("match"); h.choose(row_(h, "back"), 1); h.choose(row_(h, "make"), 1); await snap("make")
 	h.choose(row_(h, "reels"), 1); await wait(30); await snap("one"); s.press("list", 0, Vector2.ZERO); await snap("list"); s.press("group", 3, Vector2.ZERO); await snap("list2")
 	var bad := 0
 	for i in s.list_.size(): # every one of them, from beginning to end
