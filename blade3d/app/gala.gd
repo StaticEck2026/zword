@@ -12,7 +12,7 @@ func tell() -> void:
 	if not on(SHOW) and showing(): skip()
 func busy() -> bool: return filming() or showing()
 func restart() -> void:
-	tell(); due = -1.0; was = -1; wipe = 9.0; then = Callable(); look = ""; tapping = 0.0; hush = false; cuts = []; waits = []; list_ = []
+	tell(); due = -1.0; was = -1; wipe = 9.0; then = Callable(); look = ""; tapping = 0.0; hush = false; middle = false; cuts = []; waits = []; list_ = []
 	if on(SHOW) and play.own.is_empty() and play.side < 3 and r.count() == 12 and OS.get_environment("NOSHOW") == "": r.enter(); start_show()
 	elif lit: lights_up()
 
@@ -67,7 +67,7 @@ func nearest() -> int:
 func next() -> void:
 	if cuts.is_empty(): swipe(back); return
 	look = cuts.pop_front(); t = mark_ + maxf(LOOKS[look][0], start_); end_ = mark_ + LOOKS[look][1]; r.film_at(t); var p: Vector3 = r.puck().origin; at = p; side_ = signf(p.z) if absf(p.z) > 0.6 else 1.0; flash = 0.0; eye = Vector3.INF; play.settle()
-func back() -> void: look = ""; cuts = []; r.film_end(taps); r.film(on(FILMS)); play.settle(); tapping = 5.0 if taps else 0.0; hush = true; fresh_ = true; if taps: play.sound("clap", -13.0); play.crowd.rise(r.team(maxi(r.hero(), 0)), 0.5, 3.0)
+func back() -> void: look = ""; cuts = []; r.film_end(taps); r.film(on(FILMS)); play.settle(); tapping = 5.0 if taps else 0.0; hush = true; fresh_ = true; middle = true; play.joy = 0.0; if taps: play.sound("clap", -13.0); play.crowd.rise(r.team(maxi(r.hero(), 0)), 0.5, 3.0)
 func skip() -> void:
 	if waits_wipe() or filming() and ran < 0.3: return # the press that ended the cheering does not end this as well
 	if filming(): cuts = []; swipe(back)
@@ -250,6 +250,7 @@ func breathe(dt: float) -> void:
 func _ready() -> void: r = play.r; hud = play.hud; roar = loop("roar"); glide = loop("glide")
 # at the bench afterwards: glove against glove, all along the boards
 var tapping := 0.0
+var middle := false # shown again and cheered: now everybody goes to the middle, and so does the picture
 var hush := false # nothing to press till the next face-off
 var fresh_ := false
 func bench_view(dt: float) -> void:

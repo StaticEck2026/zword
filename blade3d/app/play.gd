@@ -383,6 +383,8 @@ func camera(dt: float) -> void:
 	men.clear = 0.0; r.eye(Vector3.ZERO, false)
 	if not from_.is_empty() and closed < 0.6 and r.paused(): return # until the referee shows it, stay there
 	var hero: int = r.hero(); if hero >= 0 and view != 4 and view != 6: at = r.place(hero).origin; v = Vector3.ZERO; ahead = 0.0 # after a goal it is he one wants to see
+	if gala.middle: if not r.paused(): gala.middle = false
+	if gala.middle and hero < 0: at = Vector3.ZERO; v = Vector3.ZERO; ahead = 0.0
 	joy = move_toward(joy, 1.0 if hero >= 0 else 0.0, dt * 0.9); from_ = []; lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
 	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt * tune.v.quick)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake * tune.v.shake; # the arena always lies the same way: only the sides change ends
 	var pos: Vector3; var see: Vector3; var fov: float; var wire: Array = [] if paused else sky.run(dt, at, v, r.paused() or r.drawing() or hero >= 0, tune.v)
