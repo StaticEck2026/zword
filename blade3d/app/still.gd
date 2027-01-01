@@ -12,7 +12,7 @@ func _initialize() -> void:
 			if r.stage() == 1: r.go_on()
 		r.news(); play.settle(); var p: Vector3 = r.puck().origin; play.focus = Vector2(clampf(p.x, -23, 23), clampf(p.z, -6, 6)); var do_ := q[4] if q.size() > 4 else ""
 		match do_:
-			"goal": play.show_t = 4.2; play.show_x = 20.0; play.beacon.fire(20.0); r.set_score(2, 12); hud.strip = "BLUE GOAL: NO. 24   HELP: NO. 9, NO. 17"; hud.strip_t = 9.0; hud.banner = "GOAL!"; hud.show_ = 2.2; play.crowd.rise(0, 1.0, 5.0); play.crowd.snaps = 40.0; await wait(40)
+			"goal": main.cube.goal(0, "17 KETTERIDGE", 2, "BLUE 3 - RED 2", false); play.show_t = 4.2; play.show_x = 20.0; play.beacon.fire(20.0); r.set_score(2, 12); hud.strip = "BLUE GOAL: NO. 24   HELP: NO. 9, NO. 17"; hud.strip_t = 9.0; hud.banner = "GOAL!"; hud.show_ = 2.2; play.crowd.rise(0, 1.0, 5.0); play.crowd.snaps = 40.0; await wait(40)
 			"glass": play.burst(Vector3(20.0, 1.9, -12.9)); await wait(int(q[5]))
 			"sheet", "cup": while r.stage() == 0: r.run(1.0, Vector2.ZERO, 0)
 			"over": while r.stage() < 2: r.run(1.0, Vector2.ZERO, 0); if r.stage() == 1: r.go_on()
@@ -82,6 +82,7 @@ func _initialize() -> void:
 			hud.ready_ = 2.0
 		if not do_ in ["lab", "wall"]: main.tune.standard(); main.tune.use(); hud.lab.on = false
 		await wait(3 if do_ == "interval" else 8)
+		if do_ == "interval" and q.size() > 7: var b_: Transform3D = play.interval.body.transform; var e := q[7].split_floats(","); var e0 := b_ * Vector3(e[0], e[1], e[2]); var e1 := b_ * Vector3(e[3], e[4], e[5]); q[3] = "%f,%f,%f,%f,%f,%f,%f" % [e0.x, e0.y, e0.z, e1.x, e1.y, e1.z, e[6]]
 		if q.size() > 3 and q[3] != "": var v := q[3].split_floats(","); main.looking = true; main.tour = false; main.pos = Vector3(v[0], v[1], v[2]); var d: Vector3 = (Vector3(v[3], v[4], v[5]) - main.pos).normalized(); main.yaw = atan2(-d.x, -d.z); main.pitch = asin(d.y); main.fov = v[6]; await wait(6)
 		await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s%d.png" % [a[0], n]); main.looking = false; n += 1
 	quit()

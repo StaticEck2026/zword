@@ -50,7 +50,7 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	lab.h = self; signs.h = self; moves.h = self; scenes.h = self; reels.h = self; if play.tune.view >= 0: set_.view = play.tune.view
 	if c.load("user://settings.cfg") == OK: for k in set_: set_[k] = c.get_value("game", k, set_[k])
-	set_.view = clampi(set_.view, 0, 6)
+	set_.view = clampi(set_.view, 0, 7)
 	play.view = set_.view; play.side = clampi(set_.side, 0, 3); play.keepers = set_.keepers; pad = not Input.get_connected_joypads().is_empty(); Input.joy_connection_changed.connect(func(_d, on): pad = on; queue_redraw())
 
 # the tablet's back key, or another app coming in front
@@ -157,7 +157,8 @@ func press(finger: int, at: Vector2) -> void:
 		var d: float = (at - s[i][0]).length() / s[i][1]; if d < near: near = d; best = i
 	if best >= 0: down[finger] = best
 	else: down.erase(finger)
-func look(n: int) -> void: set_.view = posmod(set_.view + n, 4) if set_.view < 4 else 0; play.view = set_.view; keep()
+const TURN := [0, 1, 2, 3, 7] # those one can play with
+func look(n: int) -> void: set_.view = TURN[posmod(TURN.find(set_.view) + n, 5)] if set_.view in TURN else 0; play.view = set_.view; keep()
 
 # ---------------------------------------------------------------- menu
 func open(on: bool) -> void:

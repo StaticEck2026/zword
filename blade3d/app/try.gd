@@ -47,6 +47,7 @@ func _initialize() -> void:
 	if part == "c":
 		# the other cameras
 		for v in [1, 2, 3]: finger(3, Vector2(80, 40), true); finger(3, Vector2(80, 40), false); await wait(25); check("camera %d" % v, play.view == v); await pic("cam%d" % v)
+		finger(3, Vector2(80, 40), true); finger(3, Vector2(80, 40), false); await wait(2); check("the sky cam", play.view == 7)
 		finger(3, Vector2(80, 40), true); finger(3, Vector2(80, 40), false); await wait(2); check("and round again", play.view == 0)
 		# menu
 		finger(3, hud.corner().get_center(), true); finger(3, hud.corner().get_center(), false); await wait(3); check("the menu opens and time stands", hud.menu and play.paused); await pic("menu"); var p: Rect2 = hud.panel()
@@ -138,7 +139,7 @@ func _initialize() -> void:
 			check("no knob outside the board", lab.row(n.size() - 1).end.y < lab.foot(0).position.y)
 		check("all back to the standard", tune.write(0) == first)
 		# point of view, freeze, and turning the camera with a finger on the picture
-		await tap.call(lab.tab(0).get_center()); for k in 7: await tap.call(Vector2(lab.row(0).end.x - 24, lab.track(lab.row(0)).get_center().y)); await wait(3); check("view %d" % k, play.view == (k + 1) % 7 and main.cam.position.is_finite())
+		await tap.call(lab.tab(0).get_center()); for k in 8: await tap.call(Vector2(lab.row(0).end.x - 24, lab.track(lab.row(0)).get_center().y)); await wait(3); check("view %d" % k, play.view == (k + 1) % 8 and main.cam.position.is_finite())
 		await tap.call(lab.foot(0).get_center()); check("frozen", play.paused); finger(3, Vector2(300, 300), true); await wait(1); slide(3, Vector2(200, 300)); await wait(1); finger(3, Vector2(200, 300), false); await wait(3); check("the finger turns the camera", absf(tune.v.turn) > 10.0); await pic("turned"); await tap.call(lab.foot(0).get_center()); check("and goes on", not play.paused)
 		# other values, saved, changed, read again
 		tune.v.dof = 0.6; tune.v.lines = 0.4; tune.v.mirror = 1.5; tune.v.far = 1.2; tune.use(); await wait(5); await pic("lens"); check("the lens is there", tune.lens.visible); hud.set_.view = 3; play.view = 3; await tap.call(lab.tab(lab.last()).get_center()); check("page file", lab.page == lab.last()); await pic("file"); var want: String = tune.write(3)
@@ -164,13 +165,13 @@ func _initialize() -> void:
 	if part == "l":
 		# the camera on the cables, half a minute (not painted, only worked out): never through the roof or the ice, never a jerk
 		RenderingServer.render_loop_enabled = false; main.tune.v.shake = 0.0
-		for v in [3, 4, 6]:
+		for v in [3, 7, 4, 6]:
 			play.view = v; hud.set_.view = v; await wait(3); RenderingServer.render_loop_enabled = false; r.look_on(true); var was: Vector3 = main.cam.position; var speed := Vector3.ZERO; var top := 0.0; var jerk := 0.0; var low := 99.0; var out_ := 0.0; var turn := 0.0; var way: Vector3 = -main.cam.global_transform.basis.z
-			for i in (1800 if v == 3 else 400):
+			for i in (1800 if v in [3, 7] else 400):
 				await process_frame; var p: Vector3 = main.cam.position; var s_ := (p - was) * 60.0; var w: Vector3 = -main.cam.global_transform.basis.z
 				if i > 2: jerk = maxf(jerk, (s_ - speed).length())
 				turn = maxf(turn, rad_to_deg(way.angle_to(w))); top = maxf(top, s_.length()); low = minf(low, p.y); out_ = maxf(out_, absf(p.x)); was = p; speed = s_; way = w
-			print("view %d: right, fastest %.1f m/s, change in a frame %.2f m/s, lowest %.1f m, furthest %.1f m, turns %.1f deg a frame" % [v, top, jerk, low, out_, turn]); if v == 3: check("a quiet flight", top < 18.0 and jerk < 1.5 and low > 2.2 and out_ < 36.0 and turn < 3.0)
+			print("view %d: right, fastest %.1f m/s, change in a frame %.2f m/s, lowest %.1f m, furthest %.1f m, turns %.1f deg a frame" % [v, top, jerk, low, out_, turn]); if v == 3: check("a quiet flight", top < 18.0 and jerk < 1.5 and low > 2.2 and out_ < 36.0 and turn < 3.0); if v == 7: check("the sky camera", top < 26.0 and top > 8.0 and jerk < 1.8 and low > 8.0 and out_ < 32.0 and turn < 3.0)
 		RenderingServer.render_loop_enabled = true; r.look_on(false); play.view = 3; hud.set_.view = 3; await wait(20); var a_: Vector3 = -main.cam.global_transform.basis.z; var s2: Vector2 = play.steer(Vector2(0, -1)); check("up is away from the camera", s2.normalized().dot(Vector2(a_.x, a_.z).normalized()) > 0.95); play.view = 0; hud.set_.view = 0; check("as ever in the first view", play.steer(Vector2(0, -1)).dot(Vector2(1, 0)) > 0.99)
 	if part == "n":
 		# his body before the puck, by finger: the fourth button, and the first one held down; a short press still lifts the puck

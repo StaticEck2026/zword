@@ -12,14 +12,15 @@ unsafe impl ExtensionLibrary for Rink {}
 
 #[derive(GodotClass)]
 #[class(base=RefCounted)]
-struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]>, kept: Option<(Game, Vec<Body>)>, reel: editors::Reel, stand: rink_core::edit::Stage }
+struct Rules { g: Game, bodies: Vec<Body>, joints: Joints, watch: bool, bench: Vec<(Skater, Body)>, half: bool, driver: Option<(Skater, Body)>, gear: Vec<gear::Gear>, feel: Feel, thuds: Vec<[f32; 6]>, kept: Option<(Game, Vec<Body>)>, reel: editors::Reel, stand: rink_core::edit::Stage }
 fn vec(v: V3) -> Vector3 { Vector3::new(v.x, v.y, v.z) }
 /// from the figure's axes (z up, looking along -y) to Godot's
 fn turned_over(v: V3) -> Vector3 { Vector3::new(v.x, v.z, -v.y) }
 
 /// the picture of everybody after the game went on by `dt`; what each of them has in the way of the puck next time
 fn follow(g: &mut Game, bodies: &mut [Body], joints: &Joints, feel: &Feel, dt: f32, thuds: &mut Vec<[f32; 6]>) {
-    for i in 0..=g.men.len() { let (p, f) = g.place(i); let puck = (g.holder == Some(i)).then(|| g.puck_at()); bodies[i].step(g.man(i), p, f, puck, g.left, dt, &MAN, joints); if i < g.men.len() {
+    let there = solid::gather((0..=g.men.len()).map(|i| { let (p, f) = g.place(i); (g.man(i), &bodies[i], p, f) }));
+    for i in 0..=g.men.len() { let (p, f) = g.place(i); bodies[i].among(i, g.man(i), p, f, &there); let puck = (g.holder == Some(i)).then(|| g.puck_at()); bodies[i].step(g.man(i), p, f, puck, g.left, dt, &MAN, joints); if i < g.men.len() {
         let mut bars = vec![]; if bodies[i].doll().is_some() { for k in 0..g.limbs.len().min(g.men.len()) { let (q, a) = g.place(k); if k != i && (q - p).len() < 2.4 { doll::bars(&g.limbs[k], q, a, g.men[k].v, &mut bars); } } doll::goals(v3(p.x, -p.y, 0.0), &mut bars); }
         bodies[i].limp(g.man(i), p, f, dt, joints, feel, &bars);
         // how he lands: the hardest of what met the ice or the boards in this frame
@@ -28,7 +29,7 @@ fn follow(g: &mut Game, bodies: &mut [Body], joints: &Joints, feel: &Feel, dt: f
 }
 #[godot_api]
 impl IRefCounted for Rules {
-    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], driver: None, gear: vec![], feel: Feel::default(), thuds: vec![], kept: None, reel: Default::default(), stand: Default::default() } }
+    fn init(_b: Base<RefCounted>) -> Self { let g = Game::new(1, 1); let bodies = vec![Body::new(); g.men.len() + 1]; Rules { g, bodies, joints: Joints::new(&MAN), watch: false, bench: vec![], half: false, driver: None, gear: vec![], feel: Feel::default(), thuds: vec![], kept: None, reel: Default::default(), stand: Default::default() } }
 }
 #[godot_api]
 impl Rules {
@@ -178,7 +179,8 @@ impl Rules {
             if let Act::Vault { out } = m.act { let t = m.t as f32; climb::walk(m, out, t); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt, &MAN, &self.joints); } }
     }
     /// `up`: how far each team has got up
-    #[func] fn bench_run(&mut self, dt: f64, blue: f64, red: f64) { let at = self.g.puck_at(); for (k, (m, b)) in self.bench.iter_mut().enumerate() { if m.act != Act::Bench { continue; } let u = if m.team == 0 { blue } else { red } as f32; m.breath = (u * 1.5 - 0.1 * (k * 3 % 5) as f32).clamp(0.0, 1.0); let glove = self.g.men.iter().any(|o| o.act == Act::Joy && o.kind == rink_core::party::K_BUMP && o.team == m.team && (o.p.x - m.p.x + o.v.x * 0.10).abs() < 0.85); m.push += (if glove { 1.0 } else { 0.0 } - m.push) * (1.0 - (-dt as f32 * if glove { 14.0 } else { 6.0 }).exp()); let d = v2(at.x, at.z) - m.p; m.turning = -wrap(d.angle() - m.face).clamp(-0.9, 0.9); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt as f32, &MAN, &self.joints); } }
+    #[func] fn bench_run(&mut self, dt: f64, blue: f64, red: f64) { let at = self.g.puck_at(); self.half = !self.half; let dt = dt * 2.0; let odd = self.half as usize; // they sit: every other time is enough
+        for (k, (m, b)) in self.bench.iter_mut().enumerate() { if m.act != Act::Bench || k % 2 != odd { continue; } let u = if m.team == 0 { blue } else { red } as f32; m.breath = (u * 1.5 - 0.1 * (k * 3 % 5) as f32).clamp(0.0, 1.0); let glove = self.g.men.iter().any(|o| o.act == Act::Joy && o.kind == rink_core::party::K_BUMP && o.team == m.team && (o.p.x - m.p.x + o.v.x * 0.10).abs() < 0.85); m.push += (if glove { 1.0 } else { 0.0 } - m.push) * (1.0 - (-dt as f32 * if glove { 14.0 } else { 6.0 }).exp()); let d = v2(at.x, at.z) - m.p; m.turning = -wrap(d.angle() - m.face).clamp(-0.9, 0.9); let (p, f) = (m.p, m.face); b.step(m, p, f, None, 0.0, dt as f32, &MAN, &self.joints); } }
     #[func] fn bench_place(&self, k: i64) -> Transform3D { let m = &self.bench[k as usize].0; let (f, l) = (V2::turned(m.face), V2::turned(m.face).left()); Transform3D::new(Basis::from_cols(Vector3::new(l.x, 0.0, l.y), Vector3::UP, Vector3::new(f.x, 0.0, f.y)), Vector3::new(m.p.x, 0.0, m.p.y)) }
     #[func] fn bench_bend(&self, k: i64, skeleton: Rid) { self.bones_of(&self.bench[k as usize].1, skeleton); }
     /// the man on the ice machine: how far he turns the wheel, where he looks, how far he waves

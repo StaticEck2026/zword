@@ -13,7 +13,7 @@ const LIST := {
 	"led": ["BOARDS", "LED BOARDS", 0.0, 1.0, 1.0, 1.0], "ledbright": ["BOARDS", "BRIGHTNESS", 0.3, 1.3, 1.0, 0.01], "ledspeed": ["BOARDS", "SPEED", 0.3, 3.0, 1.0, 0.05], "leddots": ["BOARDS", "SINGLE LAMPS FROM CLOSE BY", 0.0, 1.5, 1.0, 0.05], "ledlight": ["BOARDS", "THEIR LIGHT ON THE ICE", 0.0, 3.0, 1.0, 0.02],
 	"house": ["LIGHT", "HALL", 0.3, 1.3, 1.0, 0.01], "show": ["LIGHT", "COLOURED LIGHTS AT A GOAL", 0.0, 2.0, 1.0, 0.02], "lamp": ["LIGHT", "RED LAMP AT A GOAL", 0.0, 2.0, 1.0, 0.02], "time": ["LIGHT", "SPEED OF THE GAME", 0.05, 1.5, 1.0, 0.05]}
 const PAGES := ["CAMERA", "LENS", "ICE", "LINES", "PUCK", "FOG", "BOARDS", "LIGHT", "RAGDOLL", "FILE"]
-const VIEWS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE"]
+const VIEWS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE", "SKY CAM"]
 const OWN := "user://tuning.txt"
 var v := {}
 var view := 0 # the one the text asks for, -1: it says nothing

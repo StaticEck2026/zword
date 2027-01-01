@@ -68,7 +68,7 @@ void fragment(){
 	l += vec3(0.16, 0.20, 0.28) * max(dot(n, normalize(vec3(0.7, 0.25, -0.6))), 0.0) * ao;
 	float nv = clamp(dot(n, v), 0.0, 1.0); vec3 h = normalize(v + normalize(vec3(-0.35, 0.80, 0.48)));
 	vec3 s = vec3(1.0, 0.98, 0.94) * g * (pow(max(dot(n, h), 0.0), 38.0) * 0.9 + 0.35 * smoothstep(0.86, 0.93, reflect(-v, n).y)) * ao;
-	vec3 o = c * l + s + (0.05 + 0.25 * g) * pow(1.0 - nv, 4.0) * vec3(0.75, 0.85, 1.0) * ao;
-	s = lamps * vec3(1.0, 0.98, 0.94) * (roof(wp * vec3(1.0, below ? -1.0 : 1.0, 1.0), reflect(-v, n), 1.5) * (0.010 + 1.1 * g)) * ao; o = (o + s) * mix(1.0, house, 0.55) + beams(wp.xz) * c * 0.9;
-	ALBEDO = below ? mix(tone(o), vec3(0.62, 0.69, 0.78), smoothstep(0.0, 2.6, -wp.y) * 0.6) : tone(o);
+	vec3 o = c * l + s + (0.08 + 0.36 * g) * pow(1.0 - nv, 3.5) * vec3(0.75, 0.85, 1.0) * ao;
+	s = lamps * vec3(1.0, 0.98, 0.94) * (roof(wp * vec3(1.0, below ? -1.0 : 1.0, 1.0), reflect(-v, n), 1.5) * (0.018 + 1.55 * g)) * ao; o = (o + s) * mix(1.0, house, 0.55) + beams(wp.xz) * c * 0.9;
+	ALBEDO = below ? mix(tone(o), vec3(0.62, 0.69, 0.78), smoothstep(0.0, 2.6, -wp.y) * 0.42) : tone(o);
 }

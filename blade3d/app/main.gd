@@ -26,14 +26,7 @@ var fingers := {}
 var play: Node3D
 var tune: Node
 var looking := false
-var wall := SubViewport.new() # the picture on the big screen
-var paper: Control
-var told := ""
-# the big screen shows the match: painted again when something has changed
-func tell(r: Object, hud: Control) -> void:
-	var goal: bool = hud.show_ > 0.0 and hud.banner in ["GOAL!", "HAT TRICK!"]; var t: float = r.clock(); var s := "%d %d %d %d %s" % [r.score(0), r.score(1), int(ceilf(t)), r.period(), str(int(hud.clock * 6.0)) if goal else ""]
-	if s == told: return
-	told = s; paper.r = r; paper.hud = hud; paper.goal = goal; paper.queue_redraw(); wall.render_target_update_mode = SubViewport.UPDATE_ONCE
+var cube: Node3D
 var broken := 0.0 # how long a pane stays out
 func crack(p: Vector3) -> void: broken = 9.0; for m in mats.values(): if m.shader.resource_path.ends_with("glass.gdshader"): m.set_shader_parameter("hole", Vector3(p.x, p.y, p.z))
 
@@ -71,7 +64,7 @@ func material(n: String, below := false) -> Material:
 			var p: Array = PAINT.get(n, more.get(n, ["ff00ff"])); m = shader("solid"); m.set_shader_parameter("col", Color(p[0]))
 			if p.size() > 1: m.set_shader_parameter("glow", p[1])
 			if p.size() > 2: m.set_shader_parameter("gloss", p[2])
-			if n in ["screen", "ribbon"]: m.set_shader_parameter("pic", true); m.set_shader_parameter("tex", load("res://ribbon.png") if n == "ribbon" else wall.get_texture())
+			if n == "ribbon": m.set_shader_parameter("pic", true); m.set_shader_parameter("tex", load("res://ribbon.png"))
 	if below: m.set_shader_parameter("below", true); m.render_priority = -3
 	mats[key] = m; return m
 
@@ -112,10 +105,10 @@ func seats(taken: PackedByteArray) -> void:
 
 func _ready() -> void:
 	var e := WorldEnvironment.new(); e.environment = Environment.new(); e.environment.background_mode = Environment.BG_COLOR; e.environment.background_color = Color("0a0f20"); e.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.environment.ambient_light_color = Color(0.72, 0.8, 0.95); e.environment.ambient_light_energy = 0.62; add_child(e)
-	wall.size = Vector2i(768, 432); wall.render_target_update_mode = SubViewport.UPDATE_ONCE; wall.disable_3d = true; add_child(wall); paper = Control.new(); paper.set_script(load("res://screen.gd")); paper.size = Vector2(768, 432); wall.add_child(paper)
 	var a: Node3D = load("res://arena.glb").instantiate(); add_child(a); dress(a, false)
 	var b: Node3D = load("res://arena.glb").instantiate(); b.scale = Vector3(1, -1, 1); b.position.y = -0.004; add_child(b); dress(b, true)
-	for k in [a, b]: k.find_child("BigScreen").position.y += 3.0 # the camera of the game flies under it
+	for k in [a, b]: k.find_child("BigScreen").free() # the jumbotron hangs there now
+	cube = Node3D.new(); cube.set_script(load("res://cube.gd")); cube.main = self; add_child(cube)
 	above = SubViewport.new(); above.size = Vector2i(2048, 870); above.render_target_update_mode = SubViewport.UPDATE_ALWAYS; above.positional_shadow_atlas_size = 0; add_child(above); var c := Camera3D.new(); c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.keep_aspect = Camera3D.KEEP_WIDTH; c.size = 60.96; c.near = 0.5; c.far = 80.0; c.position = Vector3(0, 60, 0); c.rotation.x = -PI / 2; c.cull_mask = 1 << 19; c.environment = Environment.new(); c.environment.background_mode = Environment.BG_COLOR; c.environment.background_color = Color.BLACK; above.add_child(c); c.make_current()
 	for g in ["GoalLeft", "GoalRight"]: for i in 2: var o: MeshInstance3D = a.find_child(g).duplicate(); a.find_child(g).get_parent().add_child(o); o.name = g + "Cast%d" % i; hide_all_but(o, "pipe"); cast(o, i == 1)
 	b0 = b; cam = Camera3D.new(); cam.cull_mask = ~(1 << 19 | 1 << 17) & 0xFFFFF; cam.near = 0.1; cam.far = 220.0; add_child(cam); go(0, true); tune = Node.new(); tune.set_script(load("res://tune.gd")); add_child(tune); tune.start(self); play = Node3D.new(); play.set_script(load("res://play.gd")); play.name = "Play"; add_child(play)

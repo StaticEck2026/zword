@@ -11,3 +11,6 @@ app/player_*.png*
 tripo/*.so
 app/crowd4.bin
 app/fans[0-9]_*
+app/fansf*
+app/ice_machine*
+app/ice_driver*

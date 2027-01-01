@@ -1,6 +1,6 @@
 extends Node3D
 # The game as it is seen and heard. What happens is decided in Rust (rules/); here it gets a camera, a sound and some snow.
-const CAMS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE"]
+const CAMS := ["CLASSIC", "SIDE ON", "CLOSE UP", "CABLE", "HIS EYES", "GOALKEEPER", "REFEREE", "SKY CAM"]
 const SIDES := [["5 ON 5", 5, 5], ["4 ON 4", 4, 4], ["3 ON 3", 3, 3], ["YOU ALONE", 1, 0]]
 const TRACKS := 2400
 var r: Object
@@ -64,7 +64,7 @@ func _ready() -> void:
 	if not ClassDB.class_exists("Rules"): hud.trouble = "THE RUST PART DOES NOT RUN ON THIS DEVICE"; return
 	r = ClassDB.instantiate("Rules")
 	if FileAccess.file_exists("res://moves99.bin"): r.reel_load(FileAccess.get_file_as_bytes("res://moves99.bin"))
-	men = Node3D.new(); men.set_script(load("res://men.gd")); add_child(men); scrap = Node3D.new(); scrap.set_script(load("res://scrap.gd")); add_child(scrap)
+	men = Node3D.new(); men.set_script(load("res://men.gd")); add_child(men); scrap = Node3D.new(); scrap.set_script(load("res://scrap.gd")); add_child(scrap); sky = Node3D.new(); sky.set_script(load("res://skycam.gd")); add_child(sky)
 	for under in [false, true]:
 		var p := MeshInstance3D.new(); p.mesh = CylinderMesh.new(); p.mesh.top_radius = 0.088; p.mesh.bottom_radius = 0.088; p.mesh.height = 0.046; p.mesh.radial_segments = 28; p.mesh.rings = 1; var m := ShaderMaterial.new(); m.shader = Shader.new()
 		m.shader.code = "shader_type spatial; render_mode unshaded; uniform float lift; varying vec3 n; varying vec3 o; varying float top; void vertex(){ n = MODEL_NORMAL_MATRIX * NORMAL; o = VERTEX; top = abs(NORMAL.y); } void fragment(){ vec3 q = normalize(n); float d = length(o.xz) / 0.088; float w = fwidth(d); float light = clamp(0.30 + 0.70 * max(q.y, 0.0) + 0.25 * q.x, 0.0, 1.0); float e = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5); vec3 c = vec3(0.020, 0.022, 0.028) + vec3(0.050, 0.054, 0.066) * light + 0.10 * e; if (top > 0.5) { float a = atan(o.z, o.x); c += vec3(0.055) * smoothstep(0.84 - w, 0.90 + w, d) + vec3(0.20, 0.215, 0.24) * (smoothstep(0.50 - w, 0.50 + w, d) - smoothstep(0.60 - w, 0.60 + w, d)) * step(0.35, abs(sin(a * 1.5))); } else { c += vec3(0.045) * step(0.5, fract(atan(o.z, o.x) * 9.0)) * smoothstep(0.06, 0.0, w); } ALBEDO = mix(c, vec3(0.5, 0.56, 0.64), lift); }"; m.set_shader_parameter("lift", 0.45 if under else 0.0)
@@ -93,7 +93,7 @@ func told_boards(side_: int) -> void:
 	var g: PackedInt32Array = r.goals(); var k := g.size() - 9; if k < 0: return
 	var n := 0; for i in range(0, g.size(), 9): n += int(g[i] == side_ and g[i + 3] == g[k + 3] and g[i + 4] == g[k + 4])
 	var help := ""; for j in [5, 7]: if g[k + j] >= 0: help += (" AND " if help != "" else "") + hud.number(side_, g[k + j], g[k + j + 1])
-	leds.goal(side_, hud.number(side_, g[k + 3], g[k + 4]), n, help, "BLUE %d - RED %d" % [r.score(0), r.score(1)], hud.banner == "HAT TRICK!")
+	leds.goal(side_, hud.number(side_, g[k + 3], g[k + 4]), n, help, "BLUE %d - RED %d" % [r.score(0), r.score(1)], hud.banner == "HAT TRICK!"); get_parent().cube.goal(side_, hud.number(side_, g[k + 3], g[k + 4]), n, "BLUE %d - RED %d" % [r.score(0), r.score(1)], hud.banner == "HAT TRICK!")
 func house() -> void: get_parent().seats(crowd.fill(hud.set_.crowd))
 func people() -> bool: return hud.set_.crowd < 2
 func waiting() -> bool: return r != null and r.stage() > 0 and not paused and not get_parent().looking
@@ -112,7 +112,9 @@ func fight_now() -> bool:
 		if r.team(i) == 1 and r.role(i) != 0 and r.act(i) in ["Free", "Stop", "Draw"]: var d: float = (r.place(i).origin - r.place(y).origin).length(); if d < near: near = d; best = i
 	if best < 0 or not r.act(y) in ["Free", "Stop", "Draw"]: return false
 	r.square_up(y, best); return true
-func settle() -> void: focus = Vector2.ZERO; lead = 0.0; for f in feet: f[0] = Vector3.INF; f[1] = Vector3.INF
+func settle() -> void:
+	if sky: sky.fresh = true
+	focus = Vector2.ZERO; lead = 0.0; for f in feet: f[0] = Vector3.INF; f[1] = Vector3.INF
 func recess(yes: bool) -> void:
 	scene = yes
 	if interval == null: return
@@ -254,7 +256,7 @@ func hear() -> void:
 		if k in [6, 7] and r.team(who) == 0: hud.shot(how * 3.6)
 
 func draw_all(dt: float) -> void:
-	var cam: Camera3D = get_parent().cam; turn += dt; if not scene: men.show_men(cam.position); scrap.show_scrap(); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); get_parent().tell(r, hud); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
+	var cam: Camera3D = get_parent().cam; turn += dt; if not scene: men.show_men(cam.position); scrap.show_scrap(); men.show_bench(cam, dt, crowd.mood if r.score(0) + r.score(1) > 0 else Vector3.ZERO); cup.visible = party >= 0 and r.act(maxi(party, 0)) == "Cup"
 	lights(dt); beacon.run(0.0 if paused else dt); leds.run(dt if not paused or hud.menu else 0.0)
 	if tune.fog != null and tune.fog.visible: tune.fog.run(0.0 if paused else dt * tune.v.time, tune.v)
 	if scene: trail.visible = false; cross.visible = false; return
@@ -294,7 +296,9 @@ func camera(dt: float) -> void:
 	var hero: int = r.hero(); if hero >= 0 and view != 4 and view != 6: at = r.place(hero).origin; v = Vector3.ZERO; ahead = 0.0 # after a goal it is he one wants to see
 	joy = move_toward(joy, 1.0 if hero >= 0 else 0.0, dt * 0.9); from_ = []; lead = move_toward(lead, ahead, 12.0 * dt); var to := Vector2(at.x + lead + clampf(v.x, -14.0, 14.0) * 0.30 * tune.v.ahead, at.z); var d := to - focus; var quiet := Vector2(0.7, 1.6 if view != 1 else 0.7); d.x = signf(d.x) * maxf(absf(d.x) - quiet.x, 0.0); d.y = signf(d.y) * maxf(absf(d.y) - quiet.y, 0.0)
 	focus += d * (1.0 - pow(15.0 / 16.0, 60.0 * dt * tune.v.quick)); focus.x = clampf(focus.x, -24.0, 24.5); focus.y = clampf(focus.y, -7.0, 7.0); var main := get_parent(); var c: Camera3D = main.cam; shake = move_toward(shake, 0.0, dt * 0.45 + shake * dt * 5.0); var j: Vector3 = Vector3(sin(turn * 71.0), sin(turn * 83.0 + 1.0), sin(turn * 64.0 + 2.0)) * shake * tune.v.shake; # the arena always lies the same way: only the sides change ends
-	var pos: Vector3; var see: Vector3; var fov: float
+	var pos: Vector3; var see: Vector3; var fov: float; var wire: Array = [] if paused else sky.run(dt, at, v, r.paused() or r.drawing() or hero >= 0, tune.v)
+	if wire.is_empty(): wire = sky_
+	sky_ = wire; sky.visible = view != 7
 	match view:
 		0: pos = Vector3(focus.x - 16.3, 12.2, focus.y * 0.90); see = Vector3(focus.x + 1.0, 0.5, focus.y * 0.95); fov = 36.0
 		1: pos = Vector3(focus.x * 0.93, 12.4, 21.5); see = Vector3(focus.x * 0.97, 0.4, focus.y * 0.42 - 1.0); fov = 34.0
@@ -315,14 +319,17 @@ func camera(dt: float) -> void:
 			pos = u + Vector3(0, 1.80, 0); see = at + Vector3(0, 0.6, 0); if (see - pos).length() < 1.6: see = pos + (see - pos).normalized() * 1.6
 			if fly.is_empty(): fly = [pos, see]
 			fly[0] = fly[0].lerp(pos, 1.0 - exp(-dt * 12.0)); fly[1] = fly[1].lerp(see, 1.0 - exp(-dt * 6.0)); var d_: Vector3 = (fly[1] - fly[0]); d_.y = 0.0; pos = fly[0] + d_.normalized() * 0.50; see = fly[1]; fov = 64.0
-	if view in [0, 1, 3, 5]: fly = []
+		7: if wire.size(): pos = wire[0]; see = wire[1]; fov = wire[2]
+	if view in [0, 1, 3, 5, 7]: fly = []
 	if view != 3: cable = []
-	if joy > 0.0 and view in [0, 1, 3]: var k := smoothstep(0.0, 1.0, joy); see = see.lerp(at + Vector3(0, 0.9, 0), k * 0.94); fov = lerpf(fov, fov * 0.58, k)
+	if joy > 0.0 and view in [0, 1, 3, 7]: var k := smoothstep(0.0, 1.0, joy); see = see.lerp(at + Vector3(0, 0.9, 0), k * 0.94); fov = lerpf(fov, fov * 0.58, k)
 	place(c, pos, see, fov, j)
 
 # at a fight every camera comes down to them and goes round them slowly, on the side where there is room
 var joy := 0.0
 var boxing := []
+var sky: Node3D
+var sky_ := []
 var both := [0, 0]
 var scrap: Node3D
 var from_ := []
@@ -349,6 +356,7 @@ func place(c: Camera3D, pos: Vector3, see: Vector3, fov: float, j: Vector3) -> v
 	pos = see + d + Vector3(0, t.high, 0); pos.y = clampf(pos.y, 0.25, 20.5); if d.length() > 0.1 and (pos - see).cross(Vector3.UP).length() < 0.02: pos.x -= 0.05
 	c.near = 0.34 if view in [4, 6] and t.far <= 1.3 else 0.1; c.fov = clampf(rad_to_deg(2.0 * atan(tan(deg_to_rad(f) * 0.5) / t.zoom)), 2.0, 140.0); c.position = pos + j; c.look_at(see + j); if t.tilt != 0.0: c.rotate_object_local(Vector3.RIGHT, deg_to_rad(t.tilt))
 	if view == 3 and not cable.is_empty(): c.rotate_object_local(Vector3.BACK, cable[5])
+	if view == 7 and sky.visible == false: c.rotate_object_local(Vector3.BACK, sky.lean)
 # the camera on four ropes: it flies after the play, dips and swings, and goes round while they wait for the puck
 func ropes(dt: float, at: Vector3, v: Vector3, w: float) -> Array:
 	var still: bool = r.paused() or r.drawing(); if cable.is_empty(): cable = [Vector3(at.x - 13.0 * w, 7.0, at.z), Vector3.ZERO, at, 0.0, 0.0, 0.0, Vector3.ZERO]

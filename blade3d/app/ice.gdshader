@@ -10,7 +10,7 @@ uniform sampler2D cast : filter_linear, repeat_disable, hint_default_black;
 uniform bool casts = false;
 uniform float now = 1.0;
 // from the debug mode, 1 is the standard
-uniform float mirror = 1.0; uniform float low = 1.0; uniform float sheen = 1.0; uniform float scratch = 1.0; uniform float bright = 1.0; uniform float damp = 0.0; uniform float only = 0.0;
+uniform float mirror = 1.0; uniform float low = 1.0; uniform float sheen = 1.0; uniform float scratch = 1.0; uniform float bright = 1.0; uniform float damp = 0.0; uniform float only = 0.0; uniform float cube = 0.17;
 varying vec3 wp;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
@@ -29,7 +29,10 @@ void fragment(){
 	// the lamps
 	vec4 f1 = texture(frost, wp.xz * 0.115); vec4 f2 = texture(frost, wp.zx * 0.37 + 0.3); vec2 lean = (f1.rg - 0.5) * 0.050 + (f2.rg - 0.5) * 0.034; lean *= scratch * (1.0 - 0.75 * w);
 	vec3 r = reflect(-v, normalize(vec3(lean.x, 1.0, lean.y))); float shine = sheen * lamps * (roof(wp, r, 0.55) * 0.55 + roof(wp, r, 1.75) * 0.20) * (0.55 + 0.45 * f1.b + 0.35 * w);
-	float fr = pow(1.0 - nv, 2.2); float back = clamp((0.115 + 0.50 * fr * low + w * (0.10 + 0.20 * fr)) * mirror, 0.0, 0.92);
+	float fr = pow(1.0 - nv, 2.2); float back = clamp((0.150 + 0.56 * fr * low + w * (0.10 + 0.20 * fr)) * mirror, 0.0, 0.92);
+	// what shines up there itself is mirrored more clearly than the dim hall round it
+	vec3 m = reflect(-v, normalize(vec3(lean.x * 0.10, 1.0, lean.y * 0.10))); vec4 o4 = vec4(wp.x, wp.z, wp.x + wp.z, wp.x - wp.z); vec4 m4 = vec4(m.x, m.z, m.x + m.z, m.x - m.z); m4 += vec4(lessThan(abs(m4), vec4(1e-4))) * 1e-4; vec4 h4 = vec4(4.35, 4.35, 7.8, 7.8);
+	vec4 a = (-h4 - o4) / m4, b = (h4 - o4) / m4; vec4 k0 = min(a, b), k1 = max(a, b); float into = max(max(max(k0.x, k0.y), max(k0.z, k0.w)), 6.0 / max(m.y, 0.05)), off = min(min(min(k1.x, k1.y), min(k1.z, k1.w)), 12.4 / max(m.y, 0.05)); back = clamp(back + cube * mirror * smoothstep(0.0, 0.5, off - into), 0.0, 0.92);
 	c *= 1.0 - only;
 	ALBEDO = c + vec3(1.0, 0.985, 0.95) * shine * house / (1.0 - back); ALPHA = 1.0 - back;
 }

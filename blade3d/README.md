@@ -157,6 +157,13 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
 * The crowd (0.22) is four people made with Tripo – a young man, a big one, a woman and a child (`v/tripo/fans/*.glb`, not part of this repository). `fans.py` (`fans.py see` for the poses only) finds their joints, sets them
   sitting, getting up, with their arms in the air and clapping, makes three finenesses of each (about 2700, 780 and 170 triangles), one shared picture per fineness and the masks by which `app/fan4.gdshader` dyes shirt, trim,
   trousers, hair and skin; it writes `app/crowd4.bin` and `app/fans*`. Without them the app shows the one figure of `crowd.bin` in every seat.
+* From 20 metres on (0.23) everybody in the stands is a small picture of himself turned to the camera, in eight poses from seven sides and two heights, painted by
+  `farfans.py` from the fine people (`app/fansf*`, also not here); nearer than that `crowd.gd` puts the people themselves there. `extra.py` adds two finenesses to the
+  players: one for the usual distance of the camera, one that only throws shadows. `app/parts.gd` counts what each part of the picture costs, `app/cost.gd` what the rules do.
+* The ice machine and its driver (0.23) are made with Tripo too: `resurfacer.py` and `driver4.py` put wheels, steering wheel and joints in; without those files the app
+  takes `machine.glb` and `driver.bin`.
+* `rules/core/src/solid.rs` keeps arms, gloves and sticks out of bodies: every man is a set of capsules, arms are bent round his own trunk, other men and the boards.
+  `cargo run --release --example solid` counts how often something is still inside something else.
   Helpers: `app/refsigns.gd`, every signal on one sheet; `app/reffilm.gd`, him in real matches from close by.
 * `marks.py` and `shirts.py` draw numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
@@ -168,7 +175,7 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
 * `rules/core/src/fight.rs` is how a fight goes, `punch.rs` how it looks; `rules/src/gear.rs` the falling sticks and gloves, `hood.rs` the jersey over the head.
 * `rules/` hands all that to Godot (godot-rust). godot-rust 0.5.6 does not compile for 32-bit tablets, so the app is for 64-bit ones.
 * `app/` is the Godot project: `play.gd` the game view, `hud.gd` score board, buttons and menu, `men.gd` the figures, `main.gd` the arena and
-  the look round, `crowd.gd` the people, `scrap.gd` fists, thrown gear and pulled jerseys, `screen.gd` the picture on the big screen, `interval.gd` the ice machine, `beacon.gd` the red lamps, `tune.gd` what can be adjusted and its text, `lab.gd` the board with the sliders, `lens.gdshader` depth of field and colours. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film, `still.gd` takes
+  the look round, `crowd.gd` the people, `scrap.gd` fists, thrown gear and pulled jerseys, `cube.gd` the jumbotron with its copy under the ice, `skycam.gd` the camera on the wire, `interval.gd` the ice machine, `beacon.gd` the red lamps, `tune.gd` what can be adjusted and its text, `lab.gd` the board with the sliders, `lens.gdshader` depth of field and colours. `sheet.gd` draws stances, `try.gd` plays the whole app with fingers and checks it, `demo.gd` plays scenes for a film, `still.gd` takes
   single pictures out of a match, `pace.gd` measures, `poke.gd` and `poke2.gd` look for skates and sticks that stick through the boards.
 * `build.sh` does everything in a row.
 

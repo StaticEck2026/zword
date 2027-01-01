@@ -9,11 +9,15 @@ impl Show {
 }
 fn first() -> Vec<Scene> { read(include_str!("../../../app/scenes.txt")) }
 
+/// where his hips are in the rink, as one sees them
+fn hips(m: &Skater, b: &Body) -> V3 { let (f, q) = (V2::turned(m.face), b.bones[0].1); let w = m.p + f.left() * q.x - f * q.y; v3(w.x, w.y, q.z) }
 #[test] fn what_the_first_scenes_show() {
     let _l = ONE.lock().unwrap(); edit::take("move = JAB\n"); let all = first(); assert_eq!(all.len(), 5);
-    for s in &all { let mut w = Show::new(s); let mut told = String::new(); let mut acts = std::collections::BTreeSet::new(); let mut most = 0.0f32; let mut was: Vec<V2> = w.g.men.iter().map(|m| m.p).collect();
-        for f in 0..s.len { w.frame(); for t in w.g.told.drain(..) { if !matches!(t.0, Tell::Push | Tell::Puck(_)) { told += &format!("{f}:{:?}({}) ", t.0, t.2); } } for i in 0..12 { let m = &w.g.men[i]; if m.p.y < -50.0 { continue; } acts.insert(format!("{i}{:?}", m.act)); let d = (m.p - was[i]).len(); if d > most { most = d; } assert!(d < 0.40, "{} {f} man {i} jumps {d} {:?}", s.name, m.act); for q in &w.b[i].bones { assert!(q.1.x.is_finite() && q.1.len() < 5.0); } } was = w.g.men.iter().map(|m| m.p).collect(); }
-        println!("{}: score {:?}, fastest step {most:.2}\n   {told}\n   {acts:?}", s.name, w.g.score);
+    for s in &all { let mut w = Show::new(s); let mut told = String::new(); let mut acts = std::collections::BTreeSet::new(); let mut most = 0.0f32; let mut was: Vec<V2> = w.g.men.iter().map(|m| m.p).collect(); let mut seen: Vec<V3> = (0..12).map(|i| hips(&w.g.men[i], &w.b[i])).collect(); let mut limp = [false; 12]; let mut sight = 0.0f32;
+        for f in 0..s.len { w.frame(); for t in w.g.told.drain(..) { if !matches!(t.0, Tell::Push | Tell::Puck(_)) { told += &format!("{f}:{:?}({}) ", t.0, t.2); } } for i in 0..12 { let m = &w.g.men[i]; if m.p.y < -50.0 { continue; } acts.insert(format!("{i}{:?}", m.act)); let d = (m.p - was[i]).len(); if d > most { most = d; } let h = hips(m, &w.b[i]); let e = (h - seen[i]).len(); seen[i] = h; sight = sight.max(e); assert!(e < 0.35, "{} {f} man {i} is seen to jump {e} {:?}", s.name, m.act);
+            // as he comes out of a fall behind the boards his place in the rules goes to the bench, he himself stays where he lies
+            let over = limp[i] && w.b[i].doll().is_none() && m.act == Act::Over; limp[i] = w.b[i].doll().is_some(); assert!(d < if over { 0.60 } else { 0.40 }, "{} {f} man {i} jumps {d} {:?}", s.name, m.act); for q in &w.b[i].bones { assert!(q.1.x.is_finite() && q.1.len() < 5.0); } } was = w.g.men.iter().map(|m| m.p).collect(); }
+        println!("{}: score {:?}, fastest step {most:.2}, as seen {sight:.2}\n   {told}\n   {acts:?}", s.name, w.g.score);
         match s.name.as_str() { "OVER THE BOARDS" => assert!(acts.contains("6Over") && acts.iter().any(|a| a.starts_with("6Vault"))), "ONE-TIMER" => assert!(told.contains("Slap") || told.contains("Shot")), "TWO AGAINST ONE" => assert!(acts.contains("1Shot") && acts.iter().any(|a| a.starts_with("10Down"))), "HEAD OVER HEELS" => assert!(acts.contains("8Heels")), _ => assert!(acts.contains("8Boards")) } }
 }
 /// everybody is exactly where he was put, at exactly that frame, and stays in one piece on the way
