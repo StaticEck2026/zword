@@ -42,6 +42,9 @@ pub static mut HOOKS: &[fn(&mut C)] = &[];
 pub static mut BROKE: fn(&mut C, u32, u32) = |_, _, _| {};
 /// which half of the game is loaded: 1 match, 2 menus
 pub static mut PART: u8 = 0;
+/// beats of the screen so far; and whether the match hands out its time evenly
+pub static mut BEATS: u64 = 0;
+pub static mut EVEN: bool = true;
 /// a long jump is on its way back to the main loop
 pub static mut LEAP: bool = false;
 #[inline(always)] pub fn h(c: &mut C, n: usize) { unsafe { HOOKS[n](c) } }

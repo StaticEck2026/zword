@@ -19,6 +19,13 @@ LEAP={("a",0x800ab030):("m_80019760(c);p=0x800ab13c;continue;","m_80019760(c);un
       ("a",0x800bdc30):("a_800ab030(c);","a_800ab030(c);if unsafe{cpu::LEAP}{return;}"),
       ("m",0x800164d8):("p=0x80016764;continue;}\n0x80016764=>{","if unsafe{std::mem::replace(&mut *(&raw mut cpu::LEAP),false)}{c.r[2]=1;p=0x80016518;continue;}p=0x80016764;continue;}\n0x80016764=>{")}
 LEAP[("a",0x800a765c)]=("0x800a7860=>{","0x800a7860=>{start_side(c);")  # the teams are only known at the end of the page's preparation
+# the match counts time in whole ticks, a few more in one step than in the next, and everybody moves in uneven jumps; the
+# same time handed out evenly (two hundredths of a tick for every hundredth of a second, by the beats that really went by)
+LEAP[("b",0x800d1608)]=("c.sw(c.r[1].wrapping_add(904),c.r[2]);p=0x800d16b0;","c.r[2]=even(c,c.r[2]);c.sw(c.r[1].wrapping_add(904),c.r[2]);p=0x800d16b0;")
+EVEN="""
+fn even(c:&mut C,v:u32)->u32{unsafe{let n=(cpu::BEATS-LAST).clamp(1,6);LAST=cpu::BEATS;if !cpu::EVEN||c.lbu(0x80094138)&1!=0{return v}c.sw(0x8004efd0,0);(c.lhu(0x800907ea) as u64*n*100*256/(60*3)).min(0x1aa9f) as u32}}
+static mut LAST:u64=0;
+"""
 # player one starts on his own team, in an exhibition on the home team - not in the middle, where nobody plays and the computer does it all
 SIDE="""
 fn start_side(c:&mut C){let how=c.lw(0x80089a30);let mine=|c:&mut C,t:u32|{let t=c.lh(t);match how{1=>t<32&&c.lbu(0x800e7838+21*t)==1,2|3=>(0..16).any(|k|c.lbu(0x800e7818+k)==t&&c.lbu(0x800e7838+21*k)==1),_=>false}};
@@ -29,6 +36,7 @@ def leap(k,t):
     if k in LEAP:
         a,b=LEAP[k]; assert t.count(a)==1,(k,t.count(a)); t=t.replace(a,b)
         if k[1]==0x800a765c:t+=SIDE
+        if k==("b",0x800d1608):t+=EVEN
     return t
 def ins(s,p,x):
     "one ordinary instruction as rust"

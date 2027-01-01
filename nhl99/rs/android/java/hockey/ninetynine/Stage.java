@@ -58,6 +58,8 @@ public class Stage extends SurfaceView implements SurfaceHolder.Callback {
         }
         new Thread(null, new Runnable() {
             @Override public void run() {
+                // the game's own threads are children of this one and come before whatever else the tablet does
+                try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY); } catch (RuntimeException e) { /* then not */ }
                 if (!open()) { end.stopped("This tablet cannot draw the game: it needs OpenGL ES 3."); return; }
                 ByteBuffer b = end.data();
                 if (b == null) { end.stopped("The game's data is missing. Please install the app again."); return; }

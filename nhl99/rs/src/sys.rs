@@ -15,20 +15,23 @@ pub struct Sys {
     vi: (u32, u32, u32), vin: u32, pub fb: u32, pub fbn: u32, pub black: bool, pub mode: u32, pub features: u32, pub yscale: f32,
     pub pad: [Pad; PADS], pub rumble: [bool; PADS], pub paks: [Vec<u8>; PADS], pub sram: Vec<u8>, pub saved: bool,
     task: u32, pub ai_rate: u32, ai: VecDeque<u32>, pub sound: Vec<[i16; 2]>, pub frame: u64, pub log: bool,
-    pub gfx: Option<Box<dyn FnMut(&mut Sys, u32)>>, pub snd: Option<Box<dyn FnMut(&mut Sys, u32)>>, pub tasks: [u64; 2], pub broke: u32, pub rate: u32, timers: Vec<Timer>, lag: u32, looks: u32,
+    pub gfx: Option<Box<dyn FnMut(&mut Sys, u32)>>, pub snd: Option<Box<dyn FnMut(&mut Sys, u32)>>, pub tasks: [u64; 2], pub broke: u32, pub rate: u32, timers: Vec<Timer>, lag: u32, looks: u32, /** even steps in the match and a picture between every two: sixty a second instead of thirty */ pub brisk: bool,
 }
 /// the first words of the menus and of the match
 const HALF: [[u32; 4]; 2] = [[0x9082000c, 0x90a3000c, 0x38420004, 0x2c470001], [0x808200b4, 0x00821021, 0xa04500b5, 0x908200c3]];
 static mut S: *mut Sys = std::ptr::null_mut();
 static TURN: Mutex<usize> = Mutex::new(0);
-static BELL: Condvar = Condvar::new();
+/// every thread has a bell of its own, so that a hand-over wakes one and not all
+static BELL: [Condvar; 64] = [const { Condvar::new() }; 64];
+static HANDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub fn hands() -> u64 { HANDS.load(std::sync::atomic::Ordering::Relaxed) }
 #[allow(static_mut_refs)] pub fn sys() -> &'static mut Sys { unsafe { &mut *S } }
 pub fn half() -> u8 { unsafe { PART } }
 /// hand over to thread n (0 = the world outside) and wait for the turn to come back
 fn hand(me: usize, to: usize) {
     if me == to { return }
-    let mut t = TURN.lock().unwrap(); *t = to; BELL.notify_all();
-    while *t != me { t = BELL.wait(t).unwrap() }
+    let mut t = TURN.lock().unwrap(); *t = to; HANDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed); BELL[to & 63].notify_all();
+    while *t != me { t = BELL[me & 63].wait(t).unwrap() }
 }
 impl Sys {
     fn next(&self) -> usize {
@@ -66,7 +69,7 @@ fn resched(c: &mut C, st: St) {
 pub fn boot(rom: Vec<u8>) {
     let m = Box::leak(vec![0u64; RAM / 8 + 8].into_boxed_slice()).as_mut_ptr() as *mut u8;
     let s = Box::new(Sys { rom, m, th: vec![Th { addr: 0, pri: -1, st: St::Stopped, seq: 0 }], cur: 0, seq: 0, due: VecDeque::new(), ev: [(0, 0); 16], vi: (0, 0, 1), vin: 0, fb: 0, fbn: 0, black: true, mode: 0, features: 0, yscale: 1.0,
-        pad: [Pad::default(); PADS], rumble: [false; PADS], paks: [vec![], vec![], vec![], vec![]], sram: vec![0; 0x8000], saved: false, task: 0, ai_rate: 22050, ai: VecDeque::new(), sound: vec![], frame: 0, log: std::env::var("SYSLOG").is_ok(), gfx: None, snd: None, tasks: [0; 2], broke: 0, rate: 0, timers: vec![], lag: 0, looks: 0 });
+        pad: [Pad::default(); PADS], rumble: [false; PADS], paks: [vec![], vec![], vec![], vec![]], sram: vec![0; 0x8000], saved: false, task: 0, ai_rate: 22050, ai: VecDeque::new(), sound: vec![], frame: 0, log: std::env::var("SYSLOG").is_ok(), gfx: None, snd: None, tasks: [0; 2], broke: 0, rate: 0, timers: vec![], lag: 0, looks: 0, brisk: std::env::var("THIRTY").is_err() });
     unsafe { S = Box::leak(s); HOOKS = include!("../game/src/gen/hooks.rs"); BROKE = broke }
     let s = sys(); copy(s, 0x1000, 0x400, 0x4dd0); let main = unref(&s.rom[0x5de0..]).expect("the cartridge's main part");
     for (i, v) in main.iter().enumerate() { s.sb(0x8000_53d0 + i as u32, *v) }
@@ -87,13 +90,13 @@ pub fn unref(b: &[u8]) -> Option<Vec<u8>> {
 fn spawn(addr: u32, entry: u32, arg: u32, sp: u32, pri: i32, ready: bool) {
     let s = sys(); let id = s.th.len(); s.seq += 1; s.th.push(Th { addr, pri, st: if ready { St::Ready } else { St::Stopped }, seq: s.seq }); let m = s.m as usize;
     std::thread::Builder::new().stack_size(4 << 20).name(format!("game{id}")).spawn(move || {
-        { let mut t = TURN.lock().unwrap(); while *t != id { t = BELL.wait(t).unwrap() } }
+        { let mut t = TURN.lock().unwrap(); while *t != id { t = BELL[id & 63].wait(t).unwrap() } }
         let mut c = C::new(m as *mut u8); c.id = id; c.r[4] = arg; c.r[29] = sp - 16; c.fcr = 0x0100_0800; code::at(&mut c, entry); loop { resched(&mut c, St::Stopped) }
     }).unwrap();
 }
 /// one beat of the screen (60 a second): the game runs until everything waits again
 pub fn beat() {
-    let s = sys(); s.frame += 1; s.sound.clear();
+    let s = sys(); s.frame += 1; s.sound.clear(); unsafe { cpu::BEATS = s.frame; cpu::EVEN = s.brisk }
     // the sound that was played since the last beat
     let mut left = s.ai_rate / 60 * 4; while let Some(b) = s.ai.front_mut() { if *b > left { *b -= left; break } left -= *b; s.ai.pop_front(); s.event(6) }
     s.lag = 0; s.looks = 0; let mut all = vec![]; for t in &mut s.timers { t.left -= 781250; while t.left <= 0 { all.push((t.left, t.q, t.v)); if t.every <= 0 { t.q = 0; t.left = i64::MAX; break } t.left += t.every } } s.timers.retain(|t| t.q != 0 || t.every > 0); all.sort_by_key(|e| e.0); for e in all { s.due.push_back((e.1, e.2)) }

@@ -1,7 +1,7 @@
 //! The game for Android. Stage.java starts `play` on a thread of its own, which has the drawing context; every round
 //! asks `begin` (waits while the app rests, says how large the window is), lets the game run for as many beats as have
 //! passed, and shows the picture with `end`.
-use hockey::{gfx, gl, snd, sys};
+use hockey::{gfx, gl, screen::Screen, snd, sys};
 use std::{collections::VecDeque, ffi::{c_char, c_void, CString}, fs::File, path::Path, sync::{atomic::{AtomicI32, AtomicU32, Ordering::Relaxed}, Mutex}, time::Instant};
 
 #[cfg(target_os = "android")] mod leftover;
@@ -48,16 +48,19 @@ impl Hands {
     }
 }
 
-/// How finely to draw: starts in the middle and goes down when pictures take too long, up again when there is time to spare.
-struct Fine { height: i32, slow: f32, quick: f32, wait: f32 }
-const STEPS: [i32; 8] = [480, 600, 720, 840, 960, 1080, 1200, 1440];
+/// How finely to draw: as finely as the screen shows it. Only a tablet that cannot keep up with sixty pictures a second
+/// for a good while gets a little less, and tries the full size again later.
+struct Fine { height: i32, slow: f32, quick: f32, wait: f32, back: f32 }
+const STEPS: [i32; 8] = [720, 800, 900, 1000, 1080, 1200, 1320, 1440];
 impl Fine {
-    fn next(&mut self, most: i32, dt: f32, busy: f32) -> i32 {
+    fn next(&mut self, most: i32, dt: f32, spare: bool) -> i32 {
         let want = LOOK[1].load(Relaxed); if want > 0 { self.height = want.clamp(240, 2160); return self.height }
         if dt > 0.3 { return self.height } self.wait -= dt; if self.wait > 0. { return self.height }
-        if dt > 1. / 45. { self.slow += dt } else { self.slow = (self.slow - dt * 0.7).max(0.) } if busy < 0.009 && dt < 1. / 50. { self.quick += dt } else { self.quick = self.quick.min(0.) }
-        let i = STEPS.iter().position(|&h| h >= self.height).unwrap_or(STEPS.len() - 1);
-        if self.slow > 1.5 && i > 0 { self.height = STEPS[i - 1]; self.slow = 0.; self.quick = -40.; self.wait = 1. } else if self.quick > 6. && i + 1 < STEPS.len() && STEPS[i + 1] <= most { self.height = STEPS[i + 1]; self.quick = 0.; self.wait = 1. }
+        if self.height == 0 { self.height = most; self.wait = 4.; return most }
+        // a beat missed weighs as much as two seconds without one
+        if dt > 1. / 45. { self.slow += 1. } else { self.slow = (self.slow - dt * 0.5).max(0.) } self.quick = if spare && dt < 1. / 50. { self.quick + dt } else { self.quick.min(0.) };
+        let below = STEPS.iter().rev().find(|&&h| h < self.height).copied(); let above = STEPS.iter().find(|&&h| h > self.height).map_or(most, |h| *h.min(&most));
+        if self.slow > 12. && below.is_some() { self.height = below.unwrap(); self.slow = 0.; self.back *= 2.; self.quick = -self.back; self.wait = 2. } else if self.quick > 5. && above > self.height { self.height = above; self.quick = 0.; self.slow = 0.; self.wait = 2. }
         self.height
     }
 }
@@ -110,25 +113,25 @@ fn save(dir: &Path) { let s = sys::sys(); s.saved = false; write(&dir.join("game
     let data = java!(env, GET_DIRECT_BUFFER_ADDRESS, fn(Object) -> *mut c_void, rom) as *const u8; let size = java!(env, GET_DIRECT_BUFFER_CAPACITY, fn(Object) -> i64, rom) as usize; let data = std::slice::from_raw_parts(data, size).to_vec();
     sys::boot(data); let s = sys::sys(); s.pad[0].on = true;
     if let Ok(d) = std::fs::read(dir.join("game.sav")) { if d.len() == s.sram.len() { s.sram = d } } for i in 0..4 { if let Ok(d) = std::fs::read(dir.join(format!("pak{}.sav", i + 1))) { if d.len() == 0x8000 { s.paks[i] = d } } }
-    let g = Box::leak(Box::new(gfx::Gfx::default())) as *mut gfx::Gfx; s.gfx = Some(Box::new(move |s, t| (*g).run(s, t))); let q = Box::leak(Box::new(snd::Snd::default())) as *mut snd::Snd; s.snd = Some(Box::new(move |s, t| (*q).run(s, t)));
-    let mut hands = Hands::new(); let mut fine = Fine { height: 720, slow: 0., quick: 0., wait: 4. }; let (mut last, mut after) = (Instant::now(), Instant::now()); let mut owed = 0f32; let (mut n, mut since, mut seen, mut change, mut shaken, mut height) = (0, Instant::now(), 0, 0, 0, 720);
+    let g = Box::leak(Box::new(gfx::Gfx::default())) as *mut gfx::Gfx; s.gfx = Some(Box::new(move |s, t| (*g).run(s, t, Screen::fill(s)))); let q = Box::leak(Box::new(snd::Snd::default())) as *mut snd::Snd; s.snd = Some(Box::new(move |s, t| (*q).run(s, t)));
+    let mut hands = Hands::new(); let mut fine = Fine { height: 0, slow: 0., quick: 0., wait: 0., back: 10. }; let mut screen = Screen::default(); let mut shown = 0; let mut last = Instant::now(); let mut owed = 0f32; let (mut n, mut since, mut seen, mut change, mut shaken, mut height) = (0u64, Instant::now(), 0u64, 0, 0, 720);
     loop {
-        let busy = after.elapsed().as_secs_f32();
+        // has the chip finished the last picture already?
+        let spare = gl.finished();
         // breadth above, height below; 0: no window just now
         let size = ask(j, j.begin, &[]) as u32; let (a, b) = ((size >> 16) as i32, (size & 0xffff) as i32); if let Some(t) = WORD.lock().unwrap().take() { stopped(&t) }
         // the game's clock: sixty beats a second, whatever the screen does
         let now = Instant::now(); let dt = now.duration_since(last).as_secs_f32(); last = now; owed += if (dt - 1. / 60.).abs() < 0.0025 { 1. / 60. } else { dt }; if owed > 0.1 { owed = 1. / 60. }
         #[cfg(feature = "desk")] { owed = 1. / 60. }
         let shape = if a > 0 && b > 0 { a as f32 / b as f32 } else { 4. / 3. };
-        while owed > 1. / 60. - 0.001 { owed -= 1. / 60.; hands.beat(s); sys::beat(); TUBE.lock().unwrap().put(&s.sound, s.ai_rate); let f = &mut (*g).f;
-            if f.n != seen { seen = f.n; n += 1; let wide = if sys::half() == 2 && LOOK[3].load(Relaxed) != 0 { (shape * 0.75).clamp(1., 1.75) } else { 1. }; gl.frame(f, height, ms, wide); { let p = s.pad[0]; SPEED[2].store((p.x as u8 as u32) << 24 | (p.y as u8 as u32) << 16 | p.b as u32, Relaxed) } STATE.store(match sys::half() as u32 { 2 if s.lw(PAGE) != 0 => 3, v => v }, Relaxed) }
+        while owed > 1. / 60. - 0.001 { owed -= 1. / 60.; hands.beat(s); sys::beat(); TUBE.lock().unwrap().put(&s.sound, s.ai_rate); { let wide = if sys::half() == 2 && LOOK[3].load(Relaxed) != 0 { (shape * 0.75).clamp(1., 1.75) } else { 1. }; shown = screen.beat(s, &mut *g, &mut gl, height, ms, wide); { let p = s.pad[0]; SPEED[2].store((p.x as u8 as u32) << 24 | (p.y as u8 as u32) << 16 | p.b as u32, Relaxed) } STATE.store(match sys::half() as u32 { 2 if s.lw(PAGE) != 0 => 3, v => v }, Relaxed) }
             if s.saved { s.saved = false; change = s.frame } if change > 0 && s.frame > change + 60 { change = 0; save(&dir) } }
         let r = s.rumble.iter().enumerate().fold(0, |a, (i, v)| a | (*v as i32) << i); if r != shaken { shaken = r; ask(j, j.shake, &[r as u64]); }
-        if a > 0 && b > 0 { let (w, h) = gl.size(s.fb).unwrap_or((4, 3)); let k = w as f32 / h as f32; let (w, h) = if a as f32 > b as f32 * k { ((b as f32 * k).round() as i32, b) } else { (a, (a as f32 / k).round() as i32) }; gl.show(s.fb, (a - w) / 2, (b - h) / 2, w, h, s.black);
+        if a > 0 && b > 0 { let (w, h) = gl.size(shown).unwrap_or((4, 3)); let k = w as f32 / h as f32; let (w, h) = if a as f32 > b as f32 * k { ((b as f32 * k).round() as i32, b) } else { (a, (a as f32 / k).round() as i32) }; gl.show(shown, (a - w) / 2, (b - h) / 2, w, h, s.black);
             #[cfg(feature = "desk")] if std::env::var("SHOT").is_ok_and(|v| v.split(',').any(|v| v.parse() == Ok(s.frame))) { use glow::HasContext as _; let mut d = vec![0u8; (a * b * 4) as usize]; let c = gl.ctx(); c.bind_framebuffer(glow::FRAMEBUFFER, None); c.read_pixels(0, 0, a, b, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut d))); let l = a as usize * 4; let o: Vec<u8> = (0..b as usize).rev().flat_map(|y| d[y * l..][..l].to_vec()).collect(); egl::png(&format!("{}/{:06}.png", std::env::var("OUT").unwrap(), s.frame), a as u32, b as u32, &o) }
-            after = Instant::now(); ask(j, j.end, &[]); }
-        if since.elapsed().as_secs_f32() > 1. { SPEED[0].store((n as f32 * 10. / since.elapsed().as_secs_f32()) as u32, Relaxed); n = 0; since = Instant::now() }
-        height = fine.next(b.max(480), dt.min(0.5), busy); SPEED[1].store(height as u32, Relaxed);
+            gl.mark(); ask(j, j.end, &[]); }
+        if since.elapsed().as_secs_f32() > 1. { n = screen.n - seen; seen = screen.n; SPEED[0].store((n as f32 * 10. / since.elapsed().as_secs_f32()) as u32, Relaxed); n = 0; since = Instant::now() }
+        height = fine.next(b.clamp(480, 1440), dt.min(0.5), spare); SPEED[1].store(height as u32, Relaxed);
     }
 }
 

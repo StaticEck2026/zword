@@ -9,3 +9,11 @@ Tools that turn your own copy of the N64 game NHL 99 (USA) into a native Rust pr
 - `unpack`: makes the game's files readable: pictures (`tex.py`), models (`mod.py`), moves as animated glb (`ani.py`, `pose.py`, `glb.py`), sounds (`wav.py`), music (`midi.py`, `song.py`), fonts (`fnt.py`), text (`txt.py`), rosters and statistics (`ros.py`).
 
     python3 emit.py rs/game/src/gen && cd rs && cargo build --release
+
+## Remix: sixty pictures a second
+
+The menus already bring sixty pictures a second, the match brings thirty, and its rules go one step per picture. So the rules
+are left alone and a picture is put between every two: every limb, the puck, the camera and the names stand halfway
+(`rs/src/gfx.rs`, `halfway`), and `rs/src/screen.rs` decides which picture is on the screen in which beat. A cut to another
+camera gets no picture in between. The steps of time are all the same length (`EVEN` in `emit.py`).
+`smooth.py` measures how evenly things move over the screen. `THIRTY=1` gives the old way for comparison.

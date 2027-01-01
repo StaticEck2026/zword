@@ -40,6 +40,7 @@ public class Main extends Activity implements InputManager.InputDeviceListener, 
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         if (Build.VERSION.SDK_INT >= 28) w.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        sixty(w);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         all = new FrameLayout(this);
         all.setBackgroundColor(Color.BLACK);
@@ -51,6 +52,21 @@ public class Main extends Activity implements InputManager.InputDeviceListener, 
         all.addView(pad);
         wholeScreen();
         stage.begin(getFilesDir().getPath(), this);
+    }
+
+    /** Sixty pictures a second come out evenly only on a screen that shows sixty (or a hundred and twenty): asks for that among the modes of this size. */
+    @SuppressWarnings("deprecation")
+    private void sixty(Window w) {
+        if (Build.VERSION.SDK_INT < 23) return;
+        try {
+            android.view.Display d = getWindowManager().getDefaultDisplay(); android.view.Display.Mode now = d.getMode(), best = null; float off = 1f;
+            for (android.view.Display.Mode m : d.getSupportedModes()) {
+                float r = m.getRefreshRate(), o = Math.min(Math.abs(r - 60f), 0.2f + Math.abs(r - 120f) / 2);
+                if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight() && o < off) { off = o; best = m; }
+            }
+            if (best == null || best.getModeId() == now.getModeId()) return;
+            WindowManager.LayoutParams a = w.getAttributes(); a.preferredDisplayModeId = best.getModeId(); w.setAttributes(a);
+        } catch (RuntimeException e) { /* then the screen stays as it is */ }
     }
 
     /** What the game consists of besides its rules; it lies in the app. From the game's thread. */

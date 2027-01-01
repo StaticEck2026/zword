@@ -2,6 +2,6 @@
 pub use cpu;
 pub mod sys;
 pub mod gfx;
-pub mod gl;
+pub mod gl; pub mod screen;
 pub mod snd;
 pub use game as code;
