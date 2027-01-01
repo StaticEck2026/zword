@@ -152,6 +152,9 @@ Controller: X A B = A B C, L1 or R1 the D button, Y camera, START menu. Keys: ar
 * The goalkeeper (0.20) likewise, from `v/tripo/g.glb`: `tripo/old_keeper.py` and `tripo/field.py` measure the own keeper and how thick the new one is, `keepcut.py` cuts him into jersey, trousers, pads, blocker,
   trapper, mask, cage and face, `keepfit.py` leads each piece into the stance and onto the gear the rules know, `keep.py` closes and paints them and writes `app/player_g.*`. Without that file the app shows `keeper.bin`.
   Helpers: `cc -O3 -march=native -shared -fPIC tripo/zb.c -o tripo/zb.so -lm` for the quick pictures of `tripo/look.py`; `app/saves.gd`, every save on one sheet; `app/keepfilm.gd`, saves of real matches from close by.
+* The referee (0.21) likewise, from `v/tripo/r.glb`: `judgecut.py` cuts him along his own seams, `judge.py` eases his fingers, gives him a clear visor and skates of our own, and writes `app/player_r.*`.
+  His stripes are not painted: each corner of the shirt carries a count and the shader draws them, so that they stay sharp from close by. Without that file the app shows `referee.bin`.
+  Helpers: `app/refsigns.gd`, every signal on one sheet; `app/reffilm.gd`, him in real matches from close by.
 * `marks.py` and `shirts.py` draw numbers and crests, `letters.py` the lettering, `noises.py` works out the sounds.
 * `crowd.py` models a spectator, sitting and jumping, in three finenesses (`app/crowd.bin`); `fan.gdshader` gives each his clothes, head and movement.
   `cup.py` turns the cup.

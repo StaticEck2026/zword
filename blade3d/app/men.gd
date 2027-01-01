@@ -13,6 +13,7 @@ var rules: Object
 var men := []
 var three := FileAccess.file_exists("res://player_a.bin") # without them everybody is the one figure of skater.bin
 var goalie := FileAccess.file_exists("res://player_g.bin") # likewise the goalkeeper, else keeper.bin
+var judge := FileAccess.file_exists("res://player_r.bin") # and the referee, else referee.bin
 var fine := [] # the three builds of players: the all-round one, the quick lean one, the big one; each in three finenesses
 var keep := []
 var third := []
@@ -77,10 +78,11 @@ func mark(a: Array) -> void:
 			elif absf(c[i].a - 0.57) < 0.01: c[i].a = 0.45
 	a[Mesh.ARRAY_COLOR] = c
 func dress(team: int, number: int, below: bool, body := -1) -> ShaderMaterial:
-	if not three: body = -1
+	if team == 2: body = 4 if judge else -1
+	elif not three: body = -1
 	var m := ShaderMaterial.new(); m.shader = load("res://man.gdshader" if body < 0 else "res://player.gdshader")
 	if body >= 0:
-		for k in [["look", "look"], ["painted", "kit"], ["fold_", "fold"]]: m.set_shader_parameter(k[0], load("res://player_%s_%s.png" % ["abcg"[body], k[1]]))
+		for k in [["look", "look"], ["painted", "kit"], ["fold_", "fold"]]: m.set_shader_parameter(k[0], load("res://player_%s_%s.png" % ["abcgr"[body], k[1]]))
 	var c := PackedColorArray(); var g := PackedFloat32Array()
 	for k in 48:
 		var n: String = KIND[k] if k < KIND.size() else "dark"; var h: String = REF[n] if team == 2 and REF.has(n) else (RED[n] if team == 1 and RED.has(n) else BLUE[n])
@@ -89,7 +91,7 @@ func dress(team: int, number: int, below: bool, body := -1) -> ShaderMaterial:
 		elif n == "brow": q = Color(HAIRS[face])
 		elif n == "lip": q = Color(SKINS[face]).lerp(Color("a04438"), 0.42).darkened(0.08)
 		elif n == "glove2": q = Color(SKINS[face]).lerp(Color(HAIRS[face]), SHAVEN[(number * 7 + team * 4) % SHAVEN.size()] if team < 2 else 0.0)
-		c.append(q); g.append(GLOSS.get(n, 0.0))
+		c.append(q); g.append(0.0 if team == 2 and n == "pants" else GLOSS.get(n, 0.0))
 	m.set_shader_parameter("kit", c); m.set_shader_parameter("gloss", g); m.set_shader_parameter("numbers", load("res://numbers.png")); m.set_shader_parameter("abc", load("res://abc.png")); m.set_shader_parameter("crests", load("res://crests.png")); m.set_shader_parameter("crest", float(team)); m.set_shader_parameter("shirt", Vector2(number % 4, number / 4)); m.set_shader_parameter("below", below); m.set_shader_parameter("official", team == 2)
 	if below: m.render_priority = -3
 	return m
@@ -120,7 +122,7 @@ func fill(r: Object) -> void:
 	if fine.is_empty():
 		if three: fine = [meshes("player_a.bin"), meshes("player_b.bin"), meshes("player_c.bin")]
 		else: var old := meshes("skater.bin"); fine = [old, old, old]
-		keep = meshes("player_g.bin" if goalie else "keeper.bin"); fine.append(keep); third = meshes("referee.bin")
+		keep = meshes("player_g.bin" if goalie else "keeper.bin"); fine.append(keep); third = meshes("player_r.bin" if judge else "referee.bin")
 	for m in men: m.node.queue_free(); RenderingServer.free_rid(m.bones)
 	men = []
 	if not official.is_empty(): official.node.queue_free(); RenderingServer.free_rid(official.bones); official = {}

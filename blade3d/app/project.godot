@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Rink 3D"
-config/version="0.20"
+config/version="0.21"
 config/quit_on_go_back=false
 config/icon="res://icon.png"
 run/main_scene="res://main.tscn"

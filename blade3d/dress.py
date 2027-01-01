@@ -171,10 +171,11 @@ def wrist(q):
     f=[(r*n+i,r*n+(i+1)%n,(r+1)*n+(i+1)%n) for r in range(len(t)-1) for i in range(n)]+[(r*n+i,(r+1)*n+(i+1)%n,(r+1)*n+i) for r in range(len(t)-1) for i in range(n)];f=np.array(f);N=np.tile(o,(len(t),1))
     if (np.cross(v[f[0,1]]-v[f[0,0]],v[f[0,2]]-v[f[0,0]])@N[f[0,0]])<0:f=f[:,::-1]
     return wear.Part("Wrist",v,f,np.full(len(f),"skin",object),N,w)
+WU={}                                                                                                 # how dearly a wrong place on the picture is paid for
 def levels(k,P):
     d=f"/dev/shm/lod_{k}";os.makedirs(d,exist_ok=True);jobs=[];K={}
     for n,c in P.items():
-        co=np.c_[np.repeat(c.f.ravel()[:,None],1,1),np.round(c.uv.reshape(-1,2)*16384)].astype(int);u,i=np.unique(co,axis=0,return_inverse=True);i=i.ravel().reshape(-1,3);v=u[:,0];uv=u[:,1:]/16384;K[n]=(v,uv,i);c.v[v].astype("f4").tofile(f"{d}/{n}.pos");np.c_[c.n[v],uv].astype("f4").tofile(f"{d}/{n}.att");np.zeros(len(v),"u1").tofile(f"{d}/{n}.lock");i.astype("u4").tofile(f"{d}/{n}.idx");jobs.append(dict(name=n,want=[int(W_[n]*(l if n not in("head",) or q==0 else l*1.3)) for q,l in enumerate(LV)],wn=.010 if n!="head" else .02,wu=1.6))
+        co=np.c_[np.repeat(c.f.ravel()[:,None],1,1),np.round(c.uv.reshape(-1,2)*16384)].astype(int);u,i=np.unique(co,axis=0,return_inverse=True);i=i.ravel().reshape(-1,3);v=u[:,0];uv=u[:,1:]/16384;K[n]=(v,uv,i);c.v[v].astype("f4").tofile(f"{d}/{n}.pos");np.c_[c.n[v],uv].astype("f4").tofile(f"{d}/{n}.att");np.zeros(len(v),"u1").tofile(f"{d}/{n}.lock");i.astype("u4").tofile(f"{d}/{n}.idx");jobs.append(dict(name=n,want=[int(W_[n]*(l if n not in("head",) or q==0 else l*1.3)) for q,l in enumerate(LV)],wn=.010 if n!="head" else .02,wu=WU.get(n,1.6)))
     json.dump(jobs,open(d+"/jobs.json","w"));print(subprocess.run(["node","tripo/lod.mjs",d],capture_output=True,text=True).stdout);return {n:[np.fromfile(f"{d}/{n}.{q}","u4").astype(int).reshape(-1,3) for q in range(3)] for n in P},K
 def pack(rows):
     "corners: place, normal, picture place, print place, colour number and light, bones; a 1 in front says that there is a print place"

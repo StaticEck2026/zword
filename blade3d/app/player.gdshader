@@ -22,6 +22,7 @@ uniform vec3 tagged = vec3(0.150, 1.370, 1.424); // the name
 uniform vec3 badge = vec3(0.095, 1.215, 1.405); // the crest
 uniform vec3 sleeve = vec3(0.056, 0.108, 0.206); // the numbers on the sleeves
 uniform int bare = 0; // which hands are without a glove: 2 the left, 4 the right one
+uniform bool official = false; // the referee: his stripes are counted at the corners of the shirt (print_), the mask says where they run
 uniform float bulk = 0.0; // how much heavier or lighter than most he is, in metres round the body
 uniform float pulled = 0.0; // how far the jersey has gone up: below it his undershirt
 varying flat int cls;
@@ -46,7 +47,10 @@ void fragment(){
 		if (!below) { // the finer lie of the cloth, without tangents in the mesh
 			vec3 p1 = dFdx(wp), p2 = dFdy(wp); vec2 u1 = dFdx(UV), u2 = dFdy(UV); float det = u1.x * u2.y - u2.x * u1.y; vec3 f = texture(fold_, UV).xyz * 2.0 - 1.0; f.z = sqrt(max(1.0 - dot(f.xy, f.xy), 0.05)); float dp = depth * (cls == 17 ? 0.35 : (cls == 6 ? 0.25 : (cls == 9 ? 0.6 : 1.0)));
 			if (abs(det) > 1e-14) { vec3 t = (p1 * u2.y - p2 * u1.y) * sign(det); vec3 b = (p2 * u1.x - p1 * u2.x) * sign(det); t -= n * dot(t, n); b -= n * dot(b, n); float lt = dot(t, t), lb = dot(b, b); if (lt > 1e-20 && lb > 1e-20) n = normalize(n * f.z + t * inversesqrt(lt) * f.x * dp + b * inversesqrt(lb) * f.y * dp); } }
-		if (cls == 9) { float t = k.r + k.a; c = own * 1.03 * mix(vec3(0.71, 0.55, 0.46), (kit[13] * k.r + kit[9] * k.a) / max(t, 0.01), smoothstep(0.1, 0.45, t)); }
+		if (official && cls == 9) c = mix(own * 1.03 * mix(vec3(0.71, 0.55, 0.46), kit[9], smoothstep(0.1, 0.45, k.a)), kit[6] * own * cloth, k.r);
+		else if (official && cls == 0) { float u = k.a > 0.5 ? print_.y : print_.x; float w = max(k.a > 0.5 ? fwidth(print_.y) : fwidth(print_.x), 0.004); float e = abs(fract(u + 0.5) - 0.5);
+			float black = mix(smoothstep(0.21 + w * 0.6, 0.21 - w * 0.6, e), 0.42, smoothstep(0.5, 1.2, w)); c = (kit[0] * k.r + mix(kit[1], kit[0], black) * k.g + kit[2] * k.b) / max(k.r + k.g + k.b, 0.01) * own * cloth; }
+		else if (cls == 9) { float t = k.r + k.a; c = own * 1.03 * mix(vec3(0.71, 0.55, 0.46), (kit[13] * k.r + kit[9] * k.a) / max(t, 0.01), smoothstep(0.1, 0.45, t)); }
 		else { float t = k.r + k.g + k.b; c = mix(vec3(1.0), (kit[main_] * k.r + kit[1] * k.g + kit[2] * k.b) / max(t, 0.01), smoothstep(0.1, 0.45, t));
 			if (cls == 27) { vec2 q = on(shape.x, shape.y, shape.z, -1.0); vec2 w = on(tagged.x, tagged.y, tagged.z, -1.0);
 				if (inside(q)) { vec4 m = texture(numbers, (q + shirt) * vec2(0.25, 0.125)); c = mix(c, kit[2], m.r); c = mix(c, kit[1], m.g); }
