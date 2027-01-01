@@ -72,6 +72,28 @@ They were tuned to habits measured in the classic, two computers against each ot
 
 `rules/core/tests/puck.rs` checks that it gains no more than a trace of energy from nothing (0.4 J per kg at most), stays inside the boards and the net, and comes to lie flat; `touches.rs` counts what happens to it in whole matches.
 
+## What the players think (0.25)
+
+The menu (THE MATCH, PLAYER LOGIC) chooses between NEW and CLASSIC. CLASSIC is the play of 0.24, number for number: `cargo run --release --example same` prints
+a fingerprint of whole matches, and with every part switched off it is the one 0.24 had. In the debug mode (page LOGIC) each of the ten parts has a switch of its own (`mind.rs`).
+
+| | |
+|---|---|
+| team systems | fore-check 1-2-2, 2-1-2 or a trap, by score and clock; every part of the game (breakout, rush, attack, middle, defence) has its places, and who is nearest to one and suits it fills it |
+| off the puck | from his place to where he is free and open to a pass, a man before the goal, one in the slot, three lanes on a rush with the middle one behind; without it: the man who is free, from the goal's side |
+| passing | every mate is weighed: how sure it arrives where he will be, over the sticks if need be, how dangerous he is there, what it costs if it is lost; he may miss a man behind him |
+| roles | sniper, playmaker, grinder, enforcer, two-way forward; attacking, stay-at-home or two-way defender, from the twelve qualities |
+| legs | breath goes with sprints and battles; tired men are slower; lines change when the puck is safe or far up, whoever is finished goes at the first decent chance |
+| goalkeepers | out to meet a far shot, deep when it can go across; rebounds steered aside or held when somebody waits for them; later when men stand in the view |
+| human | it takes him a moment to see that the play has turned, longest behind his back; whoever is right before a feint may go for it |
+| rules | men get back over the line and mend an offside; a box or a triangle a man short, its own places a man up; roughness decides who fouls |
+| battles | pinned at the boards: tap for the puck; B beside a man lifts his stick; men are tied up before the goal |
+| match state | press when behind, sit when ahead, and late on a side that trails takes its goalkeeper off for a sixth skater |
+
+After a goal the beaten ones clear off and leave the scorer his corner.
+
+`tests/wits.rs` checks each of them; `--example wits` counts what a match looks like with any mix, `--example above` draws the formations from above, `--example lifts` measures how near the sticks come when one is lifted.
+
 ## What bodies, sticks, glass, net and ice do to each other (0.24)
 Nothing of this is played back; it comes out of weight, speed and angle.
 
@@ -85,7 +107,7 @@ Nothing of this is played back; it comes out of weight, speed and angle.
 - **Ice** (`wear.rs`, `chewed.py`): every stride scrapes it. Worn ice is rougher, slower, and lets the puck hop and stand on its edge; one sees where. The ice machine leaves it new.
 
 The debug mode has a page PHYSICS for all of it. `tests/bump.rs`, `cage.rs`, `net.rs`, `wear.rs`, `shock.rs` look after it, part `t` of `app/try.gd` does so in the running game;
-`cargo run --release --example bumps` counts what becomes of bumps (`BODIES=1`: with sticks that can meet), `through` how deep the puck gets into anything, `crash` shows single bumps.
+`cargo run --release --example bumps` counts what becomes of bumps (`BODIES=1`: with sticks that can meet), `through` how deep the puck gets into anything, `crash` how hard men run into the goals.
 
 ## The LED boards
 The boards round the rink are one long LED wall (`app/leds.gd`, `led.gdshader`): eight sections, 1328 x 48 lamps each, reflected in the ice and lighting it. Twenty animations bring the texts in, each with its own way of changing over: SLIDE, ROLL, ICE MACHINE, PUCK, SKATER, SLAPSHOT, TYPE, SCRAMBLE, FLIP, DROP, WAVE, ZOOM, GATES, BLINDS, CHEQUER, SNOW, CRACKED ICE, STRIPES, SPIN and RUN. All sponsors are made up. A goal takes the wall over: GOAL! all the way round, then the scorer's number and name, how many he has tonight, who helped, and the score, over stripes, flames, fireworks, confetti, pucks or lamps.

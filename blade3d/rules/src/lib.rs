@@ -6,6 +6,7 @@ mod gear;
 mod hood;
 mod editors;
 mod hall;
+mod logic;
 
 struct Rink;
 #[gdextension]
@@ -168,8 +169,10 @@ impl Rules {
     /// the men on the benches: which team, on which place. Five of each
 #[func] fn sit(&mut self) { self.bench = (0..10).map(|k| { let mut m = self.g.men[0].clone(); m.team = (k / 5) as u8; m.role = 1; m.own = (k % 5 + 1) as u8; m.known = true; m.card = roster::player(m.team, m.own, 1).card(false); m.act = Act::Bench; m.kind = (k * 7 % 10) as u8; m.v = v2(0.0, 0.0); m.push = 0.0; m.breath = 0.0; m.t = 0; m.p = v2(seat(m.team, self.g.seats[k / 5][k % 5 + 1]), -SEAT); m.face = std::f32::consts::FRAC_PI_2; (m, Body::new()) }).collect(); }
     /// the man on the ice whose place he takes when they change, or -1
-    #[func] fn bench_for(&self, k: i64) -> i64 { let m = &self.bench[k as usize].0; if !self.g.full { return -1; } self.g.men.iter().position(|o| o.team == m.team && o.own == m.own).map_or(-1, |i| i as i64) }
+    #[func] fn bench_for(&self, k: i64) -> i64 { let m = &self.bench[k as usize].0; if !self.g.full { return -1; } self.g.men.iter().position(|o| o.team == m.team && o.own == m.own && !o.extra).map_or(-1, |i| i as i64) }
     fn changing(&mut self, was: &[(u8, Act, u16)], dt: f32) {
+        // the sixth skater and the goalkeeper take each other's place: he has got up from the bench before, he does not come in the other's stance
+        for i in 0..self.g.men.len() { let o = &self.g.men[i]; if (o.extra || o.role == 0) && matches!(o.act, Act::Vault { out: true }) && was[i].1 == (Act::Vault { out: false }) { let mut m = o.clone(); let mut b = Body::new(); for t in 0..=climb::UP { m.t = t; climb::walk(&mut m, true, t as f32); let (p, f) = (m.p, m.face); b.step(&m, p, f, None, 0.0, 1.0 / 60.0, &MAN, &self.joints); } self.bodies[i] = b; } }
         for k in 0..self.bench.len() { let i = self.bench_for(k as i64); if i < 0 { continue; } let i = i as usize; let o = &self.g.men[i]; let (line, _, _) = was[i]; let (m, b) = &mut self.bench[k]; if m.known { m.card = roster::player(m.team, m.own, 1 - o.line).card(false); }
             // feet down on the bench: he and the one who got up change parts
             if o.line != line && matches!(o.act, Act::Vault { out: true }) { std::mem::swap(b, &mut self.bodies[i]); m.act = Act::Vault { out: false }; m.t = climb::OVER; m.from = v2(m.p.x, -(rink::WIDE - 0.6)); m.spot = v2(seat(m.team, self.g.seats[m.team as usize][m.own as usize]), -SEAT); m.from.x = m.spot.x; }
@@ -219,7 +222,7 @@ impl Rules {
         let mut o = PackedFloat32Array::new(); let puck = self.g.puck.p;
         for (t, how, who) in self.g.told.drain(..) {
             let m = &self.g.men[who.min(self.g.men.len() - 1)]; let mut at = v3(m.p.x, 0.0, m.p.y);
-            let k = match t { Tell::Puck(q) => { at = puck; match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5, Touch::Blade => 42, Touch::Skate => 43, Touch::Leg | Touch::Trunk | Touch::Pad => 25 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41, Tell::Goalpost(_) => 45, Tell::Frame(_) => 46, Tell::Slip => 47, Tell::Snap => 48, Tell::Clack => 49, Tell::Against => { let (d, inw) = rink_core::rink::wall(m.p); at = v3(m.p.x - inw.x * d, 1.35, m.p.y - inw.y * d); 50 } };
+            let k = match t { Tell::Puck(q) => { at = puck; match q { Touch::Board => 0, Touch::Glass => 1, Touch::Post => 2, Touch::Net => 3, Touch::Ice => 4, Touch::Goal(_) => 5, Touch::Blade => 42, Touch::Skate => 43, Touch::Leg | Touch::Trunk | Touch::Pad => 25 } } Tell::Shot => 6, Tell::Slap => 7, Tell::Pass => 8, Tell::Flip => 9, Tell::Pick => 10, Tell::Check => 11, Tell::Bump => 12, Tell::Fall => 13, Tell::Spray => 14, Tell::Push => 15, Tell::Poke => 16, Tell::Miss => 17, Tell::Goal(_) => 18, Tell::Whistle => 19, Tell::Switch => 20, Tell::Fake => 21, Tell::Save => 22, Tell::Caught => 23, Tell::Drop => 24, Tell::Block => 25, Tell::Siren => 26, Tell::Shatter => { if who == 0 { at = puck; } 27 } Tell::Change => 28, Tell::Over => 29, Tell::Hold => 30, Tell::Arm => 31, Tell::Penalty => 32, Tell::Offside => 33, Tell::Icing => 34, Tell::Wash => 35, Tell::Back => 36, Tell::Dare => 37, Tell::Gear => 38, Tell::Swing => 39, Tell::Punch => 40, Tell::Rip => 41, Tell::Goalpost(_) => 45, Tell::Frame(_) => 46, Tell::Slip => 47, Tell::Snap => 48, Tell::Clack => 49, Tell::Pulled => 51, Tell::Against => { let (d, inw) = rink_core::rink::wall(m.p); at = v3(m.p.x - inw.x * d, 1.35, m.p.y - inw.y * d); 50 } };
             for v in [k as f32, how, who as f32, at.x, at.y, at.z] { o.push(v); }
         } for t in self.thuds.drain(..) { for v in t { o.push(v); } } o
     }

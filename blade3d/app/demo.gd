@@ -63,6 +63,24 @@ func cheer(part: String) -> void:
 		if r.hero() >= 0 and not done: done = true; r.cheer(-1, int(q[1])); print("CHEER ", part, " at ", i, " tick ", n)
 		await process_frame
 	quit()
+# behind and late: the goalkeeper leaves for one more skater, late:SEED:VIEW:BEFORE:AFTER
+func late(part: String) -> void:
+	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.step = 1.0 / 60.0; play.view = int(q[2]); hud.set_.view = play.view; hud.set_.touch = 2; hud.set_.crowd = 0; hud.set_.fights = false; play.luck = int(q[1]); play.house()
+	var third := func() -> void:
+		play.begin(); r.look_on(true)
+		while r.period() < 3:
+			r.set_clock(0.01)
+			for i in 600: if r.stage() == 0: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+			r.go_on()
+		r.set_score(1, 0); r.set_clock(28.0)
+	third.call(); var n := 0
+	while not r.pulled(1) and n < 9000: r.run(1.0 / 60.0, Vector2.ZERO, 0); n += 1
+	print("LATE ", n, " clock ", r.clock(), " stage ", r.stage()); third.call(); for i in maxi(n - int(q[3]), 0): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+	r.news(); play.feet = []; for i in r.count() + 1: play.feet.append([Vector3.INF, Vector3.INF])
+	play.after = 0.0; var p: Vector3 = r.puck().origin; play.focus = Vector2(clampf(p.x, -23, 23), clampf(p.z, -6, 6)); for i in 500: play.leds.run(1.0 / 60.0)
+	if "find" in part: quit(); return
+	for i in int(q[3]) + int(q[4]): await process_frame
+	quit()
 # a piece of a whole match with the computer on both sides, SEED:VIEW:FROM:TO
 func match_(part: String) -> void:
 	var q := part.split(":"); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.view = int(q[1]); hud.set_.view = play.view; hud.set_.touch = 2; hud.set_.crowd = 2 if OS.has_environment("EMPTY") else 0; play.house(); play.begin(); r.look_on(true)
@@ -106,8 +124,9 @@ func show_(part: String) -> void:
 	quit()
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "9": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true, "reel": true}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.begins_with("f:"): await bout(part); return
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "9": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true, "reel": true, "logic": OS.get_environment("LOGIC") != "0"}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.begins_with("f:"): await bout(part); return
 	if part.begins_with("p:"): await cheer(part); return
+	if part.begins_with("late:"): await late(part); return
 	if part.begins_with("v:"): await tricks_(part); return
 	if part.contains(":"): await match_(part); return
 	if part in ["5", "6", "7", "8"]: await show_(part); return

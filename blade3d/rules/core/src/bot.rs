@@ -21,7 +21,9 @@ fn corner(g: &Game, i: usize) -> V2 {
     let m = &g.men[i]; let s = m.attack(); let (a, b, c) = (chance(g, i, 90, 3), chance(g, i, 90, 4), chance(g, i, 90, 5)); let open = g.men.iter().find(|o| o.role == 0 && o.team != m.team).map_or(0.0, |o| -(o.p.y - m.p.y * 0.1));
     let sure = 0.30 + 0.45 * m.card.aim; let y = if a > sure { 0.0 } else if open.abs() > 0.35 && c < 0.65 { open.signum() } else if c < 0.5 { 1.0 } else { -1.0 }; let high = if a > sure { [0.0, -1.0, 1.0][(b * 3.0) as usize % 3] } else if b < 0.5 { 1.0 } else { -1.0 }; v2(high * s, y * 0.9)
 }
-pub fn think(g: &Game, i: usize) -> Pad {
+/// with the new way of thinking switched on (mind.rs) the work is done in brain.rs; without it here, as it always was
+pub fn think(g: &Game, i: usize) -> Pad { if g.wits != 0 && g.full { crate::brain::think(g, i) } else { old(g, i) } }
+pub fn old(g: &Game, i: usize) -> Pad {
     let m = &g.men[i]; let s = m.attack(); let puck = g.puck.flat(); let mut p = Pad::default(); if g.draw > 0 && i == g.you && m.role == 4 && g.draw as f32 > g.drop as f32 + 6.0 + 22.0 * chance(g, i, 400, 21) && g.draw % 2 == 0 { p.stick = v2(-s, 0.8); p.held = B; return p; } if g.pause > 0 || g.draw > 0 || m.outside() { return p; }
     let had = g.holder.map(|h| g.men[h].team == m.team); let mate = |k: usize, o: &Skater| k != i && o.team == m.team && o.role != 0 && o.standing(); let foe = |o: &Skater| o.team != m.team && o.role != 0 && o.standing(); let gap = |q: V2| g.men.iter().filter(|o| foe(o)).map(|o| (o.p - q).len()).fold(99.0, f32::min);
     let mut to; let mut near; let mut hurry = 1.0f32;

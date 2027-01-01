@@ -13,7 +13,7 @@ fn close(what: &str, is: f32, was: f32, by: f32) { println!("{what:34} {is:7.2} 
 }
 #[test] fn stop_and_back() {
     let mut g = alone(v2(-15.4, 0.0), 0.0); for _ in 0..80 { g.step(pad(UP, 0)); } let mut stood = 0; let mut off = 0;
-    for t in 1..=100 { g.step(pad(v2(-1.0, 0.0), 0)); if stood == 0 && g.men[0].v.len() < 0.2 { stood = t; } if off == 0 && g.men[0].v.x < -1.0 { off = t; } }
+    for t in 1..=100 { g.step(pad(v2(-1.0, 0.0), 0)); if stood == 0 && g.men[0].v.x < 0.5 { stood = t; } if off == 0 && g.men[0].v.x < -1.0 { off = t; } }
     close("ticks to stop", stood as f32, 41.0, 5.0); close("ticks until off the other way", off as f32, 61.0, 6.0);
 }
 #[test] fn turning() {

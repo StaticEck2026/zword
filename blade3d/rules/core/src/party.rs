@@ -63,6 +63,19 @@ impl Game {
     fn enough(&mut self, i: usize) { let me = &self.men[i]; let k = me.kind; if me.act == Act::Joy && k > 4 && self.men.iter().enumerate().any(|(n, o)| n != i && o.team == me.team && o.role != 0 && o.standing() && !o.banned && (o.p - me.p).len() < 1.7) { let m = &mut self.men[i]; m.t = m.t.max(lasts(k) - 24); } self.coast(i, 0.955); }
     fn embrace(&mut self, i: usize) { let m = &mut self.men[i]; if !close(m) && (m.free() || m.act == Act::Joy) { m.kind = K_HUG; m.go(Act::Joy); } if m.t > 120 { m.t = 60; } }
     fn mates_near(&self, by: usize, far: f32) -> bool { let m = &self.men[by]; self.men.iter().enumerate().any(|(k, o)| k != by && o.team == m.team && o.role != 0 && close(o) && (o.p - m.p).len() < far) }
+    /// the beaten ones clear off: away from him who scored and from where he is going, along the boards if they stand against them
+    pub(crate) fn give_room(&mut self) {
+        let Some(mut q) = self.party else { return; };
+        // one of them stands where he wants to go: a little further along the glass there is room
+        if matches!(q.what, HUG | GLASS) && (q.at - self.men[q.by].p).len() > 2.5 && self.men.iter().any(|m| m.team != q.team && m.role != 0 && !m.outside() && (m.p + m.v * 0.3 - q.at).len() < 2.2) { let s = self.men[q.by].attack(); if q.at.x * s > GOAL - 16.0 { q.at.x -= s * 0.16; self.party = Some(q); } }
+        let (by, going) = (self.men[q.by].p, self.men[q.by].v); let goes = (q.at - by).len() > 1.0 && matches!(q.what, HUG | GLASS | BENCH);
+        for m in self.men.iter_mut().filter(|m| m.team != q.team && m.role != 0 && m.standing() && !m.outside() && !m.banned) {
+            let (a, b) = ((m.p - by).len(), if goes { (m.p - q.at).len() } else { 99.0 }); if a.min(b) > 3.8 { continue; } let c = if a < b { by } else { q.at };
+            let u = (m.p - c).unit(); let (d, inw) = crate::rink::wall(m.p); let along = inw.left(); let w = (1.0 - (d - 0.8) / 2.0).clamp(0.0, 1.0);
+            // against the boards there is no way back: the side he is on already, else the one the other does not come along
+            let side = u.dot(along) - 0.12 * going.dot(along) * (a < 5.0) as u8 as f32; let past = along * if side < 0.0 { -1.0 } else { 1.0 }; let to = u * (1.0 - w) + past * (1.4 * w) + inw * (0.25 * w * (u.dot(inw) > -0.3) as u8 as f32); m.pad.stick = to.unit();
+        }
+    }
     /// one tick of it, instead of their buttons
     pub(crate) fn revel(&mut self) {
         let Some(mut q) = self.party else { return; }; q.t += 1; let t = q.t; let i = q.by; let s = self.men[i].attack(); let team = q.team;

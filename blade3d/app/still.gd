@@ -6,7 +6,7 @@ func dark(n: int) -> void:
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var n := 0
 	for w in a.slice(1):
-		var q: PackedStringArray = w.split(":"); hud.set_ = {"reel": true, "touch": 0, "swap": false, "sound": false, "eight": true, "view": int(q[1]), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}; play.view = int(q[1]); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.paused = false; hud.menu = false; play.begin(); r.look_on(true)
+		var q: PackedStringArray = w.split(":"); hud.set_ = {"reel": true, "logic": OS.get_environment("LOGIC") != "0", "touch": 0, "swap": false, "sound": false, "eight": true, "view": int(q[1]), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}; play.view = int(q[1]); play.own = []; play.side = 0; play.keepers = true; play.luck = int(q[0]); play.step = 1.0 / 60.0; play.paused = false; hud.menu = false; play.begin(); r.look_on(true)
 		for i in int(q[2]):
 			r.run(1.0 / 60.0, Vector2.ZERO, 0)
 			if r.stage() == 1: r.go_on()
@@ -22,6 +22,22 @@ func _initialize() -> void:
 			"hats":
 				play.hats_now(); hud.banner = "HAT TRICK!"; hud.show_ = 3.0; await wait(int(q[5]))
 			"menu": hud.open(true)
+			"page": hud.open(true); hud.page = q[5]; hud.list()
+			"scrum": # two at the boards, one of them yours
+				var me: int = r.you(); var foe := -1; for i in r.count(): if r.team(i) != r.team(me) and r.role(i) == 4: foe = i
+				r.look_on(false); r.set_score(0, 0); r.put(foe, Vector2(16.0, 11.9), 1.4, Vector2.ZERO); r.put(me, Vector2(16.3, 11.0), 1.4, Vector2.ZERO); r.pin(foe, me); for i in 30: r.run(1.0 / 60.0, Vector2.ZERO, 1 if i % 20 == 5 else 0)
+				r.news(); play.focus = Vector2(16, 5); await wait(6)
+			"six": # the goalkeeper off, one more skater on
+				var t0 := 0; r.set_score(0, 1); while r.period() < 3 and t0 < 20000:
+					t0 += 1; r.set_clock(0.01); for i in 500: if r.stage() == 0: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+					r.go_on()
+				r.set_clock(25.0); for i in 9000:
+					if range(r.count()).any(func(k_): return r.sixth(k_)): break
+					if i % 60 == 0 and r.clock() < 15.0: r.set_clock(25.0)
+					r.run(1.0 / 60.0, Vector2.ZERO, 0); r.news()
+				for i in int(q[5]): r.run(1.0 / 60.0, Vector2.ZERO, 0); r.news()
+				var six := 0; for k_ in r.count(): if r.sixth(k_): six = k_
+				print("six ", six, " role ", r.role(six), " line ", r.line(six), " at ", r.place(six).origin, " ", r.act(six), " keeper sits ", range(10).filter(func(b_): return r.keeper_sits(b_))); await wait(3); var o_: Vector3 = r.place(six).origin; main.looking = true; main.tour = false; main.pos = o_ + Vector3(2.4, 1.7, 3.0 if o_.z < 0.0 else -3.0); var d_: Vector3 = (o_ + Vector3(0, 0.9, 0) - main.pos).normalized(); main.yaw = atan2(-d_.x, -d_.z); main.pitch = asin(d_.y); main.fov = 42.0; await wait(6)
 			"tricks": hud.open(true); hud.page = "tricks"; hud.line = 11; hud.list()
 			"moves": # move, frame, what is changed: number=value
 				hud.moves.fill(); hud.open(true); hud.menu = false; hud.moves.open(); hud.moves.pick(int(q[5])); hud.moves.f = float(q[6])

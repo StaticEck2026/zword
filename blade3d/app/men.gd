@@ -139,7 +139,7 @@ func fill(r: Object) -> void:
 	men = []
 	if not official.is_empty(): official.node.queue_free(); RenderingServer.free_rid(official.bones); official = {}
 	for i in rules.count() + (1 if rules.count() > 9 else 0):
-		var t: int = rules.team(i); var node := Node3D.new(); add_child(node); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var man := {"node": node, "bones": s, "level": -1, "line": 0, "kind": build(t, rules.role(i), 0)}; man["set"] = keep if rules.role(i) == 0 else (third if t == 2 else fine[man.kind])
+		var t: int = rules.team(i); var node := Node3D.new(); add_child(node); var s := RenderingServer.skeleton_create(); RenderingServer.skeleton_allocate_data(s, rules.bones()); var man := {"node": node, "bones": s, "level": -1, "line": 0, "who": 0, "kind": build(t, rules.role(i), 0)}; man["set"] = keep if rules.role(i) == 0 else (third if t == 2 else fine[man.kind])
 		for below in [false, true]:
 			var o := MeshInstance3D.new(); o.material_override = dress(t, cell(t, rules.role(i), 0) if t < 2 else 0, below, man.kind); o.mesh = man.set[2 if below else 1]; node.add_child(o)
 			if below: o.scale = Vector3(1, -1, 1)
@@ -179,8 +179,11 @@ func show_bench(cam: Camera3D, dt: float, up: Vector3) -> void:
 	var seen := false; for m in bench: seen = seen or cam.is_position_in_frustum(m.node.position + Vector3(0, 0.9, 0))
 	if not seen: return
 	rules.bench_run(dt, up.x, up.y); for i in bench.size():
-		var w: int = rules.bench_for(i); var n := -1; if w >= 0: n = cell(rules.team(w), rules.role(w), 1 - rules.line(w))
-		if n >= 0 and n != bench[i].get("cell", -1): bench[i].cell = n; bench[i].level = -1; bench[i].right = card(rules.team(w), rules.role(w), 1 - rules.line(w))[4] == "R"; bench[i].kind = maxi(build(rules.team(w), rules.role(w), 1 - rules.line(w)), 0); bench[i].body.material_override = dress(i / 5, n, false, bench[i].kind); var z := size(rules.team(w), rules.role(w), 1 - rules.line(w)); bench[i].tall = z.x; bench[i].body.material_override.set_shader_parameter("bulk", z.y); tag(bench[i].body.material_override, rules.team(w), rules.role(w), 1 - rules.line(w))
+		var w: int = rules.bench_for(i); var n := -1; var in_goal: bool = rules.keeper_sits(i); var role := 0; var l_ := 0
+		if w >= 0:
+			if not in_goal: role = rules.role(w); l_ = 1 - rules.line(w)
+			n = cell(rules.team(w), role, l_)
+		if n >= 0 and n != bench[i].get("cell", -1): bench[i].cell = n; bench[i].level = -1; bench[i].right = card(rules.team(w), role, l_)[4] == "R"; bench[i].kind = maxi(build(rules.team(w), role, l_), 0); bench[i].body.material_override = dress(i / 5, n, false, bench[i].kind); var z := size(rules.team(w), role, l_); bench[i].tall = z.x; bench[i].body.material_override.set_shader_parameter("bulk", z.y); tag(bench[i].body.material_override, rules.team(w), role, l_)
 		bench[i].node.transform = tall(rules.bench_place(i), bench[i].get("tall", 1.0))
 		var m: Dictionary = bench[i]; var far: float = (m.node.position - cam.position).length(); var l := 0 if far < 5.5 else (usual(fine[m.kind]) if far < 9.0 else 2); rules.bench_bend(i, m.bones)
 		if l != m.level: m.level = l; m.body.mesh = handed(fine[m.kind], l, m.get("right", false)); put_pane(m.pane, fine[m.kind][l], m.bones); RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
@@ -192,11 +195,12 @@ func show_men(eye: Vector3) -> void:
 		var m: Dictionary = men[i] if i < men.size() else official; m.node.transform = tall(rules.place(i), m.tall); rules.bend(i, m.bones); m.shadow.set_shader_parameter("at", rules.marks(i))
 		var far: float = (m.node.position - eye).length(); var l := 0 if far < 5.5 else (1 if far < 9.0 else (usual(m.set) if far < 30.0 else 2))
 		if clear > 0.0 or cleared: m.node.visible = far > clear
-		if i < men.size() and rules.line(i) != m.line: # another man has come over the boards
-			m.line = rules.line(i); m.level = -1; var t: int = rules.team(i); var n := cell(t, rules.role(i), m.line); var z := size(t, rules.role(i), m.line); m.tall = z.x
+		if i < men.size() and rules.line(i) + (2 if rules.sixth(i) else 0) != m.who: # another man has come over the boards
+			m.line = rules.line(i); m.who = m.line + (2 if rules.sixth(i) else 0); m.level = -1; var t: int = rules.team(i); var n := cell(t, rules.role(i), m.line); var z := size(t, rules.role(i), m.line); m.tall = z.x
 			m.kind = build(t, rules.role(i), m.line)
-			if m.kind >= 0 and m.set != fine[m.kind]:
-				m.set = fine[m.kind]; for o in [m.low] + m.cast: o.mesh = m.set[2] if o == m.low else dark(m.set); RenderingServer.instance_attach_skeleton(o.get_instance(), m.bones)
+			var now: Array = keep if rules.role(i) == 0 else fine[m.kind]
+			if m.set != now:
+				m.set = now; for o in [m.low] + m.cast: o.mesh = m.set[2] if o == m.low else dark(m.set); RenderingServer.instance_attach_skeleton(o.get_instance(), m.bones)
 			for o in [m.low, m.body]: o.material_override = dress(t, n, o == m.low, m.kind); o.material_override.set_shader_parameter("bulk", z.y); tag(o.material_override, t, rules.role(i), m.line)
 		if l != m.level: m.level = l; m.body.mesh = handed(m.set, l, rules.right(i)); put_pane(m.pane, m.set[l], m.bones); RenderingServer.instance_attach_skeleton(m.body.get_instance(), m.bones)
 	cleared = clear > 0.0

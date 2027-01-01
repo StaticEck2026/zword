@@ -24,7 +24,8 @@ pub struct Law {
     pub fights: bool, pub fight: Option<crate::fight::Fight>, pub grudge: Option<(usize, usize, u16)>, pub hot: bool, pub fought: u32, pub bouts: [u32; 2], shot_for: Option<usize>,
     /// what the last whistle was for, and whose fault
     pub call: Option<(u8, usize)>, pub(crate) dump: Option<(u32, u8)>, pub(crate) iced: bool, /// it came off one of the others behind the line
-    pub(crate) felt: bool, was: f32, side: f32,
+    pub(crate) felt: bool, was: f32, side: f32, /// this side was over the line too early but has not touched it: it may still get out (mind::RULES)
+    pub late: Option<u8>,
     /// fouls of each side, goals with a man more
     pub count: [u32; 2], pub power: [u32; 2],
 }
@@ -36,12 +37,12 @@ impl Game {
     /// how long a foul costs: two minutes of a real match, less when the periods are short
     pub fn minor(&self) -> u32 { if self.time.len == 0 { 3600 } else { (along(&[(2.0, 30.0), (5.0, 60.0), (10.0, 90.0), (20.0, 120.0)], self.time.len as f32 / 3600.0) * 60.0) as u32 } }
     /// skaters on the ice
-    pub fn on_ice(&self, team: u8) -> usize { self.men.iter().filter(|m| m.team == team && m.role != 0 && !m.banned).count() }
+    pub fn on_ice(&self, team: u8) -> usize { self.men.iter().filter(|m| m.team == team && m.role != 0 && !m.banned && !m.extra).count() }
     pub fn short(&self, team: u8) -> bool { self.on_ice(team) < self.on_ice(1 - team) }
     /// who plays where while somebody is missing: a centre and two at the back first
     pub(crate) fn places(&mut self, team: u8) {
         let first = [4u8, 2, 1, 3, 5]; let own: Vec<u8> = first.iter().copied().filter(|r| self.men.iter().any(|m| m.team == team && m.own == *r)).collect(); let want = &own[..self.on_ice(team).min(own.len())];
-        for m in self.men.iter_mut().filter(|m| m.team == team && m.own != 0) { m.role = if m.banned || !want.contains(&m.own) { 9 } else { m.own }; }
+        for m in self.men.iter_mut().filter(|m| m.team == team && m.own != 0 && !m.extra) { m.role = if m.banned || !want.contains(&m.own) { 9 } else { m.own }; }
         for r in want { if !self.men.iter().any(|m| m.team == team && m.role == *r) && let Some(m) = self.men.iter_mut().find(|m| m.team == team && m.role == 9 && !m.banned) { m.role = *r; } }
     }
     // ---------------------------------------------------------------- fouls
@@ -63,7 +64,7 @@ impl Game {
     pub(crate) fn whistle(&mut self, sign: u8, who: usize, spot: V2, wait: u16) { self.law.call = Some((sign, who)); self.law.dump = None; self.law.iced = false; let at = self.puck.flat(); self.official.go(Act::Sign(sign)); self.official.v = self.official.v * 0.4; if sign == OFFSIDE { self.official.face = if self.official.p.y < 0.0 { 1.57 } else { -1.57 }; } let _ = at; self.again(spot, wait); }
     /// after every tick of play
     pub(crate) fn judge(&mut self) {
-        let at = self.puck.flat(); let was = self.law.was; self.law.was = at.x; if self.pause > 0 || !self.full { return; }
+        let at = self.puck.flat(); let was = self.law.was; self.law.was = at.x; if self.pause > 0 || !self.full { self.law.late = None; return; }
         if self.law.solo.is_some() { self.alone(); return; }
         // the time in the box runs with the clock
         let mut free = None; for s in self.law.serving.iter_mut() { if self.men[s.who].act == Act::Boxed || self.men[s.who].banned { s.left = s.left.saturating_sub(1); if s.left == 0 { free = Some(s.who); } } }
@@ -76,12 +77,16 @@ impl Game {
             }
         }
         // ---- offside: one of them was over the line before the puck
+        let rules = self.has(crate::mind::RULES); if let Some(t) = self.law.late { let s = self.way(t); let over = |m: &Skater| m.team == t && m.role != 0 && !m.outside() && !m.banned && m.p.x * s > BLUE - 0.2; let touched = self.holder.is_some_and(|h| self.men[h].team == t && self.men[h].role != 0) || self.scrum.is_some_and(|_| at.x * s > BLUE);
+            if at.x * s < BLUE || !self.men.iter().any(over) { self.law.late = None; self.wash(); } else if touched { let k = self.men.iter().position(over).unwrap_or(by); self.law.late = None; self.say(Tell::Offside, 1.0, k); self.whistle(OFFSIDE, k, v2(6.1 * s, if at.y < 0.0 { -DOT } else { DOT }), 130); return; } }
         if self.law.offside { for s in [-1.0f32, 1.0] { if at.x * s > BLUE && was * s <= BLUE && (at.x - was).abs() < 3.0 && self.men[by].attack() == s && self.men[by].role != 0 {
-            let early = self.men.iter().enumerate().position(|(k, m)| m.team == team && m.role != 0 && self.holder != Some(k) && !m.outside() && !m.banned && m.p.x * s > BLUE + if m.v.x * s < -2.0 { 2.0 } else { 0.7 }); if let Some(k) = early { self.say(Tell::Offside, 1.0, k); self.whistle(OFFSIDE, k, v2(6.1 * s, if at.y < 0.0 { -DOT } else { DOT }), 130); return; } } } }
+            let early = self.men.iter().enumerate().position(|(k, m)| m.team == team && m.role != 0 && self.holder != Some(k) && !m.outside() && !m.banned && m.p.x * s > BLUE + if m.v.x * s < -2.0 { 2.0 } else { 0.7 }); if let Some(k) = early { if rules && self.holder.is_none() { if self.law.late.is_none() { self.law.late = Some(team); if self.law.wait.is_none() { self.official.go(Act::Sign(ARM)); } } continue; } self.say(Tell::Offside, 1.0, k); self.whistle(OFFSIDE, k, v2(6.1 * s, if at.y < 0.0 { -DOT } else { DOT }), 130); return; } } } }
         // ---- icing: from the own half over the far goal line, and one of the others is first there
         if self.law.icing && let Some((shot, t)) = self.law.dump {
             let s = self.way(t); let felt = std::mem::take(&mut self.law.felt); let touched = self.shot != shot || self.holder.is_some();
             if touched { self.law.dump = None; if self.law.iced { self.law.iced = false; let good = felt || self.holder.is_some_and(|h| self.men[h].team != t && self.men[h].role != 0); if good { let who = self.men.iter().position(|m| m.team == t && m.role == 4).unwrap_or(0); self.say(Tell::Icing, 1.0, who); self.whistle(ICING, who, v2(-s * (GOAL - 6.096), if at.y < 0.0 { -DOT } else { DOT }), 130); return; } self.wash(); } }
+            else if rules && self.law.iced { // not who touches it but who is first at the dots: nobody has to race into the boards
+                let near = |mine: bool| self.men.iter().filter(|m| (m.team == t) == mine && m.role != 0 && m.standing()).map(|m| (at - m.p).len() - m.v.len() * 0.25).fold(99.0, f32::min); let first = self.men.iter().any(|m| m.role != 0 && m.standing() && m.p.x * s > GOAL - 6.3); if first { self.law.dump = None; self.law.iced = false; if near(false) < near(true) + 0.3 { let who = self.men.iter().position(|m| m.team == t && m.role == 4).unwrap_or(0); self.say(Tell::Icing, 1.0, who); self.whistle(ICING, who, v2(-s * (GOAL - 6.096), if at.y < 0.0 { -DOT } else { DOT }), 130); return; } self.wash(); } }
             else if !self.law.iced && at.x * s > GOAL && self.puck.netted == 0 { if self.short(t) { self.law.dump = None; } else { self.law.iced = true; self.official.go(Act::Sign(ARM)); } }
         }
     }
@@ -153,7 +158,7 @@ impl Game {
         let away = self.party.filter(|q| q.t > 5).map(|q| o.p - self.men[q.by].p).filter(|d| d.len() < 4.2).map(|d| { let u = d.unit(); let mut a = u.left(); if a.dot(o.p) > 0.0 { a = a * -1.0; } u + a * 0.5 }); if let Some(d) = away { to = d * 3.5; }
         { let d = o.p - puck; let l = d.len(); if l < 2.6 && l > 0.01 && self.pause == 0 { to += d * ((2.6 - l) * 1.5 / l); } } let l = to.len(); if l > if o.v.len() > 1.0 { 0.7 } else { 2.2 } { o.pad.stick = to * ((l / 4.0).clamp(0.35, 0.9) / l); }
         let act = o.act; let t = o.t; if sign { o.act = Act::Free; } let n = self.told.len(); self.men.push(o); let k = self.men.len() - 1; self.skate(k); let mut o = self.men.pop().unwrap(); self.told.truncate(n);
-        if sign { o.act = act; o.t = t.saturating_add(1); let over = match act { Act::Sign(ARM) => self.law.wait.is_none() && !self.law.iced, Act::Sign(WASH) => o.t > 75, _ => self.pause == 0 }; if over { o.go(Act::Free); } }
+        if sign { o.act = act; o.t = t.saturating_add(1); let over = match act { Act::Sign(ARM) => self.law.wait.is_none() && !self.law.iced && self.law.late.is_none(), Act::Sign(WASH) => o.t > 75, _ => self.pause == 0 }; if over { o.go(Act::Free); } }
         if (stay || self.pause > 0) && away.is_none() { o.v = o.v * 0.93; } let turn = if let Act::Sign(GOAL_) = act { Some((v2(GOAL * puck.x.signum(), 0.0) - o.p).angle()) } else if stay { None } else if o.v.len() < 1.6 { Some((puck - o.p).angle()) } else { None }; if let Some(a) = turn { o.face = wrap(o.face + wrap(a - o.face).clamp(-0.07, 0.07)); o.drive = o.face; } self.official = o;
     }
 }

@@ -31,7 +31,7 @@ impl Game {
     }
     pub(crate) fn finish(&mut self) {
         let level = self.score[0] == self.score[1]; self.time.stage = if self.time.period < 3 || self.time.period == 3 && level { Stage::Break } else { Stage::Done };
-        self.aim = None; self.party = None; self.all_out(); self.say(Tell::Siren, 1.0, 0); let won = if self.score[0] > self.score[1] { 0 } else { 1 };
+        self.aim = None; self.party = None; self.all_out(); if self.wits != 0 { self.part(); self.keeper_in(true); } self.say(Tell::Siren, 1.0, 0); let won = if self.score[0] > self.score[1] { 0 } else { 1 };
         if self.time.stage == Stage::Done && !level { for m in self.men.iter_mut().filter(|m| m.team == won && m.role != 0 && m.standing()) { m.kind = (m.role + 1) % 3; m.go(Act::Joy); } }
     }
     /// while the clock stands between periods: everybody runs out, the winners cheer
@@ -103,15 +103,15 @@ impl Game {
     pub(crate) fn shifts(&mut self) {
         if self.time.out > 0 { self.time.out -= 1; if self.time.out == 0 && self.pause == 0 { let at = self.puck.flat(); if at.x.abs() > 14.0 && self.holder.is_some() { self.time.out = 40; } else { let x = if at.x.abs() < 7.62 { 0.0 } else { at.x.signum() * 6.0 }; self.again(v2(x, if x == 0.0 { 0.0 } else if at.y < 0.0 { -6.706 } else { 6.706 }), 90); } } }
         if !self.full || self.pause > 0 { return; } let at = self.puck.flat(); let had = self.holder.map(|h| self.men[h].team);
-        for m in self.men.iter_mut() { m.shift += 1; } if !self.time.changes && !self.men.iter().any(|m| m.bare > 0) { return; }
+        for m in self.men.iter_mut() { m.shift += 1; } if !self.time.changes && !self.men.iter().any(|m| m.bare > 0) { return; } let fly = self.time.changes && self.has(crate::mind::LEGS); if fly { self.lines(); }
         for i in 0..self.men.len() {
-            let m = &self.men[i]; if m.role == 0 { continue; } let s = m.attack(); let far = (at - m.p).len();
-            if m.leaving { if self.holder == Some(i) || self.to == Some(i) || self.you == i || !m.standing() { self.men[i].leaving = false; } else if (self.gate(i) - m.p).len() < 0.6 && m.free() { let m = &mut self.men[i]; m.leaving = false; m.from = m.p; m.spot = v2(m.p.x, -SEAT); m.v = v2(0.0, 0.0); m.go(Act::Vault { out: false }); } continue; }
-            let team = m.team; if self.time.changes && m.shift > SHIFT && i != self.you && self.holder != Some(i) && self.to != Some(i) && m.free() && far > 9.0 && (had == Some(team) && at.x * s > -4.0 || at.x * s > 9.0) && !self.men.iter().any(|o| o.team == team && (o.leaving || !o.standing())) { self.men[i].leaving = true; }
+            let m = &self.men[i]; if m.role == 0 || m.extra { continue; } let s = m.attack(); let far = (at - m.p).len();
+            if m.leaving { if self.holder == Some(i) || self.to == Some(i) || self.you == i && !(self.watch && self.has(crate::mind::LEGS)) || !m.standing() { self.men[i].leaving = false; } else if (self.gate(i) - m.p).len() < 0.6 && m.free() && self.may_climb(i) { let m = &mut self.men[i]; m.leaving = false; m.from = m.p; m.spot = v2(m.p.x, -SEAT); m.v = v2(0.0, 0.0); m.go(Act::Vault { out: false }); } continue; }
+            let team = m.team; if !fly && self.time.changes && m.shift > SHIFT && i != self.you && self.holder != Some(i) && self.to != Some(i) && m.free() && far > 9.0 && (had == Some(team) && at.x * s > -4.0 || at.x * s > 9.0) && !self.men.iter().any(|o| o.team == team && (o.leaving || !o.standing())) { self.men[i].leaving = true; }
         }
     }
     /// at a whistle the tired ones stay off, and whoever is hurt
-    pub(crate) fn whistle_change(&mut self) { if !self.full { return; } for m in self.men.iter_mut().filter(|m| m.role != 0 && !m.banned) { if self.time.changes && m.shift > SHIFT / 2 || matches!(m.act, Act::Hurt { .. }) { m.relieve(); } } self.time.out = 0; }
+    pub(crate) fn whistle_change(&mut self) { if !self.full { return; } if self.has(crate::mind::LEGS) { self.rested(); self.time.out = 0; return; } for m in self.men.iter_mut().filter(|m| m.role != 0 && !m.banned) { if self.time.changes && m.shift > SHIFT / 2 || matches!(m.act, Act::Hurt { .. }) { m.relieve(); } } self.time.out = 0; }
     /// over the boards, one way or the other
     pub(crate) fn across(&mut self, i: usize) {
         let m = &mut self.men[i]; m.t = m.t.saturating_add(1); m.v = v2(0.0, 0.0); m.push = 0.0; if m.act == Act::Boxed { self.seat(i); return; } let side = if m.p.y < 0.0 { 1.0 } else { -1.0 }; m.turning = 0.0; let t = m.t as f32;

@@ -21,9 +21,16 @@ func until(f: Callable, n: int) -> void:
 func pic(n: String) -> void:
 	if out in ["-", "+"]: return
 	await wait(1); await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s_%s.png" % [out, n])
+# the sixth man: a skater's body, not the goalkeeper's
+var six_ok := 0
+var six_bad := 0
+func check_six(i: int) -> void:
+	var m: Dictionary = play.men.men[i]; if m.who < 2 or r.role(i) == 0: return
+	if m.set == play.men.keep or m.kind < 0 or m.kind > 2: six_bad += 1
+	else: six_ok += 1
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]; Engine.max_fps = 0; main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(3); play = main.play; hud = play.hud; r = play.r; check("rules run", r != null); if r == null: quit(1); return
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false, "reel": true}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p"] else [1, 1]; play.begin(); await wait(2)
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 4, "ends": true, "change": true, "crowd": 2, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": false, "reel": true, "logic": OS.get_environment("LOGIC") != "0"}; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]; play.view = 0; play.luck = 77; play.side = 0; play.keepers = true; play.own = [] if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p"] else [1, 1]; play.begin(); await wait(2)
 	play.house(); var z: Vector2 = hud.size; var s: Array = hud.spots(); check("everybody there", r.count() == (12 if part in ["d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "o", "p"] else 3)); await pic("start")
 	if part == "a":
 		# up the ice with the thumb
@@ -131,7 +138,8 @@ func _initialize() -> void:
 		check("opening it changes nothing", tune.write(0) == first and tune.lens == null)
 		# every slider to both ends and back to its standard by its number
 		for p in lab.last():
-			await tap.call(lab.tab(p).get_center()); check("page %d" % p, lab.page == p); var n: Array = lab.names()
+			await tap.call(lab.tab(p).get_center()); check("page %d" % p, lab.page == p); var n: Array = lab.names(); if lab.switches(): continue # those are tried in part u
+
 			for i in n.size():
 				if n[i] == "view" or n[i] == "knock": continue
 				var q: Array = tune.LIST[n[i]]; var g: Rect2 = lab.track(lab.row(i)); finger(3, Vector2(g.position.x + g.size.x * 0.5, g.get_center().y), true); await wait(1); slide(3, Vector2(g.end.x + 300, g.get_center().y)); await wait(1); var most: bool = is_equal_approx(tune.v[n[i]], q[3]); slide(3, Vector2(g.position.x - 200, g.get_center().y)); await wait(1); var least: bool = is_equal_approx(tune.v[n[i]], q[2]); finger(3, Vector2.ZERO, false); await wait(1)
@@ -209,7 +217,7 @@ func _initialize() -> void:
 			await until(func(): return not r.paused() and not r.drawing() and r.act(r.you()) == "Free", 900); r.cheer(0, k); await wait(100); check("celebration %d is running" % k, r.hero() >= 0 and r.cheering() in [k, 2]); await tap.call(0); await wait(60); check("a button ends it", r.hero() < 0)
 		RenderingServer.render_loop_enabled = true; var row := func(n: String) -> Vector2: return Vector2(z.x / 2, hud.panel().position.y + 88 + hud.step() * (hud.rows.map(func(w_): return w_[0]).find(n) + 0.5))
 		await until(func(): return not r.paused(), 900); await wait(1); finger(4, hud.corner().get_center(), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); for w_ in ["controls", "tricks"]: finger(4, row.call(w_), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2)
-		check("how to do the moves", hud.page == "tricks" and hud.rows.size() == 12); check("it fits", hud.panel().position.y >= 0.0 and hud.panel().end.y <= z.y); await pic("tricks"); finger(4, Vector2(z.x / 2, hud.panel().position.y + 130), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); check("nothing to choose there", hud.page == "tricks"); finger(4, row.call("back"), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); check("and back", hud.page == "controls")
+		check("how to do the moves", hud.page == "tricks" and hud.rows.size() == 14); check("it fits", hud.panel().position.y >= 0.0 and hud.panel().end.y <= z.y); await pic("tricks"); finger(4, Vector2(z.x / 2, hud.panel().position.y + 130), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); check("nothing to choose there", hud.page == "tricks"); finger(4, row.call("back"), true); await wait(2); finger(4, Vector2.ZERO, false); await wait(2); check("and back", hud.page == "controls")
 	if part == "p":
 		# falling by himself: the button in the debug mode, over the boards at the bench, the switch, and a match with many falls
 		var l: RefCounted = hud.lab; var t: Node = main.tune; var tap := func(at: Vector2) -> void: finger(4, at, true); await wait(1); finger(4, at, false); await wait(2)
@@ -294,6 +302,45 @@ func _initialize() -> void:
 		t_.standard(); t_.use(); check("and as it was", r.worn() < 0.3)
 		await clear.call(Vector2(-4, 0), 0.0, Vector2(9, 0)); var snowy := false; finger(0, Vector2(200, z.y - 200), true); slide(0, Vector2(200, z.y - 110)); for i in 16: await wait(1); snowy = snowy or play.snow[me[0]].emitting
 		finger(0, Vector2.ZERO, false); check("a stop throws snow", snowy); RenderingServer.render_loop_enabled = true
+	if part == "u":
+		# the way the players think: the switch in the menu, the page with its ten parts, the battle at the boards, the sixth skater
+		check("the new way from the start", hud.set_.logic and r.wits() == 1023); var tap := func(at: Vector2): finger(3, at, true); await wait(1); finger(3, at, false); await wait(1)
+		var row := func(n: String) -> Vector2: return Vector2(z.x / 2, hud.panel().position.y + 88 + hud.step() * (hud.rows.map(func(w_): return w_[0]).find(n) + 0.5))
+		await tap.call(hud.corner().get_center()); await tap.call(row.call("match")); check("all of the page fits", hud.panel().position.y >= 0.0 and hud.panel().end.y <= z.y); await tap.call(row.call("logic")); check("classic", not hud.set_.logic and r.wits() == 0); await tap.call(row.call("back")); await tap.call(row.call("new")); await wait(5); check("a new match is classic too", r.wits() == 0)
+		var lab: RefCounted = hud.lab; var t_: Node = main.tune; lab.open(true); for p in lab.last(): if t_.PAGES[p] == "LOGIC": await tap.call(lab.tab(p).get_center())
+		check("its own page", lab.switches() and lab.names().size() == 11); await tap.call(lab.row(1).get_center()); check("the parts wait for the big switch", r.wits() == 0 and t_.v.wit0 == 1.0); await tap.call(lab.row(0).get_center()); check("new again", hud.set_.logic and r.wits() == 1023)
+		for k in 10: await tap.call(lab.row(k + 1).get_center()); check("part %d off" % (k + 1), r.wits() == 1023 & ~(1 << k)); await tap.call(lab.row(k + 1).get_center()); check("and on", r.wits() == 1023)
+		await pic("logic"); lab.open(false); play.begin(); check("it stays", r.wits() == 1023); r.laws(false, false, false); RenderingServer.render_loop_enabled = false; await until(func(): return not r.drawing() and not r.paused(), 900); await wait(60)
+		var won := 0; var said := false; for n in 4:
+			for i in 1500:
+				if not r.drawing() and not r.paused() and r.act(r.you()) in ["Free", "Stop"]: break
+				r.run(1.0 / 60.0, Vector2.ZERO, 0)
+			r.news(); var me: int = r.you(); var foe := 9; for i in r.count(): if r.team(i) != r.team(me) and r.role(i) == 4: foe = i
+			r.put(foe, Vector2(12.0, 11.9), PI / 2, Vector2.ZERO); r.put(me, Vector2(12.3, 11.0), PI / 2, Vector2.ZERO); r.pin(foe, me); await wait(1); said = said or hud.in_scrum(r); var t := 0
+			while not r.scrum().is_empty() and t < 400: finger(4, hud.spots()[1][0], t % 9 < 4); await wait(1); t += 1
+			finger(4, Vector2.ZERO, false); await wait(4); if r.holder() >= 0 and r.team(r.holder()) == r.team(me): won += 1
+		check("tapping wins most of them: %d of 4" % won, won >= 2); check("the picture says so", said)
+		RenderingServer.render_loop_enabled = true
+	if part == "v":
+		hud.set_.time = 1; play.own = []; play.side = 0; play.begin(); r.laws(false, false, false); RenderingServer.render_loop_enabled = false
+		# behind and late: their goalkeeper leaves, a skater comes, and a goalkeeper stands there again
+		r.look_on(true); r.set_score(1, 0); var seen := -1; var notes := {}; var sat := false
+		for n in 4:
+			while r.period() < 3:
+				r.set_clock(0.01); for i in 600: if r.stage() == 0: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+				r.go_on()
+			r.news(); play.after = 0.0; play.settle()
+			r.set_clock(25.0); for i in 1200:
+				if not r.pulled(1) and seen < 0:
+					for k in 30: if not r.pulled(1): r.run(1.0 / 60.0, Vector2.ZERO, 0)
+					if r.clock() < 14.0: r.set_clock(25.0)
+				else: for k in 4: r.run(1.0 / 60.0, Vector2.ZERO, 0)
+				if r.pulled(1) or i % 8 == 0: await wait(1); notes[hud.strip.get_slice(":", 0)] = true
+				for q in r.count(): if r.sixth(q): seen += 2 if seen < 0 else 1; sat = sat or range(10).any(func(b): return r.keeper_sits(b)); check_six(q)
+				if seen > 40 or r.stage() == 2: break
+			if seen >= 0: break
+			play.begin(); r.look_on(true); r.set_score(1, 0)
+		check("the goalkeeper comes off", seen > 0 and sat); check("and it says so", notes.keys().any(func(s_): return "PULL THEIR GOALKEEPER" in s_)); check("the man for him looks like himself", six_ok > 0 and six_bad == 0); RenderingServer.render_loop_enabled = true
 	if part == "q" or part == "r":
 		var g: RefCounted = hud.moves if part == "q" else hud.scenes; var tap := func(at: Vector2) -> void: finger(4, at, true); await wait(1); finger(4, at, false); await wait(2)
 		var spot := func(id: String, k: int = 0) -> Vector2:

@@ -163,7 +163,7 @@ func begin() -> void:
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
 	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); tune.limp(); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
-	tune.nature(); r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); r.reel_switch(hud.set_.reel); boxing = []; fit()
+	tune.nature(); tune.think(); r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); r.reel_switch(hud.set_.reel); boxing = []; fit()
 	focus = Vector2(-2, 0); lead = 0.0; sound("whistle", -8.0)
 
 func sound(n: String, db := 0.0, pitch := 1.0) -> void:
@@ -232,6 +232,9 @@ func hear() -> void:
 			49: sound("clack", far + clampf(how * 0.9 - 13.0, -12.0, -3.0), p * randf_range(0.92, 1.1))
 			50: # somebody against the boards and the glass
 				sound("rattle", far + clampf(how * 1.6 - 15.0, -15.0, 0.0), p * clampf(1.1 - how * 0.012, 0.9, 1.1)); shake = maxf(shake, minf(how * 0.010, 0.13)); floor_.hit(Vector3(at.x, 1.9, at.z), clampf(how * 0.0085, 0.006, 0.075) * tune.v.pane, 4.6)
+			51: # the goalkeeper leaves for one more skater
+				hud.note(("%s PULL THEIR GOALKEEPER: ONE MORE SKATER" if how > 0.5 else "%s: EXTRA SKATER UNTIL THE WHISTLE") % ["BLUE", "RED"][r.team(who)], 3.2)
+				if how > 0.5: yell("cheer", -10.0); crowd.rise(r.team(who), 0.5, 3.0)
 			42: sound("blade", far + clampf(how * 0.7 - 11.0, -11.0, -1.0), p); if how > 6.0: chip(at, how * 0.4)
 			44:
 				if how > 22.0 and thud <= 0.0: thud = 0.09; sound("fall", far + clampf(how * 0.08 - 16.0, -14.0, -2.0), p * 0.86); shake = maxf(shake, minf(how, 160.0) * 0.0004); chip(at, minf(how * 0.03, 5.0))
