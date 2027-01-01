@@ -11,12 +11,13 @@ var big: FontFile
 var small: FontFile
 var crests: Texture2D
 var trouble := ""
-var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}
+var set_ := {"touch": 0, "swap": false, "sound": true, "eight": true, "view": 0, "side": 0, "keepers": true, "buzz": true, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true, "reel": true}
 var pad := false
 var lab := preload("res://lab.gd").new()
 var signs := preload("res://signs.gd").new()
 var moves := preload("res://moves.gd").new() # the animation editor
 var scenes := preload("res://scenes.gd").new() # the scenario editor
+var reels := preload("res://reels.gd").new() # looking at the recorded moves
 var studio: RefCounted # whichever of the two is open
 var fingers := {}
 var home := Vector2.ZERO
@@ -47,7 +48,7 @@ func _ready() -> void:
 	big = load("res://letters.fnt"); small = load("res://small.fnt"); crests = load("res://crests.png")
 	for f in [big, small]: f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
 	var c := ConfigFile.new()
-	lab.h = self; signs.h = self; moves.h = self; scenes.h = self; if play.tune.view >= 0: set_.view = play.tune.view
+	lab.h = self; signs.h = self; moves.h = self; scenes.h = self; reels.h = self; if play.tune.view >= 0: set_.view = play.tune.view
 	if c.load("user://settings.cfg") == OK: for k in set_: set_[k] = c.get_value("game", k, set_[k])
 	set_.view = clampi(set_.view, 0, 6)
 	play.view = set_.view; play.side = clampi(set_.side, 0, 3); play.keepers = set_.keepers; pad = not Input.get_connected_joypads().is_empty(); Input.joy_connection_changed.connect(func(_d, on): pad = on; queue_redraw())
@@ -164,13 +165,14 @@ func open(on: bool) -> void:
 	menu = on; page = ""; play.paused = on; down = {}; thumb = -1; knob = Vector2.ZERO; line = 0; list(); if play.r: play.sound("click", -10.0)
 func list() -> void:
 	match page:
-		"match": rows = [["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["fouls", "PENALTIES", "ON" if set_.fouls else "OFF"], ["offside", "OFFSIDE", "ON" if set_.offside else "OFF"], ["icing", "ICING", "ON" if set_.icing else "OFF"], ["fights", "FIGHTS", "ON" if set_.fights else "OFF"], ["scrap", "START A FIGHT NOW", ""], ["back", "BACK", ""]]
-		"make": rows = [["moves", "ANIMATION EDITOR", ">"], ["scenes", "SCENARIO EDITOR", ">"], ["signs", "LED BOARDS", ">"], ["back", "BACK", ""]]
+		"match": rows = [["periods", "PERIODS", "%d MINUTES" % MINUTES[set_.time] if MINUTES[set_.time] else "NO CLOCK"], ["players", "PLAYERS", play.SIDES[play.side][0]], ["keepers", "GOALKEEPERS", "ON" if set_.keepers else "OFF"], ["ends", "CHANGE ENDS", "ON" if set_.ends else "OFF"], ["change", "CHANGE PLAYERS", "ON" if set_.change else "OFF"], ["crowd", "CROWD", ["FULL HOUSE", "HALF FULL", "NOBODY"][set_.crowd]], ["fouls", "PENALTIES", "ON" if set_.fouls else "OFF"], ["offside", "OFFSIDE", "ON" if set_.offside else "OFF"], ["icing", "ICING", "ON" if set_.icing else "OFF"], ["fights", "FIGHTS", "ON" if set_.fights else "OFF"], ["reel", "MOVES", "NHL 99" if set_.reel else "RINK 3D'S OWN"], ["scrap", "START A FIGHT NOW", ""], ["back", "BACK", ""]]
+		"make": rows = [["moves", "ANIMATION EDITOR", ">"], ["reels", "ALL NHL 99 MOVES", ">"], ["scenes", "SCENARIO EDITOR", ">"], ["signs", "LED BOARDS", ">"], ["back", "BACK", ""]]
 		"controls": rows = [["touch", "TOUCH BUTTONS", ["A B C", "B C ONLY", "OFF"][set_.touch]], ["swap", "B AND C", "SWAPPED" if set_.swap else "NORMAL"], ["eight", "STICK", "8 WAYS" if set_.eight else "FREE"], ["buzz", "SHAKING", "ON" if set_.buzz else "OFF"], ["tricks", "HOW TO DO THE MOVES", ">"], ["back", "BACK", ""]]
 		"tricks":
 			var k := ["X", "A", "B", "R1"] if pad else ["A", "B", "C", "D"]; if set_.swap: k = [k[0], k[2], k[1], k[3]]
 			rows = [["", "SHIELD THE PUCK", "HOLD " + k[3]], ["", "TOE DRAG", "TAP " + k[3]], ["", "SPIN-O-RAMA", "TAP %s TWICE" % k[3]], ["", "DROP PASS", "PULL BACK, " + k[1]], ["", "SAUCER PASS", "HOLD %s, %s" % [k[0], k[1]]], ["", "WRAPAROUND", k[2] + " BEHIND THE GOAL"], ["", "TIP A SHOT IN", "%s, %s AGAIN" % [k[2], k[2]]], ["", "BLOCK A SHOT", k[3]], ["", "DIVING POKE CHECK", k[1] + " TWICE"], ["", "HIP CHECK", k[2] + " AT THE BOARDS"], ["", "SKIP A CELEBRATION", "ANY BUTTON"], ["back", "BACK", ""]]
 		_: rows = [["on", "PLAY ON", ""], ["new", "NEW MATCH", ""], ["match", "THE MATCH", ">"], ["controls", "CONTROLS", ">"], ["view", "CAMERA", play.CAMS[set_.view]], ["sound", "SOUND", "ON" if set_.sound else "OFF"], ["shine", "REFLECTIONS", "ON" if set_.shine else "OFF"], ["look", "LOOK ROUND THE ARENA", ""], ["teams", "TEAMS AND PLAYERS", ">"], ["make", "EDITORS", ">"], ["lab", "DEBUG MODE", ">"]]
+	if play.r.reel_list().is_empty(): rows = rows.filter(func(q): return not q[0] in ["reel", "reels"]) # a game without the recorded moves
 func choose(i: int, step: int) -> void:
 	play.sound("click", -10.0); var again := false
 	match rows[i][0]:
@@ -179,6 +181,7 @@ func choose(i: int, step: int) -> void:
 		"match", "controls", "make", "tricks": page = rows[i][0]; line = 0
 		"moves": menu = false; moves.open(); return
 		"scenes": menu = false; scenes.open(); return
+		"reels": menu = false; reels.open(); return
 		"": return
 		"back":
 			if page == "tricks": page = "controls"; line = 4
@@ -195,6 +198,7 @@ func choose(i: int, step: int) -> void:
 		"crowd": set_.crowd = (set_.crowd + step + 3) % 3; play.house()
 		"shine": set_.shine = not set_.shine; play.get_parent().shine(set_.shine)
 		"fights": set_.fights = not set_.fights; play.r.fights(set_.fights)
+		"reel": set_.reel = not set_.reel; play.r.reel_switch(set_.reel)
 		"scrap":
 			if play.fight_now(): open(false); return
 		"fouls", "offside", "icing": set_[rows[i][0]] = not set_[rows[i][0]]; play.r.laws(set_.offside, set_.icing, set_.fouls)
@@ -206,12 +210,13 @@ func choose(i: int, step: int) -> void:
 		"look": menu = false; var m := play.get_parent(); m.looking = true; m.pick(6); return
 	if again: play.begin()
 	keep(); list()
-func panel() -> Rect2: var h := 118.0 + rows.size() * 48.0; return Rect2((size.x - 640) / 2, (size.y - h) / 2, 640, h)
+func step() -> float: return minf(48.0, (size.y - 122.0) / maxf(rows.size(), 1.0)) # a long page moves closer together
+func panel() -> Rect2: var h := 118.0 + rows.size() * step(); return Rect2((size.x - 640) / 2, (size.y - h) / 2, 640, h)
 func in_menu(e: InputEvent) -> void:
 	if page == "teams": in_teams(e); return
 	var p := panel()
 	if e is InputEventScreenTouch and e.pressed:
-		var i := floori((e.position.y - p.position.y - 88) / 48.0)
+		var i := floori((e.position.y - p.position.y - 88) / step())
 		if p.has_point(e.position) and i >= 0 and i < rows.size(): line = i; choose(i, 1)
 		elif corner().grow(14).has_point(e.position): open(false)
 		return
@@ -289,7 +294,7 @@ func _draw() -> void:
 	if menu:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.06, 0.16, 0.55)); var p := panel(); board(p, 12); draw_texture_rect_region(crests, Rect2(p.position + Vector2(26, 24), Vector2(58, 58)), Rect2(18, 18, 476, 476)); draw_texture_rect_region(crests, Rect2(p.end.x - 84, p.position.y + 24, 58, 58), Rect2(530, 18, 476, 476)); say({"match": "THE MATCH", "controls": "CONTROLS", "tricks": "THE MOVES"}.get(page, "TIME OUT"), Vector2(size.x / 2, p.position.y + 52), 58, RED)
 		for i in rows.size():
-			var y := p.position.y + 88 + i * 48; var on := i == line
+			var y := p.position.y + 88 + i * step() + (step() - 48.0) / 2.0; var on := i == line
 			if on: draw_rect(Rect2(p.position.x + 14, y + 3, p.size.x - 28, 42), BLUE); draw_rect(Rect2(p.position.x + 14, y + 3, 8, 42), YELLOW)
 			say(rows[i][1], Vector2(p.position.x + 40, y + 24), 29, WHITE if on else NAVY, -1); if rows[i][2] != "": say(rows[i][2], Vector2(p.end.x - 40, y + 24), 29, YELLOW if on else BLUE, 1)
 

@@ -62,7 +62,9 @@ func _ready() -> void:
 	tune = get_parent().tune
 	var layer := CanvasLayer.new(); add_child(layer); hud = Control.new(); hud.set_script(load("res://hud.gd")); hud.play = self; layer.add_child(hud)
 	if not ClassDB.class_exists("Rules"): hud.trouble = "THE RUST PART DOES NOT RUN ON THIS DEVICE"; return
-	r = ClassDB.instantiate("Rules"); men = Node3D.new(); men.set_script(load("res://men.gd")); add_child(men); scrap = Node3D.new(); scrap.set_script(load("res://scrap.gd")); add_child(scrap)
+	r = ClassDB.instantiate("Rules")
+	if FileAccess.file_exists("res://moves99.bin"): r.reel_load(FileAccess.get_file_as_bytes("res://moves99.bin"))
+	men = Node3D.new(); men.set_script(load("res://men.gd")); add_child(men); scrap = Node3D.new(); scrap.set_script(load("res://scrap.gd")); add_child(scrap)
 	for under in [false, true]:
 		var p := MeshInstance3D.new(); p.mesh = CylinderMesh.new(); p.mesh.top_radius = 0.088; p.mesh.bottom_radius = 0.088; p.mesh.height = 0.046; p.mesh.radial_segments = 28; p.mesh.rings = 1; var m := ShaderMaterial.new(); m.shader = Shader.new()
 		m.shader.code = "shader_type spatial; render_mode unshaded; uniform float lift; varying vec3 n; varying vec3 o; varying float top; void vertex(){ n = MODEL_NORMAL_MATRIX * NORMAL; o = VERTEX; top = abs(NORMAL.y); } void fragment(){ vec3 q = normalize(n); float d = length(o.xz) / 0.088; float w = fwidth(d); float light = clamp(0.30 + 0.70 * max(q.y, 0.0) + 0.25 * q.x, 0.0, 1.0); float e = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5); vec3 c = vec3(0.020, 0.022, 0.028) + vec3(0.050, 0.054, 0.066) * light + 0.10 * e; if (top > 0.5) { float a = atan(o.z, o.x); c += vec3(0.055) * smoothstep(0.84 - w, 0.90 + w, d) + vec3(0.20, 0.215, 0.24) * (smoothstep(0.50 - w, 0.50 + w, d) - smoothstep(0.60 - w, 0.60 + w, d)) * step(0.35, abs(sin(a * 1.5))); } else { c += vec3(0.045) * step(0.5, fract(atan(o.z, o.x) * 9.0)) * smoothstep(0.06, 0.0, w); } ALBEDO = mix(c, vec3(0.5, 0.56, 0.64), lift); }"; m.set_shader_parameter("lift", 0.45 if under else 0.0)
@@ -146,7 +148,7 @@ func begin() -> void:
 	else: r.teams(SIDES[side][1], SIDES[side][2], keepers)
 	r.temper(tune.v.bounce, tune.v.wild, tune.v.rebound); tune.limp(); r.luck(randi() if luck < 0 else luck); var min_: int = hud.MINUTES[hud.set_.time]; r.ends(hud.set_.ends); r.changes(hud.set_.change); after = 0.0; party = -1; hud.summary(false); hud.strip_t = 0.0; hud.show_ = 0.0
 	if own.is_empty() and side < 3 and min_ > 0: r.match_of(min_ * 60, hud.set_.change)
-	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); boxing = []; fit()
+	r.laws(hud.set_.offside, hud.set_.icing, hud.set_.fouls); r.fights(hud.set_.fights); r.reel_switch(hud.set_.reel); boxing = []; fit()
 	focus = Vector2(-2, 0); lead = 0.0; sound("whistle", -8.0)
 
 func sound(n: String, db := 0.0, pitch := 1.0) -> void:

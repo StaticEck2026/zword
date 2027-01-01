@@ -5,3 +5,4 @@ app/.godot/
 *.apk
 app/lib/
 rules/target/
+app/moves99.bin

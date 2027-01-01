@@ -55,6 +55,12 @@ impl Rules {
         let n = (n.max(0) as usize).min(edit::SLOTS.len() - 1); self.stand.seek(n, f as i32, fresh, &self.joints); let mut m = self.stand.man().clone(); let i = if m.role == 0 { 5 } else if m.team > 1 { self.g.men.len() } else { 0 }; self.clear_away();
         m.p = v2(at.x, at.y); m.v = v2(0.0, 0.0); m.face = face as f32; m.was = (m.p, m.face); self.bodies[i] = self.stand.body.clone(); let o = if i < self.g.men.len() { &mut self.g.men[i] } else { &mut self.g.official }; m.own = o.own; m.role = o.role; m.line = o.line; m.team = o.team; *o = m; i as i64
     }
+    /// one man alone at this frame of a recorded move, anything between two frames as well; which one of them it is. `along`: he goes and turns as he did
+    #[func] fn reel_look(&mut self, n: i64, f: f64, along: bool) -> i64 {
+        let Some(c) = reel::clips().get(n.max(0) as usize) else { return 0; }; let i = if c.kind == 1 { 5 } else if c.group.starts_with("ref") { self.g.men.len() } else { 0 }; self.clear_away();
+        let w = if along { c.way(f as f32) } else { [0.0; 3] }; let b = &mut self.bodies[i]; b.fitted(c.kind, c.at(f as f32), &MAN, &self.joints); let o = if i < self.g.men.len() { &mut self.g.men[i] } else { &mut self.g.official };
+        o.p = v2(0.0, -w[0]) + v2(-w[1], 0.0); o.face = -w[2]; o.was = (o.p, o.face); o.v = v2(0.0, 0.0); o.kit = if c.kind == 2 && i == 0 { 7 } else { 0 }; i as i64
+    }
     /// the points one can take hold of; far down where there is none
     #[func] fn move_points(&self) -> PackedVector3Array { self.stand.handles().iter().map(|p| p.map_or(Vector3::new(0.0, -99.0, 0.0), turned_over)).collect() }
     /// a point is pulled this far: what has to be added to the numbers

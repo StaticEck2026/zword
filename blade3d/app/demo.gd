@@ -106,7 +106,7 @@ func show_(part: String) -> void:
 	quit()
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); await wait(2); play = main.play; hud = play.hud; r = play.r; hud.pad = false; var part: String = OS.get_cmdline_user_args()[1]
-	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "9": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.begins_with("f:"): await bout(part); return
+	hud.set_ = {"touch": 0, "swap": false, "sound": true, "eight": true, "view": {"1": 0, "2": 0, "3": 2, "9": 2, "4": 1}.get(part, 0), "side": 0, "keepers": true, "buzz": false, "time": 1, "ends": true, "change": true, "crowd": 0, "fouls": true, "offside": true, "icing": true, "shine": true, "fights": true, "reel": true}; play.view = hud.set_.view; play.own = [0, 0] if part == "3" else [1, 1]; if part.begins_with("f:"): await bout(part); return
 	if part.begins_with("p:"): await cheer(part); return
 	if part.begins_with("v:"): await tricks_(part); return
 	if part.contains(":"): await match_(part); return

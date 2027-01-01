@@ -108,6 +108,11 @@ Both save by themselves. FILES writes a text file (EXPORT) and takes one in (OPE
 
 Sixty frames are a second, places are metres from the centre spot.
 
+## Recorded moves
+`core/src/reel.rs` plays recorded moves on top of the game's own ones: it picks a move for what a man does (a shot, a check, a save, a signal ...), lines up the moment that matters (the blade on the puck, the fist, the glove) with the rules, and lets one move run over into the next. The springs, the puck on the blade, the lean and the falls work on top of them as before, and the rules do not change at all: a match goes exactly the same with either kind.
+
+The recordings are not part of this repository. They are read from `app/moves99.bin` when that file is there: a count, then for every move its group and name (16 bytes each), pictures a second, kind (0 with a stick, 1 goalkeeper, 2 bare hands), the number of frames, and for each frame 46 numbers of 16 bits (39 of the pose, 3 of the way, 3 of the puck, one of marks). `core/src/fit.rs` turns joints of another figure into poses of this one. Without the file the game uses its own moves, and the switch (THE MATCH, MOVES) and the viewer (EDITORS) stay away. The tests run with it when `REEL` names the file.
+
 ## The goalkeepers
 
 They go down and spread out: everything wide when somebody is close, the splits, across on the knees, a dive to the side with the arm out, the stick flat

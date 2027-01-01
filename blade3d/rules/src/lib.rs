@@ -76,6 +76,16 @@ impl Rules {
         let a = match what.to_string().as_str() { "Hit" => Act::Hit(k), "Grab" => Act::Grab, "Tug" => Act::Tug { stick: k > 0 }, "Held" => Act::Held, "Spin" => Act::Spin, "Boards" => Act::Boards, "Over" => Act::Over, "Vault" => Act::Vault { out: k > 0 }, "Heels" => Act::Heels, "Hurt" => Act::Hurt { out: k > 0 }, "Recoil" => Act::Recoil, "Swat" => Act::Swat, "Joy" => Act::Joy, "Cup" => Act::Cup, "Limber" => Act::Limber(k), "Backhand" => { m.hand = true; Act::Shot } "Wobble" => { m.wobble = true; Act::Shot } "Reel" => Act::Reel, "Drag" => Act::Drag, "Reverse" => Act::Reverse, "Leave" => Act::Leave, "Saucer" => Act::Saucer, "Wrap" => Act::Wrap, "Tuck" => Act::Tuck, "Block" => Act::Block, "Dive" => Act::Dive, "Hip" => { m.wind = 1; Act::Hip } "Tip" => { m.wind = 9; m.spot = m.p + V2::turned(m.face) * 1.2 + V2::turned(m.face).left() * 0.5; Act::Tip } _ => Act::Free };
         if m.act != Act::Free && what.to_string() == "Boards" { m.act = Act::Free; } m.go(a); if m.outside() { m.from = m.p; m.spot = if let Act::Vault { out: true } = a { m.from.y = -14.29; m.p.y = -14.29; m.face = std::f32::consts::FRAC_PI_2; v2(m.p.x, -12.0) } else { v2(m.p.x, -14.29) }; }
     }
+    // ---- the recorded moves
+    #[func] fn reel_load(&mut self, b: PackedByteArray) -> bool { reel::load(b.as_slice()) }
+    #[func] fn reel_switch(&mut self, on: bool) { reel::switch(on); }
+    #[func] fn reel_on(&self) -> bool { reel::on() }
+    /// group, name, frames, frames a second, 0 stick 1 goalkeeper 2 bare hands
+    #[func] fn reel_list(&self) -> PackedStringArray { reel::clips().iter().map(|c| GString::from(&format!("{}|{}|{}|{}|{}", c.group, c.name, c.p.len(), c.fps.round(), c.kind))).collect() }
+    /// man i shows this one at this frame (n below nought: no longer)
+    #[func] fn reel_show(&mut self, i: i64, n: i64, f: f64) { self.bodies[i as usize].show = (n >= 0).then_some((n as usize, f as f32)); if let Some(c) = reel::clips().get(n.max(0) as usize) && n >= 0 { let m = &mut self.g.men[i as usize]; m.kit = if c.kind == 2 { 7 } else { 0 }; } }
+    /// how far he has gone to his left and back by then, and turned
+    #[func] fn reel_way(&self, n: i64, f: f64) -> Vector3 { reel::clips().get(n as usize).map_or(Vector3::ZERO, |c| { let w = c.way(f as f32); Vector3::new(w[0], w[1], w[2]) }) }
     /// the rules of the match
     #[func] fn laws(&mut self, offside: bool, icing: bool, fouls: bool) { self.g.laws(offside, icing, fouls); }
     /// who sits: four numbers each: man, foul, seconds left, whether the clock of the shorter side is his

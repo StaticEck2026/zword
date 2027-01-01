@@ -32,8 +32,8 @@ pub static SLOTS: [Slot; 92] = [
 /// the numbers of a pose by name; angles are written in degrees
 pub const PARTS: [&str; N] = ["hips.side", "hips.back", "hips.up", "hips.lean", "hips.tilt", "hips.turn", "chest.lean", "chest.tilt", "chest.turn", "head.nod", "head.tilt", "head.turn",
     "leftskate.side", "leftskate.back", "leftskate.up", "leftskate.toes", "leftskate.edge", "leftskate.turn", "rightskate.side", "rightskate.back", "rightskate.up", "rightskate.toes", "rightskate.edge", "rightskate.turn",
-    "righthand.side", "righthand.back", "righthand.up", "blade.side", "blade.back", "blade.up", "lefthand.grip", "lefthand.side", "lefthand.back", "lefthand.up", "lefthand.down", "leftleg.flat", "rightleg.flat"];
-pub fn turns(i: usize) -> bool { matches!(i, 3..=11 | 15..=17 | 21..=23) }
+    "righthand.side", "righthand.back", "righthand.up", "blade.side", "blade.back", "blade.up", "lefthand.grip", "lefthand.side", "lefthand.back", "lefthand.up", "lefthand.down", "leftleg.flat", "rightleg.flat", "leftelbow.out", "rightelbow.out"];
+pub fn turns(i: usize) -> bool { matches!(i, 3..=11 | 15..=17 | 21..=23 | 37..=38) }
 
 pub type Key = (u16, Pose);
 static ANY: AtomicBool = AtomicBool::new(false);
@@ -126,9 +126,13 @@ impl Stage {
     /// a point was pulled this far: which way its numbers have to go, found by trying
     pub fn pull(&self, point: usize, d: V3, j: &Joints) -> Pose {
         let mut o = [0.0; N]; let base = at(self.slot, self.frame as f32); let w = self.moves(point); let see = |p: &Pose| Self::points(&self.body.probe(p, &MAN, j), self.long())[point]; let Some(p0) = see(&base) else { return o; };
-        let e = 0.01; let col: Vec<V3> = w.iter().map(|i| { let mut q = base; q[*i] += e; see(&q).map_or(v3(0.0, 0.0, 0.0), |p| (p - p0) * (1.0 / e)) }).collect();
-        // least squares with a little rest, by simple steps
-        let mut x = vec![0.0f32; w.len()]; for _ in 0..60 { for i in 0..w.len() { let mut rest = d; for k in 0..w.len() { if k != i { rest = rest - col[k] * x[k]; } } x[i] = rest.dot(col[i]) / (col[i].dot(col[i]) + 0.004); } }
+        // where a limb is stretched the way is not straight: look again from there, and keep the best
+        let e = 0.01; let mut x = vec![0.0f32; w.len()]; let (mut best, mut off) = (x.clone(), d.len()); for _ in 0..5 {
+            let put = |x: &[f32]| { let mut q = base; for (i, v) in w.iter().zip(x) { q[*i] += v.clamp(-0.6, 0.6); } q }; let here = put(&x); let Some(now) = see(&here) else { break; }; let left = d - (now - p0); if left.len() < off { off = left.len(); best = x.clone(); } if off < 0.003 { break; }
+            let col: Vec<V3> = w.iter().map(|i| { let mut q = here; q[*i] += e; see(&q).map_or(v3(0.0, 0.0, 0.0), |p| (p - now) * (1.0 / e)) }).collect();
+            // least squares with a little rest, by simple steps
+            let mut y = vec![0.0f32; w.len()]; for _ in 0..60 { for i in 0..w.len() { let mut rest = left; for k in 0..w.len() { if k != i { rest = rest - col[k] * y[k]; } } y[i] = rest.dot(col[i]) / (col[i].dot(col[i]) + 0.004); } } for (a, b) in x.iter_mut().zip(y) { *a += b; } }
+        let x = best;
         for (i, v) in w.iter().zip(x) { o[*i] = v.clamp(-0.6, 0.6); } o
     }
 }
